@@ -13,8 +13,9 @@ walnut, edge, honey, gold = 0x985C43, 0x593846, 0xD9854D, 0xFFD677
 ivory, celadon = 0xFFF0CD, 0x72C5BB
 
 
-def part(at, dims, c, shape='box', taper=1, angle=0):
-    m = Matrix.Translation(at) @ Matrix.Rotation(angle, 4, 'Y') @ Matrix.Diagonal((*dims, 1))
+def part(at, dims, c, shape='box', taper=1, angle=0, tilt=0):
+    m = (Matrix.Translation(at) @ Matrix.Rotation(angle, 4, 'Y') @
+         Matrix.Rotation(tilt, 4, 'X') @ Matrix.Diagonal((*dims, 1)))
     if shape == 'box':
         created = bmesh.ops.create_cube(bm, size=1, matrix=m)
     elif shape == 'ball':

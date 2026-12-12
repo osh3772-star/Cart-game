@@ -24,7 +24,7 @@ public static class MeadowAudit
         EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
         var menu=Object.FindFirstObjectByType<MainMenu>();
         Require(menu.coursePreviews.Length==CourseCatalog.Courses.Length && menu.coursePreviews.All(t=>t),"Course cards");
-        foreach(string id in new[]{"course01","course02","course04","course05"})
+        foreach(string id in new[]{"course01","course02","course04","course05","course06","course07"})
         {
             var entry=CourseCatalog.Find(id);
             EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
@@ -32,19 +32,21 @@ public static class MeadowAudit
             var t=race.course;
             Require(t.CourseId==id && Abs(t.Length-entry.lengthMetres)<.01f && entry.scene==t.gameObject.scene.name,"Route "+id);
             Require(t.transform.Find("Grid").childCount==4 && t.transform.Find("Checkpoints").childCount==12,"Grid / gates");
-            Require(race.items.course==t && race.items.pods.Count==12 && race.items.pods.All(p=>p.visual),"Pickups");
+            Require(race.items.course==t && race.items.pods.Count==(id=="course06"?16:12) && race.items.pods.All(p=>p.visual),"Pickups");
             Require(RenderSettings.skybox && RenderSettings.skybox.shader.name=="KartUnity/Course03 Sky","Sky");
             var renderers=t.GetComponentsInChildren<MeshRenderer>();
             Require(renderers.All(r=>r.sharedMaterial && r.sharedMaterial.name!="Default-Material" &&
                 r.sharedMaterial.shader.isSupported && !ShaderUtil.ShaderHasError(r.sharedMaterial.shader)),"Material");
             int tris=t.GetComponentsInChildren<MeshFilter>().Sum(m=>(int)m.sharedMesh.GetIndexCount(0)/3);
+            var terrain=t.transform.Find("Ground").GetComponent<MeshCollider>();
+            int buried=0;
             var road=t.transform.Find("Road").GetComponent<MeshCollider>();
             // Temporary collision probes in the open editor scene only. Never serialize them.
             const int probeLayer=30;
             foreach(var r in renderers)
             {
                 if(r.name=="Road" || r.name=="Verge" || r.name=="Ground" ||
-                   r.name=="Circuit markings" || r.transform.IsChildOf(race.items.transform)) continue;
+                   r.name=="Lantern bloom" || r.name=="Circuit markings" || r.transform.IsChildOf(race.items.transform)) continue;
                 var proxy=new GameObject("Probe "+r.name){layer=probeLayer};
                 proxy.AddComponent<MeshCollider>().sharedMesh=r.GetComponent<MeshFilter>().sharedMesh;
             }
@@ -54,7 +56,9 @@ public static class MeadowAudit
             // The underside of the bridge is the first surface hit by a two-sided upward probe.
             float ceiling=float.PositiveInfinity;
             bool underpass=id!="course02";
-            float crossing=id=="course05"?172:id=="course04"?272:t.Length*.5f;
+            float crossing=id=="course05"?172:id=="course04"?272:id=="course06"?389f:
+                id=="course07"?223.9f:t.Length*.5f;
+            float south=float.PositiveInfinity;
             bool previous=Physics.queriesHitBackfaces;
             Physics.queriesHitBackfaces=true;
             try
@@ -72,6 +76,7 @@ public static class MeadowAudit
                             hits++;
                             worst=Max(worst,Abs(hit.point.y-p.y));
                         }
+                        if(terrain.Raycast(new Ray(p+V.up,V.down),out var lawn,1) && lawn.point.y>p.y) buried++;
                         var rot=Quaternion.LookRotation(f,t.SurfaceNormal(s,x));
                         if(Physics.CheckBox(p+V.up*.92f,new V(.76f,.86f,1.09f),rot,1<<probeLayer)) blocks++;
                         V front=V.ProjectOnPlane(f,V.up).normalized;
@@ -81,13 +86,29 @@ public static class MeadowAudit
                         if(underpass && Abs(s-crossing)<14 &&
                            Physics.Raycast(p+V.up*.24f,V.up,out var roof,5.5f,1<<probeLayer))
                             ceiling=Min(ceiling,roof.point.y-p.y);
+                        if(id=="course07" && Abs(s-290.7f)<14 &&
+                           Physics.Raycast(p+V.up*.24f,V.up,out var lower,5.5f,1<<probeLayer))
+                            south=Min(south,lower.point.y-p.y);
                     }
                 }
             }
             finally { Physics.queriesHitBackfaces=previous; }
             string gap=float.IsInfinity(ceiling)?"n/a":ceiling.ToString("F3");
-            Debug.Log($"AUDIT {id} tris={tris} road={hits}/{5*t.Count} maxError={worst:F4} blocks={blocks} cameraObstacles={cameras} headroom={gap}");
+            Debug.Log($"AUDIT {id} tris={tris} road={hits}/{5*t.Count} maxError={worst:F4} buried={buried} blocks={blocks} cameraObstacles={cameras} headroom={gap}");
             if(underpass) Require(ceiling>3 && ceiling<(id=="course05"?5:3.6f),"Bridge headroom "+id);
+            if(id=="course06")
+            {
+                Require(Abs(t.Sample(148.95f).y-1)<.01f && Abs(t.Sample(389f).y+2.6f)<.01f,"Picnic crossing");
+                Require(t.transform.Find("Pond picnic") && t.transform.Find("Fourteen spring blooms"),"Picnic props");
+            }
+            if(id=="course07")
+            {
+                Debug.Log($"AUDIT {id} southHeadroom={south:F3} bank={t.Bank(44):F3}");
+                Require(south>3 && south<3.6f && t.Bank(44)<-.09f && Abs(t.Sample(97.8f).y-3.6f)<.01f &&
+                    Abs(t.Sample(402.7f).y-3.6f)<.01f,"Stadium bridges / banking");
+                Require(t.transform.Find("Evening market") && t.transform.Find("Covered stands") &&
+                    t.transform.Find("Lantern bloom"),"Festival props");
+            }
             if(id=="course04")
                 Require(Abs(t.Sample(0).y-3.6f)<.01f && Abs(t.Sample(135).y)<.01f &&
                     Abs(t.Sample(440).y-5.2f)<.01f,"Valley relief");
@@ -124,7 +145,7 @@ public static class MeadowAudit
             Debug.Log($"AUDIT {id} lap={kart.LastLap:F2} gates={crossed} padHits={kart.BoostCount} maxLateral={maxOffset:F2} cameraLift={maxLift:F2}");
             Require(kart.CompletedLaps==1 && crossed==11 && maxOffset<5.3f && maxLift<2.6f,"Drive "+id);
             Require(kart.BoostCount==(id=="course02"?2:0),"Boost pads "+id);
-            Require(hits==5*t.Count && worst<.035f && blocks==0 && cameras==0,"Clearance "+id);
+            Require(hits==5*t.Count && worst<.035f && blocks==0 && cameras==0 && buried==0,"Clearance "+id);
         }
         EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
     }

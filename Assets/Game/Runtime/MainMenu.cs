@@ -205,15 +205,15 @@ namespace KartUnity.Game
             GameUi.Text(new Rect(px, yk, 200, 28), "코스   Z / X", 20, GameUi.Ink, true);
             var courses = CourseCatalog.Courses;
             var selected = CourseCatalog.Find(GameSession.Course) ?? courses[0];
-            GameUi.Text(new Rect(px + 190, yk, pw - 197, 28),
-                $"{selected.lengthMetres:0} m  ·  {selected.subtitle}", 14, GameUi.Muted, false, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(px + 130, yk, pw - 136, 28),
+                $"{System.Array.IndexOf(courses, selected)+1:00}   {selected.name}   /   {selected.lengthMetres:0} m  ·  {selected.subtitle}", 14, GameUi.Muted, false, TextAnchor.MiddleRight);
             for (int i = 0; i < courses.Length; i++)
             {
                 var r = new Rect(px + i * (pw / courses.Length), yk + 32, pw / courses.Length - 5, 64);
                 bool on = GameSession.Course == courses[i].id;
                 GameUi.Fill(r, on ? GameUi.Ink : GameUi.Card, 12);
                 if (coursePreviews != null && i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 5, r.y + 5, r.width - 10, 34), coursePreviews[i], ScaleMode.ScaleAndCrop);
-                GameUi.Text(new Rect(r.x, r.y + 39, r.width, 24), courses[i].name, 13,
+                GameUi.Text(new Rect(r.x, r.y + 39, r.width, 24), courses[i].name, courses.Length > 5 ? 11 : 13,
                     on ? Color.white : GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); }
             }

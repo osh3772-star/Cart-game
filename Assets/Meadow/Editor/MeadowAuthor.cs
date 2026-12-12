@@ -19,7 +19,7 @@ public static class MeadowAuthor
 
     static void Build(bool latest)
     {
-        foreach(int n in latest?new[]{4,5}:new[]{1,2,4,5})
+        foreach(int n in latest?new[]{6,7}:new[]{1,2,4,5,6,7})
         {
             string id="course0"+n;
             var scene=EditorSceneManager.OpenScene(KartOnlineAuthor.ScenePath);
@@ -59,6 +59,17 @@ public static class MeadowAuthor
                 sun.intensity=.75f;
                 sun.transform.rotation=Quaternion.Euler(74,24,0);
             }
+            if(n==6) sun.transform.rotation=Quaternion.Euler(55,-26,0);
+            if(n==7)
+            {
+                RenderSettings.fogColor=new Color32(255,196,175,255);
+                RenderSettings.fogStartDistance=32;
+                RenderSettings.fogEndDistance=510;
+                RenderSettings.ambientSkyColor=new Color(.92f,.73f,.84f);
+                sun.transform.rotation=Quaternion.Euler(18,168,0);
+                sun.color=new Color32(255,213,155,255);
+                sun.shadowStrength=.69f;
+            }
             string skyPath=Folder+id+"Sky.mat";
             var sky=AssetDatabase.LoadAssetAtPath<Material>(skyPath);
             if(!sky)
@@ -69,6 +80,14 @@ public static class MeadowAuthor
             sky.SetColor("_Horizon",RenderSettings.fogColor);
             sky.SetColor("_Zenith",n==5?RenderSettings.fogColor:n==1 || n==4?new Color(.27f,.65f,.98f):new Color(.54f,.80f,.99f));
             sky.SetFloat("_Curve",n==1?.4f:.65f);
+            if(n==6) sky.SetColor("_Zenith",new Color32(121,195,251,255));
+            if(n==7)
+            {
+                sky.SetColor("_Zenith",new Color32(255,164,159,255));
+                sky.SetColor("_Horizon",new Color32(255,213,164,255));
+                sky.SetColor("_SunGlow",new Color32(255,248,187,255));
+                sky.SetFloat("_Curve",.32f);
+            }
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox=sky;
             if(!EditorSceneManager.SaveScene(scene,ScenePath(id))) throw new IOException(id);
@@ -83,7 +102,7 @@ public static class MeadowAuthor
     static void RenderViews(bool cards,bool latest=false)
     {
         Directory.CreateDirectory("Builds/Views");
-        foreach(int n in latest?new[]{4,5}:new[]{1,2,4,5})
+        foreach(int n in latest?new[]{6,7}:new[]{1,2,4,5,6,7})
         {
             string id="course0"+n;
             EditorSceneManager.OpenScene(ScenePath(id));
@@ -102,7 +121,7 @@ public static class MeadowAuthor
                 Chase(cam,p,f);
                 Shoot(cam,$"Builds/Views/{id}-{j}.png");
             }
-            float highlight=n==4?249:n==5?106:n==1?t.Length*.5f-17:t.Length*.728f;
+            float highlight=n==7?202:n==6?360:n==4?249:n==5?106:n==1?t.Length*.5f-17:t.Length*.728f;
             V pos=t.Sample(highlight), dir=t.Forward(highlight);
             float side=n!=2?0:-3.4f;
             pos+=V.Cross(V.up,dir).normalized*side;
@@ -116,21 +135,23 @@ public static class MeadowAuthor
             Shoot(cam,$"Builds/Views/{id}-kart.png");
             if(n>=4)
             {
-                float bend=n==4?63:146;
+                float bend=n==7?266:n==6?251:n==4?63:146;
                 V car=t.Sample(bend), f=t.Forward(bend);
                 mount.SetPositionAndRotation(car+V.up*.015f,Quaternion.LookRotation(f,t.SurfaceNormal(bend,0)));
                 Chase(cam,car,f);
                 Shoot(cam,$"Builds/Views/{id}-bend.png");
                 cam.transform.position=n==4?new V(-18,13,3):new V(-72,3.4f,12);
                 cam.transform.LookAt(n==4?new V(-58,0,3):new V(-90,2.53f,8));
-                cam.fieldOfView=44;
+                if(n==6) { cam.transform.position=new V(78,10,-1); cam.transform.LookAt(new V(57,2.5f,22)); }
+                if(n==7) { cam.transform.position=new V(24,4.6f,15.6f); cam.transform.LookAt(new V(24,2.6f,28)); }
+                cam.fieldOfView=n==7?56:44;
                 Shoot(cam,$"Builds/Views/{id}-detail.png");
             }
             Object.DestroyImmediate(mount.gameObject);
             if(n==5)
                 foreach(string mesh in new[]{"Vault","Slate"}) t.transform.Find(mesh).gameObject.SetActive(false);
             cam.orthographic=true;
-            cam.orthographicSize=n==5?72:n==4?90:110;
+            cam.orthographicSize=n==7?74:n==6?75:n==5?72:n==4?90:110;
             cam.transform.position=new V(0,265,-124);
             cam.transform.LookAt(V.zero);
             Shoot(cam,$"Builds/Views/{id}-map.png");
@@ -140,9 +161,17 @@ public static class MeadowAuthor
             cam.fieldOfView=49;
             cam.transform.position=n==5?new V(-80,4.2f,11):n==4?new V(68,14,-43):n==1?new V(-54,7,-14):new V(-48,8,32);
             cam.transform.LookAt(n==5?new V(-52,4,3):n==4?new V(86,10,-14):n==1?new V(-64,3,8):new V(-4,5,18));
+            if(n==6) { cam.transform.position=new V(-82,6,10); cam.transform.LookAt(new V(-68,1.62f,17)); }
+            if(n==7) { cam.transform.position=new V(-37,4.2f,-34); cam.transform.LookAt(new V(-48,2.99f,-15)); }
             Shoot(cam,$"Builds/Views/{id}-feature.png");
             if(cards) Shoot(cam,$"Assets/Game/Art/{id}-card.png",360,264);
         }
+    }
+
+    public static void VerifyOutings()
+    {
+        IntegrateLatest();
+        MeadowAudit.Run();
     }
 
     public static void PreviewLatest(){ Build(true); RenderViews(false,true); }

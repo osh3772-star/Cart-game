@@ -20,14 +20,14 @@ namespace KartUnity.Meadow
             {
                 float s=len*i/N,e=len*(i+1)/N;
                 float d=Min(s,len-e);
-                bool bridge=Hollow || (!Lake && d<55);
-                Strip(road,s,e,-6,6,Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88);
+                bool bridge=Outing ? OnDeck((s+e)*.5f) : Hollow || (!Lake && d<55);
+                Strip(road,s,e,-6,6,Picnic?0xAD8978:Festival?0x635976:Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88);
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     void Edge(InkMesh m,float a,float b,int color,float y=0) =>
                         Strip(m,s,e,sign<0?-b:a,sign<0?-a:b,color,y);
                     Edge(details,5.25f,5.4f,cream,.012f);
-                    Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659,.017f);
+                    Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:Picnic?0xE95F87:Festival?0xEB765C:Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659,.017f);
                     Edge(verge,6,7.45f,Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
                     if(!bridge)
                     {
@@ -73,10 +73,13 @@ namespace KartUnity.Meadow
             }
             Layer("Road",road,true);
             Layer("Verge",verge,true);
+            if(Outing) VergePattern(details);
             Layer("Circuit markings",details,false,false);
             if(Valley) BridgeTrim(timber);
-            if(!Lake && !Hollow) Viaduct(timber);
-            StartGate(timber);
+            if(Outing) Crossings(timber);
+            else if(!Lake && !Hollow) Viaduct(timber);
+            if(Festival) FinishLanterns(timber);
+            else StartGate(timber);
             Signs(timber);
             Layer("Joinery",timber);
         }
@@ -121,10 +124,10 @@ namespace KartUnity.Meadow
             V P(float x,float y,float z=0) => nodes[0]+q*new V(x,y,z);
             void Block(float x,float y,float z,float w,float h,float d,int c) =>
                 m.Box(P(x,y,z),new V(w,h,d),c,q);
-            int theme=Hollow?0x833D3A:Valley?0xAD4F51:Lake?0x295B84:0x257B70;
+            int theme=Picnic?0xBA4F70:Hollow?0x833D3A:Valley?0xAD4F51:Lake?0x295B84:0x257B70;
             foreach(int side in new[]{-1,1})
             {
-                float x=side*(Lake?9.6f:6.56f);
+                float x=side*(Lake?9.6f:Picnic?9.8f:6.56f);
                 Block(x,2.18f,0,.51f,5.25f,.59f,bark);
                 Block(x,.32f,0,.76f,1.35f,.82f,theme);
                 Block(x,1.06f,0,.8f,.15f,.84f,gold);
@@ -132,7 +135,7 @@ namespace KartUnity.Meadow
                 m.Oval(P(x,5.62f),new V(.41f,.38f,.41f),gold,12,7);
                 for(int i=0;i<3;i++)
                 {
-                    float u=(4.65f+i*.72f)*side;
+                    float u=((Picnic?7.8f:4.65f)+i*.72f)*side;
                     float h=3.96f-.21f*Sin(i*1.6f);
                     m.Rod(P(u,h),P(u,4.7f),.03f,.03f,bark);
                     if(Hollow)
@@ -146,17 +149,17 @@ namespace KartUnity.Meadow
                     m.Rod(P(u,h-.38f),P(u,h-.29f),.14f,.14f,bark);
                 }
             }
-            float width=Lake?20.5f:14.6f;
+            float width=Lake || Picnic?20.5f:14.6f;
             Block(0,4.98f,0,width,1.38f,.62f,theme);
             Block(0,5.7f,0,width+.4f,.16f,.85f,gold);
             Block(0,4.29f,0,width,.11f,.71f,cream);
             for(int i=0;i<8;i++) for(int j=0;j<3;j++)
                 foreach(int sign in new[]{-1,1})
                     Block((3.07f+i*.397f)*sign,4.59f+j*.397f,-.316f,.397f,.397f,.05f,(i+j)%2==0?cream:ink);
-            if(Lake)
+            if(Lake || Picnic)
                 foreach(int sign in new[]{-1,1})
                 {
-                    V center=P(sign*8.03f,4.98f,-.35f);
+                    V center=P(sign*(Picnic?6.59f:8.03f),4.98f,-.35f);
                     for(int petal=0;petal<5;petal++)
                     {
                         float a=petal*PI*.4f;
@@ -185,13 +188,20 @@ namespace KartUnity.Meadow
                 if(Abs(angle)<21 || s-last<17) continue;
                 int sign=angle>0?1:-1;
                 V post=At(s,-10.6f*sign); post.y=Hollow?route.Sample(s).y+ground:Floor(post);
-                if(Distance(post)<10) continue;
+                if(Distance(post)<10 || (Festival && (s<80 || s>len-22))) continue;
                 last=s;
                 var rot=Quaternion.LookRotation(Flat(route.Forward(s-7)));
-                m.Rod(post,post+up*2,.125f,.125f,bark);
-                V p=post+up*1.91f;
+                V p=post+up*(Picnic?2.88f:1.91f);
+                if(Festival) p.y=Max(p.y,route.Sample(s).y+1.72f);
+                m.Rod(post,p+up*.09f,.125f,.125f,bark);
                 m.Box(p,new V(3.3f,1.55f,.28f),cream,rot);
-                m.Box(p,new V(3.14f,1.4f,.31f),Hollow?0x442F44:Lake?0x295B84:teal,rot);
+                m.Box(p,new V(3.14f,1.4f,.31f),Festival?0x6B355A:Picnic?0x9E415D:Hollow?0x442F44:Lake?0x295B84:teal,rot);
+                if(Festival)
+                    for(int k=-2;k<=2;k++)
+                    {
+                        V cap=p+rot*new V(k*.51f,0,.172f);
+                        m.Box(cap,new V(.31f,.31f,.052f),k%2==0?gold:cream,rot*Quaternion.Euler(0,0,45));
+                    }
                 for(int a=-1;a<=1;a++)
                     for(int b=-1;b<=1;b+=2)
                         m.Beam(p+rot*new V(a*.92f-.31f*sign,b*.48f,-.19f),

@@ -41,16 +41,17 @@ namespace KartUnity.Meadow
             origin.y-=.045f;
             var rot=Quaternion.Euler(0,angle,0);
             Model(art,tiled?"Apricot":"Straw",origin,rot,scale);
-            for(int i=0;i<(Valley?5:Lake?4:9);i++)
+            for(int i=0;i<(Festival?3:Valley?5:Lake?4:9);i++)
             {
                 V p=origin+rot*new V(.48f*Sin(i*1.7f),.037f,-3.9f*scale-1.18f*i);
                 art.Oval(p,new V(R(.8f,1.05f),.096f,.49f),i%2==0?0xE7CEB2:0xC8B7AA);
             }
+            if(Festival) return; // The two stalls flank the path instead of shrubs.
             for(int sign=-1;sign<=1;sign+=2)
                 for(int i=0;i<3;i++) Shrub(art,origin+rot*new V(sign*(4.7f*scale+i),0,-3.7f),1.42f);
         }
 
-        void Model(InkMesh art,string asset,V origin,Quaternion rot,float scale)
+        void Model(InkMesh art,string asset,V origin,Quaternion rot,float scale,int tint=0)
         {
             string path="Assets/Meadow/"+asset+".bytes";
             ctx.DependsOnSourceAsset(path);
@@ -62,7 +63,7 @@ namespace KartUnity.Meadow
                 for(int i=0;i<count;i++)
                 {
                     int a=f.ReadUInt16(),b=f.ReadUInt16(),c=f.ReadUInt16(),rgb=f.ReadInt32();
-                    art.Triangle(v[a],v[b],v[c],rgb);
+                    art.Triangle(v[a],v[b],v[c],tint!=0 && rgb==0xF58482?tint:rgb);
                 }
             }
         }
@@ -114,19 +115,21 @@ namespace KartUnity.Meadow
                 {
                     V p=Rad((i+j*.46f)*2*PI/21)*(300-j*45);
                     float h=j==0?R(52,79):j==1?R(27,47):R(11,22);
-                    int c=j==0?0x9598B0:j==1?0x6FA8B8:0x88BEA1;
-                    if(j==0 && i==4) h=101;
+                    int c=Festival?(j==0?0xA481AB:j==1?0x966D92:0x826583):
+                        j==0?0x9598B0:j==1?0x6FA8B8:0x88BEA1;
+                    if(j==0 && i==(Festival?8:4)) h=101;
+                    if(Festival && j>0) h*=.77f;
                     art.Oval(p-up*8,new V(R(53,75),h,R(48,68)),c,24,16);
                     if(h>90) art.Oval(p+up*76,new V(32,18,32),cream,22,12);
                 }
             for(int j=0;j<26;j++)
             {
-                V p=Rad(j*2*PI/26)*360+up*R(77,176);
-                float w=R(16,37);
-                art.Oval(p,new V(w*2.3f,w*.39f,w*1.75f),0xE1F5F9,16,8);
+                V p=Rad(j*2*PI/26)*360+up*(Festival?R(70,125):R(77,176));
+                float w=Festival?R(12,24):R(16,37);
+                art.Oval(p,new V(w*2.3f,w*.39f,w*1.75f),Festival?0xF4B3B8:0xE1F5F9,16,8);
                 for(int k=0;k<6;k++)
-                    art.Oval(p+Rad(k*PI/3)*w*1.1f+up*w*.32f,new V(w,w*R(.48f,1.1f),w),0xFFFEF4,14,9);
-                art.Oval(p+up*w*.91f,new V(w*1.04f,w*.94f,w),0xFFFFFC,14,8);
+                    art.Oval(p+Rad(k*PI/3)*w*1.1f+up*w*.32f,new V(w,w*R(.48f,1.1f),w),Festival?0xFEE3E1:0xFFFEF4,14,9);
+                art.Oval(p+up*w*.91f,new V(w*1.04f,w*.94f,w),Festival?0xFEE3E1:0xFFFFFC,14,8);
             }
             Layer("Clouds and folds",art,false,false);
         }

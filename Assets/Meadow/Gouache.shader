@@ -1,5 +1,6 @@
 Shader "KartUnity/Gouache"
 {
+    Properties { _Dusk ("Festival sunset", Float) = 0 }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -13,6 +14,7 @@ Shader "KartUnity/Gouache"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
+            half _Dusk;
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; };
             struct Output
             {
@@ -32,6 +34,17 @@ Shader "KartUnity/Gouache"
                 float tag=v.color.a*255;
                 if(abs(tag-144)<1.0)
                     v.vertex.x+=sin(o.world.x*.38+o.world.z*.25+_Time.y*1.45)*.062*saturate(v.vertex.y*.18);
+                if(abs(tag-133)<.5)
+                    v.vertex.z+=.111*sin(_Time.y*3.8+o.world.x*.84+o.world.y*2);
+                if(abs(tag-139)<.5)
+                    v.vertex.y+=.12*saturate(sin(_Time.y*4.3+o.world.x*.3+o.world.z*.7));
+                if(abs(tag-121)<.5)
+                {
+                    v.vertex.x+=.84*sin(_Time.y*.99+o.world.z*.21);
+                    v.vertex.y+=.35*cos(_Time.y*1.4+o.world.x*.52);
+                }
+                if(abs(tag-128)<.5)
+                    v.vertex.x+=.08*sin(_Time.y*2.3+o.world.y*6.5);
                 o.pos=UnityObjectToClipPos(v.vertex);
                 TRANSFER_SHADOW(o);
                 UNITY_TRANSFER_FOG(o,o.pos);
@@ -87,6 +100,13 @@ Shader "KartUnity/Gouache"
                         half rim=1-saturate(dot(n,normalize(_WorldSpaceCameraPos-i.world)));
                         col=lerp(col,half3(.42,.29,.23),smoothstep(.82,.99,rim)*.23);
                     }
+                }
+                if(_Dusk>.5 && tag!=25)
+                {
+                    half3 warm=half3(1.18,.865,.73), cool=half3(.818,.693,.872);
+                    col*=lerp(cool,warm,.2+.8*lit*shade);
+                    col+=half3(.052,.013,.063);
+                    if(tag==91) col=i.paint.rgb*half3(1.32,1.18,.97)+.049;
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 col=GammaToLinearSpace(col);
