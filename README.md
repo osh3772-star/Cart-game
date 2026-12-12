@@ -1,5 +1,7 @@
 # Cart Game
 
+[10개 코스 주행 가이드와 전후 비교](docs/tour.md) · 차고에서 코스별 주행 팁을 볼 수 있습니다. 10번 코스의 안개도 여기에서 끌 수 있습니다.
+
 오리지널 1~4가 달리는 카트 레이싱 게임입니다. Unity 6000.3.29f1, Built-in 렌더 파이프라인, Windows 기준.
 
 ![course03 overview](docs/images/course03-overview.png)

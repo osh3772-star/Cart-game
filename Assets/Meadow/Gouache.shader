@@ -5,6 +5,7 @@ Shader "KartUnity/Gouache"
         _Dusk ("Sunset", Float) = 0
         _Starlight ("Starlight", Float) = 0
         _Woodland ("Woodland", Float) = 0
+        _Mist ("Ground mist", Float) = 1
     }
     SubShader
     {
@@ -19,7 +20,7 @@ Shader "KartUnity/Gouache"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
-            half _Dusk, _Starlight, _Woodland;
+            half _Dusk, _Starlight, _Woodland, _Mist;
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; };
             struct Output
             {
@@ -170,7 +171,7 @@ Shader "KartUnity/Gouache"
                     }
                     // Thin diffuse haze on the forest floor, fading out on the crown.
                     float mist=smoothstep(9,70,range)*(1-smoothstep(1,14,i.world.y));
-                    col=lerp(col,half3(.76,.914,.88),mist*(.21+.25*light));
+                    col=lerp(col,half3(.76,.914,.88),_Mist*mist*(.21+.25*light));
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 col=GammaToLinearSpace(col);

@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(21,"kartmap",100)]
+    [ScriptedImporter(22,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -248,6 +248,14 @@ namespace KartUnity.Meadow
                     g.AddComponent<MeshFilter>().sharedMesh=mesh;
                     g.AddComponent<MeshRenderer>().sharedMaterial=items.material;
                     var pod=new Course03Items.Pod {visual=g.transform,station=u*len,lateral=x};
+                    // Boats mark a choice between the outer boost line and an inside pair of pods.
+                    if(Lake && u>.6f && x>0) pod.station=362;
+                    // Weave between opposing flower patches rather than clearing one straight row.
+                    if(Picnic && u>.2f && u<.7f)
+                    {
+                        bool leftFirst=u<.4f;
+                        pod.station+=(leftFirst==(x<0)?-1:1)*10;
+                    }
                     g.transform.position=items.PodPosition(pod);
                     items.pods.Add(pod);
                 }

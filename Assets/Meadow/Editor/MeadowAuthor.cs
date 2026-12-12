@@ -136,6 +136,7 @@ public static class MeadowAuthor
             EditorSceneManager.OpenScene(ScenePath(id));
             var race=Object.FindFirstObjectByType<OnlineRace>();
             var t=race.course;
+            KartUnity.Courses.TourStage.Mount(t);
             var cam=race.chaseCamera;
             var mount=new GameObject("Picture kart").transform;
             race.catalog.Spawn(0,0,mount).SetBodyColor(new Color32(240,140,120,255));
@@ -266,7 +267,7 @@ public static class MeadowAuthor
         AssetDatabase.SaveAssets();
     }
 
-    static void Shoot(Camera cam, string path, int width=1280, int height=720)
+    internal static void Shoot(Camera cam, string path, int width=1280, int height=720)
     {
         var target = new RenderTexture(width,height,24){antiAliasing=4};
         var previous = RenderTexture.active;
@@ -282,7 +283,7 @@ public static class MeadowAuthor
         Object.DestroyImmediate(tex);
         Object.DestroyImmediate(target);
     }
-    static void Chase(Camera cam, Vector3 p, Vector3 dir)
+    internal static void Chase(Camera cam, Vector3 p, Vector3 dir)
     {
         dir.y=0; dir.Normalize();
         cam.transform.position=p-dir*4.8f+Vector3.up*2.45f;

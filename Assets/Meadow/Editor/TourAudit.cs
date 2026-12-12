@@ -1,0 +1,156 @@
+using UnityEngine;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using KartUnity.Online;
+using KartUnity.Courses;
+using System.Collections.Generic;
+using static UnityEngine.Mathf;
+using Object=UnityEngine.Object;
+using V=UnityEngine.Vector3;
+
+public static class TourAudit
+{
+    public static void Run()
+    {
+        MeadowAudit.Run();
+        bool backfaces=Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces=true;
+        try
+        {
+            int errors=0;
+            for(int n=1;n<=10;n++) errors+=Inspect(n);
+            if(errors!=0) throw new System.Exception("Tour failed "+errors+" checks");
+            Debug.Log("TOUR VERIFIED");
+        }
+        finally
+        {
+            Physics.queriesHitBackfaces=backfaces;
+            EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
+        }
+    }
+
+    static int Inspect(int n)
+    {
+        string id="course"+n.ToString("00");
+        EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
+        var race=Object.FindFirstObjectByType<OnlineRace>();
+        var t=race.course;
+        var stage=TourStage.Mount(t);
+        int errors=0;
+        if(!stage || stage.number!=n || !stage.crew || !Resources.Load<Texture2D>("Symbols/"+id) || !Resources.Load<Texture2D>("Scenery/"+id) ||
+           !stage.horizon.mainTexture || ShaderUtil.ShaderHasError(stage.horizon.shader))
+            throw new System.Exception("Art missing "+id);
+        var road=t.transform.Find("Road").GetComponent<MeshCollider>();
+        // Parent the probes to the rendered meshes, including every rotating sail and gondola.
+        // Ground paint, sparks and the two intentional hazards are checked separately from scenery.
+        foreach(var mf in t.GetComponentsInChildren<MeshFilter>())
+        {
+            if(mf.name=="Road" || mf.name=="Verge" || mf.name=="Ground" || mf.name=="Circuit markings" ||
+               mf.name=="Lantern bloom" || mf.name=="BoostPads" || mf.name=="RoadPaint" || mf.name=="Striping" ||
+               mf.name=="Course cues" || mf.name=="Jump ramp" || mf.name=="Quartz" || mf.name=="Lanterns" ||
+               mf.name.StartsWith("Motes ") || mf.transform.IsChildOf(race.items.transform)) continue;
+            var go=new GameObject(mf.name){layer=30};
+            go.transform.SetParent(mf.transform,false);
+            go.AddComponent<MeshCollider>().sharedMesh=mf.sharedMesh;
+        }
+        Physics.SyncTransforms();
+        var buf=new Collider[16];
+        var seen=new HashSet<string>();
+        int blocks=0,cameras=0;
+        void Check(V pos,Quaternion rot,V camera,float s)
+        {
+            void Record(string type,int cnt)
+            {
+                for(int j=0;j<cnt;j++)
+                    if(seen.Add(type+" "+buf[j].name))
+                        Debug.Log($"OBSTACLE {id} {type} {buf[j].name} at {s:F1} {pos}");
+            }
+            int body=Physics.OverlapBoxNonAlloc(pos+rot*V.up*.92f,new V(.76f,.86f,1.09f),buf,rot,1<<30);
+            if(body>0){ blocks++; Record("body",body); }
+            V front=V.ProjectOnPlane(rot*V.forward,V.up).normalized;
+            void View(V target)
+            {
+                int count=Physics.OverlapCapsuleNonAlloc(pos+V.up*.92f,target,.13f,buf,1<<30);
+                if(count>0){ cameras++; Record("lens",count); }
+            }
+            View(camera);
+            View(pos+V.up*2+front*3.6f);
+        }
+        int contacts=0;
+        float gap=0;
+        for(int i=0;i<800;i++)
+        {
+            float s=(i+.5f)*t.Length/800;
+            V f=t.Forward(s),r=V.Cross(V.up,f).normalized;
+            float w=t.HalfWidth(s)-1;
+            foreach(float x in new[]{-w,-.7f*w,0,.7f*w,w})
+            {
+                V p=t.Sample(s)+r*x;
+                p.y=t.SurfaceHeight(s,x);
+                if(road.Raycast(new Ray(p+V.up*.75f,V.down),out var hit,1.5f))
+                {
+                    contacts++;
+                    gap=Max(gap,Abs(hit.point.y-p.y));
+                }
+                if(n==4) p.y+=TourStage.Launch(s,x);
+                Check(p,Quaternion.LookRotation(f,t.SurfaceNormal(s,x)),p+V.up*2.45f-V.ProjectOnPlane(f,V.up).normalized*4.8f,s);
+            }
+        }
+        Debug.Log($"PROBE {id} hits={contacts} gap={gap:F4} body={blocks} camera={cameras}");
+        if(contacts!=4000 || gap>.045f || blocks+cameras>0) errors++;
+        blocks=cameras=0;
+        var pilot=typeof(OnlineRace).GetMethod("Autopilot",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
+        Course03Drive Kart(int slot)
+        {
+            var k=new GameObject("Drive").AddComponent<Course03Drive>();
+            k.course=t; k.wheels=k.frontSteering=new Transform[0];
+            k.spawn=t.transform.Find("Grid/P"+(slot+1));
+            k.chaseCamera=race.chaseCamera; k.cameraFloor=race.cameraFloor;
+            k.ResetRun();
+            return k;
+        }
+        if(n==5 || n==7)
+        {
+            float s=n==5?TourStage.Rock:TourStage.Pivot;
+            var f=t.Forward(s);
+            foreach(bool hit in new[]{true,false})
+            {
+                var k=Kart(0);
+                float x=hit?(n==5?0:3):-4;
+                k.Adopt(t.Sample(s)+V.Cross(V.up,f).normalized*x,Atan2(f.x,f.z)*Rad2Deg,15,s,0,true,1);
+                k.Drive(1,0,1f/60);
+                if((n==5?k.Slowed:k.Spinning)!=hit || k.CourseHits!=(hit?1:0)) errors++;
+                Object.DestroyImmediate(k.gameObject);
+            }
+        }
+        int frames=0,tricks=0,stars=0;
+        for(int slot=0;slot<4;slot++)
+        {
+            var k=Kart(slot);
+            var bot=(System.Func<Course03Drive,KartSlotInput>)pilot.Invoke(race,new object[]{slot,slot==0?17f:18.2f+slot*.4f});
+            int hz=slot==1?30:slot==2?120:60;
+            int step=0,gates=0,flights=0;
+            for(;step<hz*240 && k.CompletedLaps<3;step++)
+            {
+                int prior=k.NextCheckpoint;
+                bool flying=k.Airborne;
+                k.Drive(bot(k),1f/hz);
+                if(k.NextCheckpoint>prior) gates++;
+                if(flying && !k.Airborne) flights++;
+                stage.Pose(k.SimTime);
+                Physics.SyncTransforms();
+                k.UpdateCamera(1-Exp(-8f/hz));
+                Check(k.transform.position,k.transform.rotation,k.chaseCamera.transform.position,k.Distance);
+                frames++;
+            }
+            Debug.Log($"RUN {id} hz={hz} P{slot+1} laps={k.CompletedLaps} gates={gates} landed={flights} trick={k.CleanLandings} stars={k.StarGates} hazard={k.CourseHits} time={step/(float)hz:F2}");
+            if(gates!=33 || k.CompletedLaps!=3 || (n==10 && flights!=9)) errors++;
+            tricks+=k.CleanLandings;
+            stars+=k.StarGates;
+            Object.DestroyImmediate(k.gameObject);
+        }
+        Debug.Log($"MOTION {id} props={stage.moving.Length} crew={stage.crew.number} frames={frames} body={blocks} camera={cameras} errors={errors}");
+        if(blocks+cameras>0 || ((n==4 || n==10) && tricks==0) || (n==8 && stars==0)) errors++;
+        return errors;
+    }
+}

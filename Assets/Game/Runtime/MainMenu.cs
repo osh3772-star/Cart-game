@@ -22,7 +22,10 @@ namespace KartUnity.Game
         GarageRig preview;
         float spin = 30f, spinVelocity = 18f;
         bool showControls;
-        Texture2D shadow;
+        readonly Texture2D[] symbols = new Texture2D[CourseCatalog.Courses.Length];
+        Texture2D shadow, backdrop;
+        string backdropId;
+        Courses.TracksideCrew guest;
         // Tabs: 0 single (Solo or TimeAttack), 1 local multiplayer, 2 online.
         static readonly string[] ModeNames = { "싱글", "로컬 멀티", "온라인" };
         static readonly GameMode[] TabModes = { GameMode.Solo, GameMode.Local, GameMode.Online };
@@ -33,6 +36,22 @@ namespace KartUnity.Game
 
         // Test and server flags skip the menu and go straight to the race scene (see OnlineRace).
         static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
+
+
+        static string DrivingTip(string course) => course switch
+        {
+            "course01" => "풍차 쪽 잔디를 가로지를 때 부스트를 쓰세요.",
+            "course02" => "마지막 굽이에서 연꽃을 따라가면 아이템을 얻어요.",
+            "course03" => "낙엽 위에서 드리프트하면 더 빨리 충전돼요.",
+            "course04" => "오른쪽 점프대에서 뜬 직후 드리프트 키를 누르세요.",
+            "course05" => "노란 점선 앞에서 바위가 지나가는 쪽을 살피세요.",
+            "course06" => "꽃길을 따라 좌우로 움직이면 아이템을 만나요.",
+            "course07" => "등롱이 돌 때는 왼쪽으로 비켜 가세요.",
+            "course08" => "별 아래 파란 선을 통과할 때마다 가속해요.",
+            "course09" => "내리막에선 평소보다 먼저 코너를 준비하세요.",
+            "course10" => "턱에서 뛰어내린 직후 드리프트 키를 누르세요.",
+            _ => ""
+        };
 
         void Awake()
         {
@@ -53,7 +72,7 @@ namespace KartUnity.Game
             studio = new GameObject("Preview camera").AddComponent<Camera>();
             studio.clearFlags = CameraClearFlags.SolidColor; studio.backgroundColor = new Color(0, 0, 0, 0);
             studio.orthographic = true; studio.orthographicSize = 1.35f; studio.nearClipPlane = .05f; studio.farClipPlane = 20f; studio.allowHDR = false;
-            view = new RenderTexture(1072, 896, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            view = new RenderTexture(1352, 768, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             studio.targetTexture = view;
             shadow = new Texture2D(128, 64, TextureFormat.RGBA32, false);
             for (int y = 0; y < 64; y++)
@@ -66,7 +85,7 @@ namespace KartUnity.Game
             Spawn();
         }
 
-        void OnDestroy() { if (view) view.Release(); if (shadow) Destroy(shadow); if (stage) Destroy(stage.gameObject); }
+        void OnDestroy() { if (guest) Destroy(guest.gameObject); if (view) view.Release(); if (shadow) Destroy(shadow); if (stage) Destroy(stage.gameObject); }
 
         void Spawn()
         {
@@ -105,8 +124,22 @@ namespace KartUnity.Game
             spinVelocity = Mathf.MoveTowards(spinVelocity, turn != 0 ? turn * 120f : 18f, 240f * Time.deltaTime);
             spin += spinVelocity * Time.deltaTime;
             stage.rotation = Quaternion.Euler(0, spin, 0);
+            if (backdropId != GameSession.Course)
+            {
+                backdropId = GameSession.Course;
+                backdrop = Resources.Load<Texture2D>("Scenery/" + backdropId);
+                if (guest) Destroy(guest.gameObject);
+                var source = Resources.Load<Courses.TracksideCrew>("Crew/" + backdropId);
+                if (source)
+                {
+                    guest = Instantiate(source, stage.position + new Vector3(-1.67f, .015f, .22f), Quaternion.Euler(0, 154, 0));
+                    guest.transform.localScale = Vector3.one * .62f;
+                    guest.Bind();
+                }
+            }
+            if (guest) guest.Pose(Time.time);
             float h = GameSession.Vehicle >= 6 ? .81f : GameSession.Vehicle == 5 ? .89f : GameSession.Vehicle >= 3 ? .94f : .77f;
-            Vector3 focus = stage.position + Vector3.up * h;
+            Vector3 focus = stage.position + Vector3.up * h - Vector3.right * .39f;
             studio.transform.position = focus + new Vector3(0, 1.75f, 5.8f);
             studio.transform.LookAt(focus);
             studio.orthographicSize = GameSession.Vehicle >= 6 ? 1.40f : GameSession.Vehicle == 5 ? 1.49f : GameSession.Vehicle >= 3 ? 1.32f : 1.30f;
@@ -145,8 +178,23 @@ namespace KartUnity.Game
             GameUi.Text(new Rect(36, 98, 150, 30), $"{KartRoster.VehicleKinds[GameSession.Vehicle]}  /  {GameSession.Vehicle + 1:00}", 14, GameUi.Mint, true, TextAnchor.MiddleCenter);
             GameUi.Text(new Rect(36, 132, 560, 60), KartRoster.VehicleNames[GameSession.Vehicle], 42, GameUi.Ink, true);
             GameUi.Text(new Rect(38, 190, 560, 28), $"{KartRoster.DriverNames[GameSession.Driver]}  ·  {KartRoster.DriverNotes[GameSession.Driver]}", 17, GameUi.Muted);
-            GUI.DrawTexture(new Rect(110, 510, 420, 70), shadow);
-            if (view) GUI.DrawTexture(new Rect(60, 200, 520, 434), view, ScaleMode.ScaleToFit, true);
+            var courses = CourseCatalog.Courses;
+            var selected = CourseCatalog.Find(GameSession.Course) ?? courses[0];
+            int ci = System.Array.IndexOf(courses, selected);
+            GameUi.Fill(new Rect(36, 224, 554, 382), GameUi.Ink, 20);
+            Texture2D landscape = backdrop;
+            if (!landscape && coursePreviews != null && ci < coursePreviews.Length) landscape = coursePreviews[ci];
+            if (landscape) GUI.DrawTexture(new Rect(36, 224, 554, 312), landscape, ScaleMode.ScaleAndCrop, false,
+                0, Color.white, Vector4.zero, new Vector4(20, 20, 0, 0));
+            GUI.DrawTexture(new Rect(95, 466, 336, 58), shadow);
+            if (guest) GUI.DrawTexture(new Rect(414, 471, 102, 26), shadow);
+            if (view) GUI.DrawTexture(new Rect(40, 234, 544, 308), view, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(54, 541, 380, 28), $"{ci+1:00}   {selected.name}", 18, GameUi.Mint, true);
+            GameUi.Text(new Rect(54, 569, 512, 25), DrivingTip(selected.id), 15, Color.white);
+            if (GameSession.Course == "course10" &&
+                GameUi.Button(new Rect(464, 545, 108, 30), GameSession.ForestMist ? "안개  켜짐" : "안개  꺼짐",
+                    GameSession.ForestMist ? GameUi.Mint : GameUi.Card, GameUi.Ink, 16))
+                GameSession.ForestMist = !GameSession.ForestMist;
             // 3 x 2 grid; weight is a trait rather than "more is better", so its bar is yellow.
             string[] labels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
             float[] values = { KartRoster.SpeedBar(stats), KartRoster.AccelBar(stats), KartRoster.HandlingBar(stats), KartRoster.DriftBar(stats), KartRoster.WeightBar(stats) };
@@ -204,17 +252,16 @@ namespace KartUnity.Game
             // Course cards.
             float yk = yc + 36;
             GameUi.Text(new Rect(px, yk, 200, 28), "코스   Z / X", 20, GameUi.Ink, true);
-            var courses = CourseCatalog.Courses;
-            var selected = CourseCatalog.Find(GameSession.Course) ?? courses[0];
             GameUi.Text(new Rect(px + 130, yk, pw - 136, 28),
-                $"{System.Array.IndexOf(courses, selected)+1:00}   {selected.name}   /   {selected.lengthMetres:0} m  ·  {selected.subtitle}", 14, GameUi.Muted, false, TextAnchor.MiddleRight);
+                $"{selected.lengthMetres:0} m  ·  {selected.subtitle}", 14, GameUi.Muted, false, TextAnchor.MiddleRight);
             bool compact = courses.Length > 7;
             for (int i = 0; i < courses.Length; i++)
             {
                 var r = new Rect(px + i * (pw / courses.Length), yk + 32, pw / courses.Length - 5, 64);
                 bool on = GameSession.Course == courses[i].id;
                 GameUi.Fill(r, on ? GameUi.Ink : GameUi.Card, 12);
-                if (coursePreviews != null && i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 5, r.y + 5, r.width - 10, 34), coursePreviews[i], ScaleMode.ScaleAndCrop);
+                if (!symbols[i]) symbols[i] = Resources.Load<Texture2D>("Symbols/" + courses[i].id);
+                if (symbols[i]) GUI.DrawTexture(new Rect(r.center.x - 18, r.y + 4, 36, 36), symbols[i], ScaleMode.ScaleToFit);
                 GameUi.Text(new Rect(r.x, r.y + 39, r.width, 24), compact ? (i + 1).ToString("00") : courses[i].name,
                     compact ? 14 : courses.Length > 5 ? 11 : 13,
                     on ? Color.white : GameUi.Ink, true, TextAnchor.MiddleCenter);

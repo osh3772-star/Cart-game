@@ -1,0 +1,126 @@
+using UnityEngine;
+using V=UnityEngine.Vector3;
+using static UnityEngine.Mathf;
+
+namespace KartUnity.Courses
+{
+    public partial class Course03Drive
+    {
+        public int CleanLandings { get; private set; }
+        public int StarGates { get; private set; }
+        public int CourseHits { get; private set; }
+        public bool Slowed => dragTime>0;
+        float flight, launchHeight, trickTime, dragTime, immunity;
+        bool trick;
+        int passedGates;
+
+        void ClearCourseEffects()
+        {
+            flight=launchHeight=trickTime=dragTime=immunity=0;
+            trick=false;
+            CleanLandings=StarGates=CourseHits=passedGates=0;
+        }
+
+        float AdjustForTerrain(float limit,ref float acceleration,float dt)
+        {
+            dragTime=Max(0,dragTime-dt);
+            immunity=Max(0,immunity-dt);
+            if(Slowed) return Min(limit,topSpeed*.6f);
+            if(course.Tour.number!=9 || Boosting || Speed<0 || limit<topSpeed*.75f) return limit;
+            float grade=course.Forward(Distance).y;
+            acceleration*=Clamp(1-3*grade,.74f,1.35f);
+            return limit*Clamp(1-grade,.91f,1.15f);
+        }
+
+        void HitProp(bool spin)
+        {
+            if(Rocket || immunity>0 || Spinning || Slowed) return;
+            if(AbsorbWithBubble()) { immunity=1; return; }
+            CourseHits++;
+            boostRemaining=0;
+            Drifting=false;
+            driftCharge=0;
+            if(spin) Spin(1.5f,.35f);
+            else { dragTime=1.2f; Speed=Min(Speed,topSpeed*.6f); }
+            Hit(spin?"등롱에 걸렸다!":"바위에 부딪혔다!",spin?StarColor:CloudColor,.42f);
+            immunity=(spin?1.5f:1.2f)+1;
+        }
+
+        void CheckCourse(float prev,float time,ref float lateral)
+        {
+            int n=course.Tour.number;
+            if(n==5)
+            {
+                float ds=Distance-TourStage.Rock;
+                float delta=lateral-TourStage.RockX(time);
+                const float radius=1.86f;
+                if(!Rocket && ds*ds+delta*delta<radius*radius)
+                {
+                    HitProp(false);
+                    float side=delta<0?-1:1;
+                    if(Abs(TourStage.RockX(time)+side*radius)>5.15f) side=-side;
+                    lateral=TourStage.RockX(time)+side*Sqrt(Max(0,radius*radius-ds*ds));
+                }
+            }
+            if(n==7)
+            {
+                V axle=course.Sample(TourStage.Pivot);
+                V f=V.ProjectOnPlane(course.Forward(TourStage.Pivot),V.up).normalized;
+                V r=V.Cross(V.up,f);
+                V v=course.Sample(Distance)+V.Cross(V.up,course.Forward(Distance)).normalized*lateral-(axle+r*5.84f);
+                v.y=0;
+                if(v.sqrMagnitude<1.25f) lateral=Min(lateral,4.68f);
+                V bar=Quaternion.AngleAxis(TourStage.Angle(time),V.up)*(-r);
+                float along=V.Dot(v,bar);
+                if(along>.6f && (v-bar*Min(along,4.5f)).sqrMagnitude<1.21f) HitProp(true);
+            }
+            if(n!=8 || Distance<prev || Distance-prev>5 || Spinning || Speed<=0) return;
+            for(int i=0;i<TourStage.Gates.Length;i++)
+            {
+                var gate=TourStage.Gates[i];
+                if((passedGates&(1<<i))!=0 || prev>=gate.x || Distance<gate.x || Abs(lateral-gate.y)>2.5f) continue;
+                passedGates|=1<<i;
+                StarGates++;
+                Boost(.8f,topSpeed*.2f,topSpeed);
+                fovKick=Max(fovKick,3);
+            }
+        }
+
+        void Arc(float prev,float dt,ref V position)
+        {
+            if(course.Tour.number!=4) return;
+            float h=TourStage.Launch(Distance,Lateral);
+            if(flight==0 && prev<=TourStage.Takeoff && Distance>TourStage.Takeoff && Distance-prev<3f && Speed>0)
+            {
+                launchHeight=TourStage.Launch(TourStage.Takeoff,Lateral);
+                if(launchHeight>.24f) flight=.0001f;
+            }
+            if(flight>0)
+            {
+                flight+=dt;
+                h=launchHeight+flight*(3.2f-FallGravity*flight*.5f);
+                if(h<=0){flight=0; h=0;}
+            }
+            position.y+=h;
+        }
+
+        void Trick(bool wasFlying,bool press,float dt)
+        {
+            if(Airborne)
+            {
+                trickTime+=dt;
+                if(press && trickTime<=.23f && !Spinning) trick=true;
+                return;
+            }
+            if(wasFlying && trick && !Spinning && Speed>0)
+            {
+                CleanLandings++;
+                Boost(.4f,topSpeed*.2f,4f);
+                fovKick=Max(fovKick,4);
+                if(humanInput) Flash("착지 부스트!",StarColor,.65f);
+            }
+            trick=false;
+            trickTime=0;
+        }
+    }
+}

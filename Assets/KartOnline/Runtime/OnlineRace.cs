@@ -51,7 +51,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 2;              // bump when messages, state fields or item ids change
+        const int WireRevision = 3;              // bump when messages, state fields or item ids change
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -94,6 +94,7 @@ namespace KartUnity.Online
         // ------------------------------------------------------------------ setup
         void Awake()
         {
+            TourStage.Mount(course);
             slots = new Slot[maxSlots];
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
             Application.runInBackground = true;
@@ -971,6 +972,7 @@ namespace KartUnity.Online
                 }
                 dodge = Mathf.MoveTowards(dodge, want, 3f * Time.deltaTime);
                 float offset = Mathf.Clamp(lane + dodge, -4.6f, 4.6f);
+                if (course.Tour) offset = course.Tour.Aim(ahead, offset, k.items ? k.items.now : k.SimTime, slot);
                 Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * offset;
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
@@ -982,7 +984,7 @@ namespace KartUnity.Online
                 if (use && k.CurrentItem == Course03Item.Balloon && holding <= 4f && KartField.Ahead(k) == null) use = false;   // nobody to aim at yet
                 if (use && k.CurrentItem == Course03Item.Rocket && corner >= 25f) use = false;                                  // rockets on gentle road only
                 if (use) holding = 0f;   // one press, then wait again: a triple dash keeps the item for its next charge
-                return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, item = use };
+                return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, drift = k.Airborne && slot % 2 == 0, item = use };
             };
         }
 

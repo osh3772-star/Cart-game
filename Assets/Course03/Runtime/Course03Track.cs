@@ -21,6 +21,7 @@ namespace KartUnity.Courses
         public const float RoadWidth = 12f;
         public const float VergeDrop = .32f;
         public string CourseId => courseId;
+        [System.NonSerialized] public TourStage Tour;
         public float Length => length;
         public int Count => centerline.Length;
 
