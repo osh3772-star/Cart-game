@@ -25,6 +25,17 @@ namespace KartUnity.Meadow
         {
             triangles.Add(a); triangles.Add(b); triangles.Add(c);
         }
+        public void TwoSided(int a,int b,int c)
+        {
+            // Give the reverse side its own vertices so normals do not cancel.
+            Tri(a,b,c);
+            int Copy(int i)
+            {
+                points.Add(points[i]); paint.Add(paint[i]); return points.Count-1;
+            }
+            Tri(Copy(a),Copy(c),Copy(b));
+        }
+
         public void Triangle(V a,V b,V c,int rgb)
         {
             Tri(Add(a,rgb),Add(b,rgb),Add(c,rgb));

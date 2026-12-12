@@ -1,6 +1,10 @@
 Shader "KartUnity/Gouache"
 {
-    Properties { _Dusk ("Festival sunset", Float) = 0 }
+    Properties
+    {
+        _Dusk ("Sunset", Float) = 0
+        _Starlight ("Starlight", Float) = 0
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -14,7 +18,7 @@ Shader "KartUnity/Gouache"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
-            half _Dusk;
+            half _Dusk, _Starlight;
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; };
             struct Output
             {
@@ -45,6 +49,8 @@ Shader "KartUnity/Gouache"
                 }
                 if(abs(tag-128)<.5)
                     v.vertex.x+=.08*sin(_Time.y*2.3+o.world.y*6.5);
+                if(abs(tag-116)<.5)
+                    v.vertex.x+=.14*sin(_Time.y*2.4+o.world.x*.38+o.world.z*.41);
                 o.pos=UnityObjectToClipPos(v.vertex);
                 TRANSFER_SHADOW(o);
                 UNITY_TRANSFER_FOG(o,o.pos);
@@ -104,9 +110,40 @@ Shader "KartUnity/Gouache"
                 if(_Dusk>.5 && tag!=25)
                 {
                     half3 warm=half3(1.18,.865,.73), cool=half3(.818,.693,.872);
-                    col*=lerp(cool,warm,.2+.8*lit*shade);
+                    col*=lerp(1,lerp(cool,warm,.2+.8*lit*shade),_Dusk);
                     col+=half3(.052,.013,.063);
                     if(tag==91) col=i.paint.rgb*half3(1.32,1.18,.97)+.049;
+                }
+                if(tag==119)
+                {
+                    float3 leaf=i.paint.rgb;
+                    if(leaf.g>leaf.r)
+                    {
+                        float dapples=wash(xz*.47+i.world.y*.72)+.47*wash(xz*1.41);
+                        col+=half3(.16,.119,.045)*smoothstep(.65,1.22,dapples);
+                    }
+                    else col*=.92+.22*wash(xz*2.7+i.world.y*.31);
+                }
+                if(_Starlight>.5)
+                {
+                    col*=lerp(half3(.83,.78,1.08),half3(1,.92,1.05),lit);
+                    if(tag==215)
+                    {
+                        float t=wash(xz*.069)+.19*wash(xz*.41);
+                        half3 ribbon=lerp(half3(.21,.18,.45),half3(.28,.62,.77),t);
+                        ribbon+=half3(.13,.037,.11)*sin(.081*xz.x+.11*xz.y);
+                        col=lerp(col,ribbon,.82)*lerp(.69,1,shade);
+                        col+=.39*smoothstep(.984,.998,wash(xz*5))*saturate(1-length(fwidth(xz))*3);
+                    }
+                    if(tag==25)
+                    {
+                        half light=smoothstep(-.5,.72,n.y*.92+sun*.27);
+                        col=lerp(half3(.51,.47,.84),i.paint.rgb,light);
+                        col+=half3(.13,.04,.08)*saturate(-sun);
+                    }
+                    if(tag==91) col=i.paint.rgb*1.18+.078;
+                    if(tag==84) col=i.paint.rgb*(.88+.22*lit)+.055;
+                    if(tag==86) col=i.paint.rgb*(1+.095*sin(_Time.y*2+i.world.z*.4))+.08;
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 col=GammaToLinearSpace(col);

@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(14,"kartmap",100)]
+    [ScriptedImporter(18,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -28,7 +28,7 @@ namespace KartUnity.Meadow
         {
             public float[] x, z, itemRows, pads;
             public int seed;
-            public bool lake, valley, hollow, picnic, festival;
+            public bool lake, valley, hollow, picnic, festival, sky, ranch;
         }
         const int N=800;
         const float ground=-.32f;
@@ -41,8 +41,11 @@ namespace KartUnity.Meadow
         bool Hollow => plan.hollow;
         bool Picnic => plan.picnic;
         bool Festival => plan.festival;
+        bool Sky => plan.sky;
+        bool Ranch => plan.ranch;
+        bool SmoothLoop => Outing || Sky || Ranch;
         bool Outing => Picnic || Festival;
-        float Floor(V p) => Picnic ? ground+GardenHeight(p) : ground+(Valley?Rise(p.x):Hollow?-5:0);
+        float Floor(V p) => Ranch ? PastureHeight(p) : Picnic ? ground+GardenHeight(p) : ground+(Valley?Rise(p.x):Hollow?-5:0);
         static float Rise(float x) => SmoothStep(0,5.2f,InverseLerp(24,81,x));
         static float Descent(float s)
         {
@@ -89,11 +92,14 @@ namespace KartUnity.Meadow
             string path=Hollow?"Assets/Meadow/Lantern.shader":"Assets/Meadow/Gouache.shader";
             ctx.DependsOnArtifact(path);
             mat=new Material(AssetDatabase.LoadAssetAtPath<Shader>(path)){name="Gouache"};
-            if(Festival) mat.SetFloat("_Dusk",1);
+            if(Festival || Ranch) mat.SetFloat("_Dusk",Ranch?.7f:1);
+            if(Sky) mat.SetFloat("_Starlight",1);
             route=root.AddComponent<Course03Track>();
             SampleLoop();
             RaceLine();
-            if(Outing) OutingArt();
+            if(Sky) CloudGarden();
+            else if(Ranch) RanchArt();
+            else if(Outing) OutingArt();
             else if(Hollow) Caverns();
             else if(Valley) Highlands();
             else LandscapeArt();
@@ -120,13 +126,13 @@ namespace KartUnity.Meadow
             if(collision) go.AddComponent<MeshCollider>().sharedMesh=mesh;
         }
 
-        // The two outing courses use a uniform cubic B-spline. Its continuous curvature
+        // The later courses use a uniform cubic B-spline. Its continuous curvature
         // keeps the inside verge from folding over at the last hairpin.
         void SampleLoop()
         {
             int n=plan.x.Length;
             V P(int i) => new V(plan.x[(i+n)%n],0,plan.z[(i+n)%n]);
-            var raw=new List<V>{Outing?(P(-1)+4*P(0)+P(1))/6:P(0)};
+            var raw=new List<V>{SmoothLoop?(P(-1)+4*P(0)+P(1))/6:P(0)};
             var distances=new List<float>{0};
             for(int i=0;i<n;i++)
             {
@@ -135,7 +141,7 @@ namespace KartUnity.Meadow
                 {
                     float t=j*.01f;
                     float u=1-t;
-                    V p=Outing ? (a*(u*u*u)+b*(4-6*t*t+3*t*t*t)+c*(4-6*u*u+3*u*u*u)+d*(t*t*t))/6 :
+                    V p=SmoothLoop ? (a*(u*u*u)+b*(4-6*t*t+3*t*t*t)+c*(4-6*u*u+3*u*u*u)+d*(t*t*t))/6 :
                         .5f*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
                     len+=V.Distance(p,raw[raw.Count-1]);
                     raw.Add(p); distances.Add(len);
@@ -150,7 +156,13 @@ namespace KartUnity.Meadow
                 float s=len*i/N;
                 while(distances[k]<s) k++;
                 V p=V.Lerp(raw[k-1],raw[k],InverseLerp(distances[k-1],distances[k],s));
-                if(Outing)
+                if(Sky)
+                {
+                    p.y=SkyHeight(s);
+                    fence[i]=1;
+                }
+                else if(Ranch) p.y=HillHeight(s);
+                else if(Outing)
                 {
                     OutingProfile(s,ref p,out bank[i],out fence[i]);
                 }

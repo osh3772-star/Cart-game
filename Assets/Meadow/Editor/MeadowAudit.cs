@@ -24,7 +24,7 @@ public static class MeadowAudit
         EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
         var menu=Object.FindFirstObjectByType<MainMenu>();
         Require(menu.coursePreviews.Length==CourseCatalog.Courses.Length && menu.coursePreviews.All(t=>t),"Course cards");
-        foreach(string id in new[]{"course01","course02","course04","course05","course06","course07"})
+        foreach(string id in new[]{"course01","course02","course04","course05","course06","course07","course08","course09"})
         {
             var entry=CourseCatalog.Find(id);
             EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
@@ -33,7 +33,9 @@ public static class MeadowAudit
             Require(t.CourseId==id && Abs(t.Length-entry.lengthMetres)<.01f && entry.scene==t.gameObject.scene.name,"Route "+id);
             Require(t.transform.Find("Grid").childCount==4 && t.transform.Find("Checkpoints").childCount==12,"Grid / gates");
             Require(race.items.course==t && race.items.pods.Count==(id=="course06"?16:12) && race.items.pods.All(p=>p.visual),"Pickups");
-            Require(RenderSettings.skybox && RenderSettings.skybox.shader.name=="KartUnity/Course03 Sky","Sky");
+            Require(RenderSettings.skybox && RenderSettings.skybox.shader.name==
+                (id=="course08" || id=="course09"?"KartUnity/Twilight":"KartUnity/Course03 Sky") &&
+                RenderSettings.skybox.shader.isSupported && !ShaderUtil.ShaderHasError(RenderSettings.skybox.shader),"Sky");
             var renderers=t.GetComponentsInChildren<MeshRenderer>();
             Require(renderers.All(r=>r.sharedMaterial && r.sharedMaterial.name!="Default-Material" &&
                 r.sharedMaterial.shader.isSupported && !ShaderUtil.ShaderHasError(r.sharedMaterial.shader)),"Material");
@@ -55,9 +57,9 @@ public static class MeadowAudit
             float worst=0;
             // The underside of the bridge is the first surface hit by a two-sided upward probe.
             float ceiling=float.PositiveInfinity;
-            bool underpass=id!="course02";
+            bool underpass=id!="course02" && id!="course09";
             float crossing=id=="course05"?172:id=="course04"?272:id=="course06"?389f:
-                id=="course07"?223.9f:t.Length*.5f;
+                id=="course07"?223.9f:id=="course08"?43.1f:t.Length*.5f;
             float south=float.PositiveInfinity;
             bool previous=Physics.queriesHitBackfaces;
             Physics.queriesHitBackfaces=true;
@@ -108,6 +110,30 @@ public static class MeadowAudit
                     Abs(t.Sample(402.7f).y-3.6f)<.01f,"Stadium bridges / banking");
                 Require(t.transform.Find("Evening market") && t.transform.Find("Covered stands") &&
                     t.transform.Find("Lantern bloom"),"Festival props");
+            }
+            if(id=="course08" || id=="course09")
+            {
+                bool sky=id=="course08";
+                var samples=Enumerable.Range(0,t.Count).Select(j=>t.Point(j).y).ToArray();
+                float relief=samples.Max()-samples.Min();
+                float drop=Enumerable.Range(0,t.Count).Max(j=>(samples[j]-samples[(j+1)%t.Count])*t.Count/t.Length);
+                Debug.Log($"AUDIT {id} relief={relief:F3} maxDescent={drop:P1}");
+                Require(Abs(relief-(sky?15:7))<.01f && Abs(t.Sample(0).y)<.01f,"Twilight heights");
+                if(sky)
+                {
+                    Require(Abs(t.Sample(159.7f).y-3.6f)<.01f && Abs(t.Sample(43.1f).y)<.01f &&
+                        Abs(t.Sample(355).y-10)<.1f && Abs(t.Sample(390).y-15)<.01f &&
+                        Enumerable.Range(0,t.Count).All(j=>t.Fenced(t.Length*j/t.Count)),"Ribbon");
+                    Require(t.transform.Find("Cloud shoulders") && t.transform.Find("Sugar constellations") &&
+                        t.transform.Find("Lantern bloom"),"Sky props");
+                }
+                else
+                {
+                    Require(Abs(t.Sample(166).y-2)<.01f && Abs(t.Sample(258).y-7)<.01f &&
+                        Abs(t.Sample(354).y-7)<.01f && Abs(t.Sample(424).y)<.01f,"Hill profile");
+                    Require(t.transform.Find("Oak and rope swing") && t.transform.Find("Split rail pasture") &&
+                        t.transform.Find("Rolled hay"),"Ranch props");
+                }
             }
             if(id=="course04")
                 Require(Abs(t.Sample(0).y-3.6f)<.01f && Abs(t.Sample(135).y)<.01f &&

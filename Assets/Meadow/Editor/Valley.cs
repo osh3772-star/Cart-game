@@ -108,6 +108,7 @@ namespace KartUnity.Meadow
 
         void Horizon()
         {
+            bool evening=Festival || Ranch;
             var art=new InkMesh{finish=25};
             // Overlapping rounded ridges. Snow follows the high peak, never the foothills.
             for(int j=0;j<3;j++)
@@ -115,21 +116,21 @@ namespace KartUnity.Meadow
                 {
                     V p=Rad((i+j*.46f)*2*PI/21)*(300-j*45);
                     float h=j==0?R(52,79):j==1?R(27,47):R(11,22);
-                    int c=Festival?(j==0?0xA481AB:j==1?0x966D92:0x826583):
+                    int c=evening?(j==0?0xA481AB:j==1?0x966D92:0x826583):
                         j==0?0x9598B0:j==1?0x6FA8B8:0x88BEA1;
-                    if(j==0 && i==(Festival?8:4)) h=101;
-                    if(Festival && j>0) h*=.77f;
+                    if(j==0 && i==(evening?8:4)) h=101;
+                    if(evening && j>0) h*=.77f;
                     art.Oval(p-up*8,new V(R(53,75),h,R(48,68)),c,24,16);
                     if(h>90) art.Oval(p+up*76,new V(32,18,32),cream,22,12);
                 }
             for(int j=0;j<26;j++)
             {
-                V p=Rad(j*2*PI/26)*360+up*(Festival?R(70,125):R(77,176));
-                float w=Festival?R(12,24):R(16,37);
-                art.Oval(p,new V(w*2.3f,w*.39f,w*1.75f),Festival?0xF4B3B8:0xE1F5F9,16,8);
+                V p=Rad(j*2*PI/26)*360+up*(evening?R(70,125):R(77,176));
+                float w=evening?R(12,24):R(16,37);
+                art.Oval(p,new V(w*2.3f,w*.39f,w*1.75f),evening?0xF4B3B8:0xE1F5F9,16,8);
                 for(int k=0;k<6;k++)
-                    art.Oval(p+Rad(k*PI/3)*w*1.1f+up*w*.32f,new V(w,w*R(.48f,1.1f),w),Festival?0xFEE3E1:0xFFFEF4,14,9);
-                art.Oval(p+up*w*.91f,new V(w*1.04f,w*.94f,w),Festival?0xFEE3E1:0xFFFFFC,14,8);
+                    art.Oval(p+Rad(k*PI/3)*w*1.1f+up*w*.32f,new V(w,w*R(.48f,1.1f),w),evening?0xFEE3E1:0xFFFEF4,14,9);
+                art.Oval(p+up*w*.91f,new V(w*1.04f,w*.94f,w),evening?0xFEE3E1:0xFFFFFC,14,8);
             }
             Layer("Clouds and folds",art,false,false);
         }

@@ -16,19 +16,26 @@ namespace KartUnity.Meadow
             {
                 m.Face(At(s,left,y),At(e,left,y),At(e,right,y),At(s,right,y),rgb);
             }
+            int surface=Sky?0x505695:Ranch?0x966E63:Picnic?0xAD8978:Festival?0x635976:
+                Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88;
+            int curb=Sky?0x55E7FA:Ranch?0xED984D:Picnic?0xE95F87:Festival?0xEB765C:
+                Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659;
+            // Subdivide across the width on graded bends. This limits the gap between
+            // the two triangles of a twisted road panel and the interpolated driving plane.
+            int width=Sky || Ranch?2:12;
             for(int i=0;i<N;i++)
             {
                 float s=len*i/N,e=len*(i+1)/N;
                 float d=Min(s,len-e);
-                bool bridge=Outing ? OnDeck((s+e)*.5f) : Hollow || (!Lake && d<55);
-                Strip(road,s,e,-6,6,Picnic?0xAD8978:Festival?0x635976:Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88);
+                bool bridge=Sky || Hollow || (Outing ? OnDeck((s+e)*.5f) : !Lake && !Ranch && d<55);
+                for(int x=-6;x<6;x+=width) Strip(road,s,e,x,x+width,surface);
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     void Edge(InkMesh m,float a,float b,int color,float y=0) =>
                         Strip(m,s,e,sign<0?-b:a,sign<0?-a:b,color,y);
                     Edge(details,5.25f,5.4f,cream,.012f);
-                    Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:Picnic?0xE95F87:Festival?0xEB765C:Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659,.017f);
-                    Edge(verge,6,7.45f,Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
+                    Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:curb,.017f);
+                    Edge(verge,6,7.45f,Sky?0x7864AB:Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
                     if(!bridge)
                     {
                         V a=At(s,sign*7.45f), b=At(e,sign*7.45f);
@@ -74,11 +81,14 @@ namespace KartUnity.Meadow
             Layer("Road",road,true);
             Layer("Verge",verge,true);
             if(Outing) VergePattern(details);
+            if(Sky) StarInlays(details);
             Layer("Circuit markings",details,false,false);
             if(Valley) BridgeTrim(timber);
-            if(Outing) Crossings(timber);
-            else if(!Lake && !Hollow) Viaduct(timber);
+            if(Sky) SkyRail(timber);
+            else if(Outing) Crossings(timber);
+            else if(!Lake && !Hollow && !Ranch) Viaduct(timber);
             if(Festival) FinishLanterns(timber);
+            else if(Sky) OrbitGate(timber,0,true);
             else StartGate(timber);
             Signs(timber);
             Layer("Joinery",timber);
@@ -124,10 +134,10 @@ namespace KartUnity.Meadow
             V P(float x,float y,float z=0) => nodes[0]+q*new V(x,y,z);
             void Block(float x,float y,float z,float w,float h,float d,int c) =>
                 m.Box(P(x,y,z),new V(w,h,d),c,q);
-            int theme=Picnic?0xBA4F70:Hollow?0x833D3A:Valley?0xAD4F51:Lake?0x295B84:0x257B70;
+            int theme=Ranch?0xAF493D:Picnic?0xBA4F70:Hollow?0x833D3A:Valley?0xAD4F51:Lake?0x295B84:0x257B70;
             foreach(int side in new[]{-1,1})
             {
-                float x=side*(Lake?9.6f:Picnic?9.8f:6.56f);
+                float x=side*(Lake || Ranch?9.6f:Picnic?9.8f:6.56f);
                 Block(x,2.18f,0,.51f,5.25f,.59f,bark);
                 Block(x,.32f,0,.76f,1.35f,.82f,theme);
                 Block(x,1.06f,0,.8f,.15f,.84f,gold);
@@ -135,7 +145,7 @@ namespace KartUnity.Meadow
                 m.Oval(P(x,5.62f),new V(.41f,.38f,.41f),gold,12,7);
                 for(int i=0;i<3;i++)
                 {
-                    float u=((Picnic?7.8f:4.65f)+i*.72f)*side;
+                    float u=((Picnic || Ranch?7.8f:4.65f)+i*.72f)*side;
                     float h=3.96f-.21f*Sin(i*1.6f);
                     m.Rod(P(u,h),P(u,4.7f),.03f,.03f,bark);
                     if(Hollow)
@@ -149,14 +159,14 @@ namespace KartUnity.Meadow
                     m.Rod(P(u,h-.38f),P(u,h-.29f),.14f,.14f,bark);
                 }
             }
-            float width=Lake || Picnic?20.5f:14.6f;
+            float width=Lake || Picnic || Ranch?20.5f:14.6f;
             Block(0,4.98f,0,width,1.38f,.62f,theme);
             Block(0,5.7f,0,width+.4f,.16f,.85f,gold);
             Block(0,4.29f,0,width,.11f,.71f,cream);
             for(int i=0;i<8;i++) for(int j=0;j<3;j++)
                 foreach(int sign in new[]{-1,1})
                     Block((3.07f+i*.397f)*sign,4.59f+j*.397f,-.316f,.397f,.397f,.05f,(i+j)%2==0?cream:ink);
-            if(Lake || Picnic)
+            if(Lake || Picnic || Ranch)
                 foreach(int sign in new[]{-1,1})
                 {
                     V center=P(sign*(Picnic?6.59f:8.03f),4.98f,-.35f);
@@ -188,14 +198,15 @@ namespace KartUnity.Meadow
                 if(Abs(angle)<21 || s-last<17) continue;
                 int sign=angle>0?1:-1;
                 V post=At(s,-10.6f*sign); post.y=Hollow?route.Sample(s).y+ground:Floor(post);
-                if(Distance(post)<10 || (Festival && (s<80 || s>len-22))) continue;
+                if(Sky) post=At(s,-8.23f*sign,-.8f);
+                if(Distance(post)<(Sky?7.95f:10) || (Sky && (Abs(s-43)<18 || Abs(s-160)<18)) || (Festival && (s<80 || s>len-22))) continue;
                 last=s;
                 var rot=Quaternion.LookRotation(Flat(route.Forward(s-7)));
                 V p=post+up*(Picnic?2.88f:1.91f);
-                if(Festival) p.y=Max(p.y,route.Sample(s).y+1.72f);
+                if(Festival || Sky) p.y=Max(p.y,route.Sample(s).y+1.72f);
                 m.Rod(post,p+up*.09f,.125f,.125f,bark);
                 m.Box(p,new V(3.3f,1.55f,.28f),cream,rot);
-                m.Box(p,new V(3.14f,1.4f,.31f),Festival?0x6B355A:Picnic?0x9E415D:Hollow?0x442F44:Lake?0x295B84:teal,rot);
+                m.Box(p,new V(3.14f,1.4f,.31f),Sky?0x433585:Festival?0x6B355A:Picnic?0x9E415D:Hollow?0x442F44:Lake?0x295B84:teal,rot);
                 if(Festival)
                     for(int k=-2;k<=2;k++)
                     {

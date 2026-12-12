@@ -29,5 +29,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/KartOnline/Scenes/online-course07.unity
     guid: c9e8405ef35724947ac8f66a94f8643a
+  - enabled: 1
+    path: Assets/KartOnline/Scenes/online-course08.unity
+    guid: 35853915a84fa9a4abbfac43712acf17
+  - enabled: 1
+    path: Assets/KartOnline/Scenes/online-course09.unity
+    guid: 7abfda5dbfb29a649ac2452a3514ccca
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

@@ -75,6 +75,8 @@ namespace KartUnity.Game
             new Course { id = "course05", name = "동굴 깊은 곳", subtitle = "랜턴 · 2단 내리막", scene = "online-course05", lengthMetres = 524.58f },
             new Course { id = "course06", name = "꽃밭 소풍길", subtitle = "꽃 언덕 · 물결 코너", scene = "online-course06", lengthMetres = 548.61f },
             new Course { id = "course07", name = "축제 스타디움", subtitle = "석양 · 두 번의 교차", scene = "online-course07", lengthMetres = 476.65f },
+            new Course { id = "course08", name = "구름 위 하늘정원", subtitle = "별빛 교차로 · 급강하", scene = "online-course08", lengthMetres = 549.79f },
+            new Course { id = "course09", name = "황혼의 목장", subtitle = "언덕 · 긴 코너", scene = "online-course09", lengthMetres = 533.71f },
         };
 
         public static Course Find(string id) => System.Array.Find(Courses, c => c.id == id);
