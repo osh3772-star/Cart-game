@@ -27,6 +27,10 @@ namespace KartUnity.Courses
         public Material sparkMaterial;
         // Who drives: a person on this PC (keyboard, gamepad, phone) or an autopilot (CPU kart).
         public bool humanInput = true;
+        public KeyScheme keys = KeyScheme.All;               // split screen: which keys this slot listens to
+        public bool compactHud;                              // split screen: no help box or QR in the slot's view
+        [System.NonSerialized] public string slotLabel;      // split screen: "P2" tag in the slot's view
+        [System.NonSerialized] public bool steerAssist;      // tests only: autopilot steers, the phone gives throttle and buttons
         public bool showHud = true;
         public System.Func<Course03Drive, KartSlotInput> autopilot;
         [System.NonSerialized] public bool frozen;           // before the start: wheels locked, no throttle
@@ -131,7 +135,7 @@ namespace KartUnity.Courses
 
         protected void Update()
         {
-            var input = humanInput ? Course03Controls.ReadLocal() : autopilot != null ? autopilot(this) : default;
+            var input = humanInput ? Course03Controls.ReadLocal(keys) : autopilot != null ? autopilot(this) : default;
             int phonePresses = 0;
             PhoneDriving = humanInput && phone && phone.TryGetInput(slot, out var fromPhone);
             if (PhoneDriving)
@@ -140,6 +144,7 @@ namespace KartUnity.Courses
                 input = KartSlotInput.Merge(input, fromPhone);
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
+            if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
             if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
             if (phonePresses > 0 && !input.item && !itemWasHeld) UseItem();   // a tap shorter than a frame
@@ -453,6 +458,16 @@ namespace KartUnity.Courses
             }
             if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F1) showHelp = !showHelp;
             GUI.depth = 2;
+            // The HUD lives inside this kart's camera viewport, so split screen gives every slot its own.
+            Rect view = chaseCamera ? chaseCamera.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
+            GUI.BeginGroup(new Rect(view.x, Screen.height - view.yMax, view.width, view.height));
+            float W = view.width, H = view.height;
+            if (!string.IsNullOrEmpty(slotLabel))
+            {
+                var tag = KartUnity.Game.KartRoster.SlotColors[(slot - 1 + 4) % 4];
+                var was = GUI.color; GUI.color = tag; GUI.DrawTexture(new Rect(0, 0, W, 4), Texture2D.whiteTexture); GUI.color = was;
+                GUI.Label(new Rect(W - 120, H - 44, 108, 40), slotLabel, banner);
+            }
             GUI.Box(new Rect(18, 18, 250, 96), "");
             GUI.Label(new Rect(30, 22, 230, 30), $"{Mathf.RoundToInt(Mathf.Abs(Speed) * 3.6f)} km/h", big);
             GUI.Label(new Rect(30, 52, 230, 20), $"랩 {Timer:0.00}초" + (CompletedLaps > 0 ? $"   지난 랩 {LastLap:0.00}초" : ""), small);
@@ -460,7 +475,7 @@ namespace KartUnity.Courses
             GUI.Label(new Rect(30, 92, 230, 20), Spinning ? "꿀에 걸렸다!" : Boosting ? "부스트" : Drifting ? "드리프트  " + new string('★', DriftTier + 1) : LookingBack ? "뒤 보는 중" : "", small);
 
             // Item box, top centre.
-            float bx = Screen.width / 2f - 55f;
+            float bx = compactHud ? W - 128f : W / 2f - 55f;   // split screen: item box top right, clear of the speed box
             GUI.Box(new Rect(bx, 16, 110, 74), "");
             GUI.Label(new Rect(bx, 18, 110, 18), "아이템", title);
             string[] itemNames = { "대시", "버블", "꿀" };
@@ -471,12 +486,12 @@ namespace KartUnity.Courses
             GUI.color = prev;
             if (ShieldTime > 0f) GUI.Label(new Rect(bx, 66, 110, 20), $"버블 {ShieldTime:0.0}초", title);
 
-            if (!string.IsNullOrEmpty(raceBanner)) GUI.Label(new Rect(Screen.width / 2f - 260, 96, 520, 48), raceBanner, banner);
+            if (!string.IsNullOrEmpty(raceBanner)) GUI.Label(new Rect(W / 2f - 260, compactHud ? 120 : 96, 520, 48), raceBanner, banner);
 
             // Drift charge bar.
             if (Drifting)
             {
-                float w = 220f, x = Screen.width / 2f - w / 2f, y = Screen.height - 54f;
+                float w = 220f, x = W / 2f - w / 2f, y = H - 54f;
                 GUI.Box(new Rect(x, y, w, 16), "");
                 GUI.color = TierColor[Mathf.Max(1, DriftTier)];
                 GUI.DrawTexture(new Rect(x + 2, y + 2, (w - 4) * Mathf.Clamp01(driftCharge / 2.6f), 12), Texture2D.whiteTexture);
@@ -486,22 +501,24 @@ namespace KartUnity.Courses
             // Phone controller: QR until a phone drives this slot.
             if (phone && phone.Running)
             {
-                if (!PhoneDriving && phone.Qr)
+                if (!PhoneDriving && compactHud) GUI.Label(new Rect(22, H - 30, 300, 20), keys == KeyScheme.ArrowKeys ? "방향키 · 오른쪽 Shift 드리프트" : keys == KeyScheme.LeftKeys ? "WASD · Space 드리프트" : $"P{slot} 휴대폰 대기 중", small);
+                else if (!PhoneDriving && phone.Qr)
                 {
-                    GUI.Box(new Rect(18, Screen.height - 240, 236, 222), "");
-                    GUI.DrawTexture(new Rect(26, Screen.height - 232, 140, 140), phone.Qr);
-                    GUI.Label(new Rect(26, Screen.height - 88, 226, 66), $"같은 와이파이의 휴대폰으로 찍기\n{phone.Address}" + (phone.Address.StartsWith("https") ? "\n경고 화면: 고급 > 계속" : ""), small);
+                    GUI.Box(new Rect(18, H - 240, 236, 222), "");
+                    GUI.DrawTexture(new Rect(26, H - 232, 140, 140), phone.Qr);
+                    GUI.Label(new Rect(26, H - 88, 226, 66), $"같은 와이파이의 휴대폰으로 찍기\n{phone.Address}" + (phone.Address.StartsWith("https") ? "\n경고 화면: 고급 > 계속" : ""), small);
                 }
-                else if (PhoneDriving) GUI.Label(new Rect(22, Screen.height - 30, 260, 20), $"휴대폰 연결됨  P{slot}", small);
+                else if (PhoneDriving) GUI.Label(new Rect(22, H - 30, 260, 20), $"휴대폰 연결됨  P{slot}", small);
             }
-            else if (phone && phone.Error != null) GUI.Label(new Rect(22, Screen.height - 30, 420, 20), "휴대폰 컨트롤러 꺼짐: " + phone.Error, small);
+            else if (phone && phone.Error != null) GUI.Label(new Rect(22, H - 30, 420, 20), "휴대폰 컨트롤러 꺼짐: " + phone.Error, small);
 
-            if (showHelp)
+            if (showHelp && !compactHud)
             {
                 const string help = "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트\nE, Ctrl   아이템\nC, Q   뒤 보기\nR 리셋   Esc 일시정지   F1 도움말\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기";
-                GUI.Box(new Rect(Screen.width - 296, Screen.height - 178, 278, 160), "");
-                GUI.Label(new Rect(Screen.width - 286, Screen.height - 172, 266, 155), help, small);
+                GUI.Box(new Rect(W - 296, H - 178, 278, 160), "");
+                GUI.Label(new Rect(W - 286, H - 172, 266, 155), help, small);
             }
+            GUI.EndGroup();
         }
     }
 }

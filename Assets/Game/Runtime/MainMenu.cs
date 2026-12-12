@@ -23,12 +23,16 @@ namespace KartUnity.Game
         float spin = 30f, spinVelocity = 18f;
         bool showControls;
         Texture2D shadow;
-        static readonly string[] ModeNames = { "혼자 달리기", "타임 어택", "온라인" };
-        static readonly string[] ModeNotes = { "CPU 3대와 레이스", "기록 도전 · 혼자 주행", "참가 코드 또는 같은 네트워크" };
+        // Tabs: 0 single (Solo or TimeAttack), 1 local multiplayer, 2 online.
+        static readonly string[] ModeNames = { "싱글", "로컬 멀티", "온라인" };
+        static readonly GameMode[] TabModes = { GameMode.Solo, GameMode.Local, GameMode.Online };
+        static int Tab(GameMode m) => m == GameMode.Local ? 1 : m == GameMode.Online ? 2 : 0;
+        static string ModeTitle(GameMode m) => m == GameMode.TimeAttack ? "타임 어택" : m == GameMode.Solo ? "싱글 · CPU 3대" : ModeNames[Tab(m)];
+        static string ModeNote(GameMode m) => m == GameMode.Solo ? "CPU 3대와 레이스" : m == GameMode.TimeAttack ? "기록 도전 · 혼자 주행" : m == GameMode.Local ? "한 PC · 휴대폰 컨트롤러 · 분할 화면" : "참가 코드 또는 같은 네트워크";
         static readonly string[] CpuNames = { "쉬움", "보통", "어려움" };
 
         // Test and server flags skip the menu and go straight to the race scene (see OnlineRace).
-        static readonly string[] DirectFlags = { "-kart-solo", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
+        static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
 
         void Awake()
         {
@@ -81,7 +85,7 @@ namespace KartUnity.Game
             for (int i = 0; i < 8; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
             if (Input.GetKeyDown(KeyCode.LeftArrow)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
             if (Input.GetKeyDown(KeyCode.RightArrow)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
-            if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = (GameMode)(((int)GameSession.Mode + 1) % 3); GameSession.Save(); }
+            if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); }
             if (Input.GetKeyDown(KeyCode.F1)) showControls = !showControls;
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) StartRace();
             if (Input.GetKeyDown(KeyCode.Escape)) { if (showControls) showControls = false; else Application.Quit(); }
@@ -117,8 +121,8 @@ namespace KartUnity.Game
             for (int i = 0; i < 3; i++)
             {
                 var r = new Rect(520 + i * 170, 16, 158, 44);
-                bool on = (int)GameSession.Mode == i;
-                if (GameUi.Button(r, ModeNames[i], on ? GameUi.Mint : new Color(.2f, .3f, .4f), on ? GameUi.Ink : Color.white, 18)) { GameSession.Mode = (GameMode)i; GameSession.Save(); }
+                bool on = Tab(GameSession.Mode) == i;
+                if (GameUi.Button(r, ModeNames[i], on ? GameUi.Mint : new Color(.2f, .3f, .4f), on ? GameUi.Ink : Color.white, 18) && !on) { GameSession.Mode = TabModes[i]; GameSession.Save(); }
             }
             if (GameUi.Button(new Rect(W - 236, 20, 106, 36), "조작법 F1", new Color(.2f, .3f, .4f), Color.white, 15)) showControls = !showControls;
             if (GameUi.Button(new Rect(W - 120, 20, 90, 36), "종료", new Color(.2f, .3f, .4f), Color.white, 15)) Application.Quit();
@@ -216,25 +220,25 @@ namespace KartUnity.Game
                     bool on = GameSession.Laps == lapChoices[i];
                     if (GameUi.Button(new Rect(px + 80 + i * 52, yo + 1, 46, 28), lapChoices[i].ToString(), on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 15)) { GameSession.Laps = lapChoices[i]; GameSession.Save(); }
                 }
-                if (GameSession.Mode == GameMode.Solo)
+                GameUi.Text(new Rect(px + 246, yo, 50, 30), "CPU", 15, GameUi.Ink, true);
+                for (int i = 0; i < 4; i++)
                 {
-                    GameUi.Text(new Rect(px + 260, yo, 90, 30), "CPU", 15, GameUi.Ink, true);
-                    for (int i = 0; i < 3; i++)
+                    // Single: three CPU levels or no CPUs (time attack). Local: CPU level for the empty slots.
+                    if (i == 3 && GameSession.Mode == GameMode.Local) break;
+                    bool on = i == 3 ? GameSession.Mode == GameMode.TimeAttack : GameSession.Mode != GameMode.TimeAttack && GameSession.CpuLevel == i;
+                    string label = i == 3 ? "없음" : CpuNames[i];
+                    if (GameUi.Button(new Rect(px + 292 + i * 70, yo + 1, 66, 28), label, on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 14))
                     {
-                        bool on = GameSession.CpuLevel == i;
-                        if (GameUi.Button(new Rect(px + 310 + i * 84, yo + 1, 78, 28), CpuNames[i], on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 14)) { GameSession.CpuLevel = i; GameSession.Save(); }
+                        if (i == 3) GameSession.Mode = GameMode.TimeAttack;
+                        else { GameSession.CpuLevel = i; if (GameSession.Mode == GameMode.TimeAttack) GameSession.Mode = GameMode.Solo; }
+                        GameSession.Save();
                     }
-                }
-                else
-                {
-                    float best = GameSession.BestRace(GameSession.Course, GameSession.Laps), lap = GameSession.BestLap(GameSession.Course);
-                    GameUi.Text(new Rect(px + 260, yo, pw - 260, 30), $"최고 기록 {GameUi.Time(best)}   ·   최고 랩 {GameUi.Time(lap)}", 14, GameUi.Ink, true);
                 }
             }
             else GameUi.Text(new Rect(px, yo, pw, 30), "다음 화면에서 방을 만들거나 참가 코드로 들어갑니다", 14, GameUi.Muted);
 
-            if (GameUi.Button(new Rect(px, panel.yMax - 66, pw, 50), $"출발   ›   {ModeNames[(int)GameSession.Mode]}", GameUi.Sun, GameUi.Ink, 22)) StartRace();
-            GameUi.Text(new Rect(36, H - 26, 560, 22), $"{ModeNotes[(int)GameSession.Mode]}   ·   A / D 회전   ·   Tab 모드   ·   F1 조작법", 13, GameUi.Muted);
+            if (GameUi.Button(new Rect(px, panel.yMax - 66, pw, 50), $"출발   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 22)) StartRace();
+            GameUi.Text(new Rect(36, H - 26, 560, 22), $"{ModeNote(GameSession.Mode)}{(GameSession.Mode == GameMode.TimeAttack ? $" · 최고 {GameUi.Time(GameSession.BestRace(GameSession.Course, GameSession.Laps))}" : "")}   ·   A / D 회전   ·   Tab 모드   ·   F1 조작법", 13, GameUi.Muted);
             if (showControls) DrawControls();
         }
 

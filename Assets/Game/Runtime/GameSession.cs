@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace KartUnity.Game
 {
-    public enum GameMode { Solo, TimeAttack, Online }
+    // The three modes: single (Solo vs 3 CPUs, or TimeAttack alone), Local (phones + split screen on one PC), Online (Relay / LAN).
+    public enum GameMode { Solo, TimeAttack, Online, Local }
 
     // What the player picked in the menu, carried into the race scene and remembered between launches.
     public static class GameSession
@@ -19,7 +20,7 @@ namespace KartUnity.Game
 
         public static void Load()
         {
-            Mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(Key + "mode", 0), 0, 2);
+            Mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(Key + "mode", 0), 0, 3);
             Driver = Mathf.Clamp(PlayerPrefs.GetInt(Key + "driver", 0), 0, 3);
             Vehicle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "vehicle", 0), 0, KartRoster.VehicleNames.Length - 1);
             int rgb = PlayerPrefs.GetInt(Key + "paint", 0xF08C78);

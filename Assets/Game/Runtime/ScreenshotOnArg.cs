@@ -32,6 +32,7 @@ namespace KartUnity.Game
             shot.Apply();
             System.IO.File.WriteAllBytes(path, Bmp(shot));
             Debug.Log("[Shot] " + path);
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-kart-shot-stay") >= 0) yield break;   // keep running (tests)
             yield return new WaitForSecondsRealtime(.5f);
             Application.Quit();
         }
