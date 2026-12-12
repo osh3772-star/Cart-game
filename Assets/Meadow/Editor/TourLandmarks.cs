@@ -27,11 +27,6 @@ namespace KartUnity.Meadow
                     break;
                 case 3:
                     Pines(m);
-                    Mill(m,new V(77,-1,99),28,false);
-                    break;
-                case 4:
-                    Cable(m,100,158,0);
-                    Cable(m,371,430,1);
                     break;
                 case 5:
                     Crystals(m,panorama);
@@ -50,32 +45,18 @@ namespace KartUnity.Meadow
                     Orrery(m,new V(17,13,-86),159);
                     Orrery(m,new V(-73,28,63),-58);
                     break;
-                case 9:
-                    Mill(m,new V(-121,-.5f,17),-65,true);
-                    Mill(m,new V(8,-.5f,50),94,true);
-                    break;
                 case 10:
                     Grove(m);
                     break;
             }
-            if(n==1 || n==3 || n==4 || n==7 || n==9 || n==10)
+            if(n==1)
             {
                 V p=KartUnity.Courses.TracksideCrew.Anchor(t,n);
-                if(n==10)
-                {
-                    m.Rod(p-up*5,p-up*.38f,.68f,.52f,0xFFDB9A);
-                    m.Rod(p-up*.4f,p-up*.31f,1.65f,1.77f,white,16);
-                    m.Rod(p-up*.31f,p,1.77f,1.05f,0xF45221,16);
-                }
-                else
-                {
-                    int shade=n==9?0xE39928:n==7?0xB62731:0x99572E;
-                    m.Rod(p-up*4,p-up*.18f,1.18f,1.24f,shade,14);
-                    m.Rod(p-up*.65f,p-up*.54f,1.25f,1.25f,n==7?gold:ink,14);
-                    m.Rod(p-up*.22f,p,1.38f,1.34f,n==7?gold:0xF4BF73,14);
-                }
+                m.Rod(p-up*4,p-up*.18f,1.18f,1.24f,0x99572E,14);
+                m.Rod(p-up*.65f,p-up*.54f,1.25f,1.25f,ink,14);
+                m.Rod(p-up*.22f,p,1.38f,1.34f,0xF4BF73,14);
             }
-            if(n!=6) Part("Landmarks",m);
+            if(m.Count>0) Part("Landmarks",m);
         }
 
         void Mill(InkMesh m,V p,float angle,bool ranch)
@@ -159,6 +140,7 @@ namespace KartUnity.Meadow
             {
                 float s=5.53f*i;
                 float x=(i%2==0?1:-1)*(12+Sin(i*7.29f)*2.1f);
+                if((x>0 && s>44 && s<105) || (x<0 && s>391 && s<443)) continue;
                 V p=At(s,x,-3.3f);
                 bool near=false;
                 for(int j=0;j<t.Count;j+=4)
@@ -185,28 +167,6 @@ namespace KartUnity.Meadow
             }
         }
 
-        void Cable(InkMesh m,float s,float e,int id)
-        {
-            V a=At(s,-25,23),b=At(e,28,21);
-            foreach(var p in new[]{a,b})
-            {
-                m.Rod(p-up*29,p,.69f,.28f,0x51586A);
-                m.Box(p,new V(4,1,4),accent,flat);
-            }
-            m.Beam(a,b,.18f,.18f,ink);
-            V d=(b-a).normalized;
-            var q=Q.LookRotation(V.Cross(d,up),Q.FromToRotation(V.right,d)*V.up);
-            var obj=Motion("Gondola",(a+b)*.5f,q,new V((a-b).magnitude*.37f,0,0));
-            var cabin=new InkMesh();
-            cabin.Rod(V.zero,-up*2,.145f,.145f,ink);
-            cabin.Box(-up*2,new V(5.8f,.6f,3.8f),0xE9432F,flat);
-            cabin.Box(-up*3.68f,new V(5.36f,2.9f,3.44f),0x447496,flat);
-            cabin.Box(-up*5.2f,new V(5.55f,1.7f,3.63f),0xEE5232,flat);
-            for(int j=-1;j<=1;j++)
-                cabin.Box(new V(j*2.67f,-3.38f,0),new V(.20f,2.8f,3.60f),white,flat);
-            Part("Cabin "+id,cabin,obj);
-        }
-
         void Crystals(InkMesh m,Texture2D landscape)
         {
             // Curved backlit views into the deep gallery, set between projecting crystals.
@@ -228,6 +188,11 @@ namespace KartUnity.Meadow
                     uv[2*j]=new Vector2(u,0);
                     uv[2*j+1]=new Vector2(u,1);
                     if(j==20) continue;
+                    if(j%2==0)
+                    {
+                        V foot=At(st,sign*10.06f,-.24f);
+                        m.Rod(foot,foot+up*9.21f,.128f,.128f,0x242439,10);
+                    }
                     int k=j*2;
                     int[] ix={k,k+1,k+2,k+2,k+1,k+3};
                     ix.CopyTo(indices,6*j);

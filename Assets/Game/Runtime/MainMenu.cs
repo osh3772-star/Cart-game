@@ -129,7 +129,8 @@ namespace KartUnity.Game
                 backdropId = GameSession.Course;
                 backdrop = Resources.Load<Texture2D>("Scenery/" + backdropId);
                 if (guest) Destroy(guest.gameObject);
-                var source = Resources.Load<Courses.TracksideCrew>("Crew/" + backdropId);
+                var source = CourseCatalog.Find(backdropId)?.story == true ? null :
+                    Resources.Load<Courses.TracksideCrew>("Crew/" + backdropId);
                 if (source)
                 {
                     guest = Instantiate(source, stage.position + new Vector3(-1.67f, .015f, .22f), Quaternion.Euler(0, 154, 0));

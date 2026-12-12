@@ -35,54 +35,12 @@ namespace KartUnity.Meadow
             return ground+Lerp(y,open,Ease(10,30,Sqrt(best)));
         }
 
-        void RailSpan(InkMesh m,V p,V q)
-        {
-            m.Rod(p-up*.22f,p+up*1.48f,.167f,.143f,edgeWood,7);
-            m.Rod(p+up*1.41f,p+up*1.57f,.179f,.117f,cream,7);
-            for(int i=0;i<2;i++)
-            {
-                V y=up*(.55f+.59f*i);
-                m.Beam(p+y,q+y,.138f,.23f,0xB08968);
-                m.Beam(p+y+up*.108f,q+y+up*.108f,.149f,.048f,0xD7A674);
-            }
-        }
-
-        void PastureFence()
-        {
-            var m=new InkMesh();
-            void Line(float a,float b,float offset)
-            {
-                V Site(float s)
-                {
-                    V p=At(s,offset);
-                    p.y=Floor(p);
-                    return p;
-                }
-                for(float s=a;s<b;s+=3) RailSpan(m,Site(s),Site(s+3));
-                V last=Site(b);
-                m.Rod(last-up*.17f,last+up*1.48f,.164f,.15f,edgeWood);
-            }
-            Line(424,550,-10.9f);
-            Line(74,167,10.9f);
-            Line(203,260,-11.7f);
-            Line(298,364,10.92f);
-            Line(361,415,-11.8f);
-            V Point(int j)
-            {
-                V p=Rad(j*PI/18)*18;
-                p.y=Floor(p);
-                return p;
-            }
-            for(int i=0;i<36;i++) if(i%18<8 || i%18>9) RailSpan(m,Point(i),Point(i+1));
-            Layer("Split rail pasture",m);
-        }
-
         void Hilltop()
         {
             var m=new InkMesh();
             var rot=Quaternion.Euler(0,-47,0);
             m.finish=119;
-            Model(m,"HillOak",PlantAt(0,0)-up*.19f,rot,1);
+            Model(m,"HillOak",PlantAt(0,0)-up*.19f,rot,plan.oakScale);
             m.finish=255;
             for(int i=-1;i<=1;i+=2)
             {
@@ -99,40 +57,6 @@ namespace KartUnity.Meadow
                 m.Box(p+up*1.21f+r*V.forward*.394f,new V(3,.41f,.15f),0xDBA868,r);
             }
             Layer("Oak and rope swing",m);
-            var red=new InkMesh();
-            Model(red,"RedBarn",PlantAt(-36,-12)-up*.4f,Quaternion.Euler(0,147,0),1.18f);
-            Model(red,"RedBarn",PlantAt(36,14)-up*.75f,Quaternion.Euler(0,-76,0),.93f);
-            // Small stockyard and a path to the large barn's double doors.
-            for(int j=0;j<5;j++)
-            {
-                V p=PlantAt(-53+j*3,-2),q=PlantAt(-50+j*3,-2);
-                RailSpan(red,p,q);
-                if(j<3) RailSpan(red,PlantAt(-53,-5-j*3),PlantAt(-53,-2-j*3));
-            }
-            for(int j=0;j<4;j++)
-            {
-                V p=PlantAt(-41-j*1.7f,-4+j*2);
-                red.Box(p,new V(3.42f,.12f,1.14f),0xBE8961,Quaternion.Euler(0,-34,0));
-                Shrub(red,PlantAt(p.x+3.5f,p.z+.45f),1.13f);
-            }
-            Layer("Red barns",red);
-            var straw=new InkMesh();
-            for(int j=-1;j<=1;j++)
-                Model(straw,"HayRoll",PlantAt(-48+1.27f*j,-7)+up*(j==0?2.06f:-.17f),Quaternion.identity,1);
-            foreach(int s in new[]{24,76,122,160,199,241,281,322,375,408,458,506})
-            {
-                int sign=(s==24 || s==76 || s==199 || s==322 || s==375 || s==458)?-1:1;
-                V c=At(s,sign*13.71f);
-                if(Distance(c)<12.4f) continue;
-                var face=Quaternion.LookRotation(Flat(c-route.Sample(s-11)));
-                for(int j=-1;j<=1;j++)
-                {
-                    V p=c+face*V.right*(j*1.27f);
-                    p.y=Floor(p)-.15f+(j==0?2.12f:0);
-                    if(j!=0 || (s%2)==0) Model(straw,"HayRoll",p,face,1);
-                }
-            }
-            Layer("Rolled hay",straw);
         }
 
         void RanchArt()
@@ -158,7 +82,6 @@ namespace KartUnity.Meadow
             }
             Layer("Ground",pasture,true,false);
             Horizon();
-            PastureFence();
             Hilltop();
             var field=new InkMesh();
             for(int j=0;j<14;j++)

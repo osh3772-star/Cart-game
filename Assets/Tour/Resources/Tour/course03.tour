@@ -1,1 +1,5 @@
-{"paint":1149301,"trim":16750157}
+{"paint":1149301,"trim":16750157,"stops":[
+  {"id":"S007","station":75,"lateral":18,"height":-0.18,"approach":19,"scale":1.12},
+  {"id":"C001","station":75,"lateral":18,"height":0.01,"approach":19,"scale":1.26},
+  {"id":"S010","station":413,"lateral":-14.5,"height":3.71,"approach":17,"scale":1.22}
+]}

@@ -26,8 +26,9 @@ namespace KartUnity.Meadow
     {
         [Serializable] class Plan
         {
-            public float[] x, z, itemRows, pads;
+            public float[] x, z, itemRows, pads, flowerRails;
             public int seed;
+            public float oakScale=1;
             public bool lake, valley, hollow, picnic, festival, sky, ranch, forest;
         }
         const int N=800;

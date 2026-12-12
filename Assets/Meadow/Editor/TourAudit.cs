@@ -37,9 +37,10 @@ public static class TourAudit
         var t=race.course;
         var stage=TourStage.Mount(t);
         int errors=0;
-        if(!stage || stage.number!=n || !stage.crew || !Resources.Load<Texture2D>("Symbols/"+id) || !Resources.Load<Texture2D>("Scenery/"+id) ||
+        if(!stage || stage.number!=n || !Resources.Load<Texture2D>("Symbols/"+id) || !Resources.Load<Texture2D>("Scenery/"+id) ||
            !stage.grade || ShaderUtil.ShaderHasError(stage.grade) || !stage.horizon.mainTexture || ShaderUtil.ShaderHasError(stage.horizon.shader))
             throw new System.Exception("Art missing "+id);
+        StoryReview.Check(stage);
         foreach(var r in stage.GetComponentsInChildren<MeshRenderer>())
             if(!r.sharedMaterial || ShaderUtil.ShaderHasError(r.sharedMaterial.shader))
                 throw new System.Exception("Shader on "+r.name);
@@ -162,7 +163,7 @@ public static class TourAudit
             stars+=k.StarGates;
             Object.DestroyImmediate(k.gameObject);
         }
-        Debug.Log($"MOTION {id} props={stage.moving.Length} crew={stage.crew.number} frames={frames} body={blocks} camera={cameras} errors={errors}");
+        Debug.Log($"MOTION {id} props={stage.moving.Length} crew={stage.crew?.number ?? 0} frames={frames} body={blocks} camera={cameras} errors={errors}");
         if(blocks+cameras>0 || ((n==4 || n==10) && tricks==0) || (n==8 && stars==0)) errors++;
         return errors;
     }

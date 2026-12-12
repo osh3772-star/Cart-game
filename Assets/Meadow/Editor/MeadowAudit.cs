@@ -132,8 +132,9 @@ public static class MeadowAudit
                 {
                     Require(Abs(t.Sample(166).y-2)<.01f && Abs(t.Sample(258).y-7)<.01f &&
                         Abs(t.Sample(354).y-7)<.01f && Abs(t.Sample(424).y)<.01f,"Hill profile");
-                    Require(t.transform.Find("Oak and rope swing") && t.transform.Find("Split rail pasture") &&
-                        t.transform.Find("Rolled hay"),"Ranch props");
+                    Require(t.transform.Find("Oak and rope swing") && t.transform.Find("Orchard flowers") &&
+                        !t.transform.Find("Rolled hay") && !t.transform.Find("Split rail pasture") &&
+                        !t.transform.Find("Red barns"),"Meadow props");
                 }
             }
             if(id=="course04")

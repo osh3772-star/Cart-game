@@ -9,7 +9,7 @@ namespace KartUnity.Meadow
     partial class TourBuilder
     {
         // Blender Z-up solids arrive with the triangle winding and normals converted.
-        Mesh Solid(string key)
+        Mesh Solid(string key,bool paletteOnly=false)
         {
             var data=Source<TextAsset>("Assets/Tour/Architecture/"+key+".bytes");
             using var f=new BinaryReader(new MemoryStream(data.bytes));
@@ -22,6 +22,12 @@ namespace KartUnity.Meadow
             }
             var bounce=ReadPaint();
             var skylight=ReadPaint();
+            if(key.StartsWith("course"))
+            {
+                stage.bounce=bounce;
+                stage.skylight=skylight;
+            }
+            if(paletteOnly) return null;
             V ReadV()=>new V(f.ReadSingle(),f.ReadSingle(),f.ReadSingle());
             var vertices=new V[count];
             var normals=new V[count];
@@ -38,16 +44,17 @@ namespace KartUnity.Meadow
             for(int k=0;k<size;k++) tri[k]=f.ReadUInt16();
             var mesh=new Mesh{name=key,vertices=vertices,colors32=colors,normals=normals,triangles=tri};
             ctx.AddObjectToAsset(key,mesh);
-            stage.bounce=bounce;
-            stage.skylight=skylight;
             return mesh;
         }
 
         void Vistas(string key)
         {
-            Mesh mesh=Solid(key);
-            Mesh vehicle=n==3?Solid("MillRotor"):n==4?Solid("Train"):null;
             stage.grade=Source<Shader>("Assets/Tour/Lens.shader");
+            // These courses use the existing light palette but replace the repeated
+            // mills, viaducts, winches, tents and silos with site-specific scenery.
+            bool replace=n==3 || n==4 || n==5 || n==7 || n==9;
+            Mesh mesh=Solid(key,replace);
+            if(replace) return;
             var places=new List<V>();
             void Place(V p,V forward,float scale)
             {
@@ -57,16 +64,6 @@ namespace KartUnity.Meadow
                 obj.localScale=V.one*scale;
                 obj.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
                 obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=enamel;
-                if(vehicle)
-                {
-                    var axle=Node("Mount",obj);
-                    axle.localPosition=n==3?new V(0,4.44f,-6.46f):up*16.82f;
-                    var prop=Node(vehicle.name,axle);
-                    prop.gameObject.AddComponent<MeshFilter>().sharedMesh=vehicle;
-                    prop.gameObject.AddComponent<MeshRenderer>().sharedMaterial=enamel;
-                    moving.Add(prop);
-                    motion.Add(n==3?new V(0,0,35):new V(15.6f,0,0));
-                }
             }
             // Test the footprint against both arms of each crossing, including roads out
             // of view. Prefer an outside bend with a long view before the braking point.
@@ -107,45 +104,15 @@ namespace KartUnity.Meadow
                     View(218,38,1.14f,11,-1);
                     View(330,48,1.52f,11,-1);
                     break;
-                case 3:
-                    View(19,52,1.81f,12,-.55f);
-                    View(186,47,1.22f,12,0,-1);
-                    View(437,52,1.59f,12,0);
-                    break;
-                case 4:
-                    View(0,76,1.32f,33,-1);
-                    View(193,66,1.15f,33,0);
-                    View(439,70,1.22f,33,2);
-                    break;
-                case 5:
-                    foreach(float s in new[]{26,123,231,332,446})
-                    {
-                        float x=s<130 || s==332?-9.92f:9.92f;
-                        var p=At(s,x,.19f);
-                        Place(p,p-t.Sample(s-10),.68f);
-                    }
-                    break;
                 case 6:
-                    View(3,54,1.63f,11,-.87f);
                     View(158,47,1.59f,11,-.69f);
                     View(301,42,1.29f,11,-.82f);
-                    View(431,48,1.62f,11,-.61f);
-                    break;
-                case 7:
-                    View(5,46,1.32f,12,-.51f);
-                    View(126,45,1.39f,12,-.53f);
-                    View(271,40,1.06f,12,-.44f);
                     break;
                 case 8:
                     View(2,67,1.01f,16,3);
                     View(128,65,1.29f,16,9);
                     View(292,68,1.26f,16,16);
                     View(448,58,.87f,16,5);
-                    break;
-                case 9:
-                    View(34,65,1.44f,18,-.69f);
-                    View(221,54,1.25f,18,1.46f);
-                    View(348,68,1.36f,18,.18f);
                     break;
                 case 10:
                     View(25,37,1.19f,15,1);

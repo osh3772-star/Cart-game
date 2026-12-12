@@ -40,7 +40,8 @@ namespace KartUnity.Courses
             var scene=Instantiate(source,track.transform,false);
             track.Tour=scene;
             scene.track=track;
-            scene.crew=TracksideCrew.Place(track,scene.transform);
+            if(CourseCatalog.Find(track.CourseId)?.story != true)
+                scene.crew=TracksideCrew.Place(track,scene.transform);
             scene.clock=track.GetComponentInChildren<Course03Items>();
             RenderSettings.skybox=scene.horizon;
             foreach(string key in new[]{"Clouds and folds","DistantHills","Faint ridges"})

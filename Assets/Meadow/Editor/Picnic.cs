@@ -12,7 +12,7 @@ namespace KartUnity.Meadow
             var breeze=new InkMesh{finish=121};
             foreach(var p in new[]{PlantAt(-62,-11),PlantAt(-46,-13),PlantAt(-35,-20),
                             PlantAt(55,-33),PlantAt(68,-32),PlantAt(81,-25),PlantAt(96,-13),
-                            PlantAt(-15,58),PlantAt(-36,66),PlantAt(-55,68),PlantAt(-79,64)})
+                            PlantAt(-15,58),PlantAt(-36,66),PlantAt(-55,68),PlantAt(-91,72)})
             {
                 if(Distance(p)<13.7f) continue;
                 float k=R(1,1.54f);
@@ -116,7 +116,7 @@ namespace KartUnity.Meadow
             }
             Layer("Fourteen spring blooms",hill);
             var ribbons=new InkMesh();
-            foreach(float start in new[]{29,198,258,443,504})
+            foreach(float start in plan.flowerRails)
             {
                 int side=start>150 && start<350?1:-1;
                 for(int i=0;i<=9;i++)

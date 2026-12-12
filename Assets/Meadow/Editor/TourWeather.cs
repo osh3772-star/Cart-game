@@ -59,8 +59,8 @@ namespace KartUnity.Meadow
             }
             else if(n==4)
             {
-                for(int j=0;j<710;j++)
-                    Quad(At((j%2==0?106:143)+Next()*13,9.39f,.19f),new V(Next()-.5f,1+Next()*2,Next()-.5f),.13f+.51f*Next(),0xC5F9FF,Next());
+                for(int j=0;j<110;j++)
+                    Quad(At(84+Next()*73,10+Next()*4,.55f),new V(.18f,.16f,.14f),.045f+.065f*Next(),0xC5F9FF,Next());
             }
             else if(n==5)
             {

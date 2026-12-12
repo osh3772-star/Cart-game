@@ -23,7 +23,7 @@ namespace KartUnity.Meadow
         AssetImportContext ctx;
         TourStage stage;
         Course03Track t;
-        [Serializable] class Palette {public int paint,trim;}
+        [Serializable] class Palette {public int paint,trim; public Stop[] stops;}
         Material enamel;
         int n,accent,trim;
         const int white=0xFFF5CE,ink=0x283451,gold=0xFFBB32;
@@ -58,7 +58,7 @@ namespace KartUnity.Meadow
             var sky=new Material(Source<Shader>("Assets/Tour/Panorama.shader")){name="Illustrated sky",mainTexture=panorama};
             var dir=t.Forward(0);
             sky.SetFloat("_Yaw",.62f-Atan2(dir.x,dir.z)/PI);
-            sky.SetFloat("_Base",n==8?.29f:n==4?.33f:n==3?.34f:.26f);
+            sky.SetFloat("_Base",n==8?.29f:n==4?.52f:n==3?.46f:.26f);
             sky.SetFloat("_Scale",n==8?1.18f:1.47f);
             stage.horizon=sky;
             ctx.AddObjectToAsset("horizon",sky);
@@ -67,6 +67,7 @@ namespace KartUnity.Meadow
 
             ctx.AddObjectToAsset("enamel",enamel);
             Vistas(key);
+            Story(palette.stops);
             Weather();
             Specialties();
             Events();

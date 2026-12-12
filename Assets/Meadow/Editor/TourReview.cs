@@ -54,7 +54,7 @@ public static class TourReview
                 mount.SetPositionAndRotation(p,Quaternion.LookRotation(f,t.SurfaceNormal(s,0)));
                 MeadowAuthor.Chase(cam,p,f);
                 MeadowAuthor.Shoot(cam,folder+id+"-"+j+".png");
-                if(j==20)
+                if(j==20 && stage.crew)
                 {
                     var actor=stage.crew.transform;
                     V look=actor.position+V.up*actor.localScale.y;

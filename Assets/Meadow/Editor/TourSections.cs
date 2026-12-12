@@ -102,40 +102,7 @@ namespace KartUnity.Meadow
                     }
                     break;
                 case 4:
-                    // A recessed rock face broken by two veils of falling water.
-                    for(int i=0;i<29;i++)
-                    {
-                        float s=92+i*2.86f;
-                        bool wet=(i>4 && i<10) || (i>17 && i<22);
-                        float h=16+3*Sin(.51f*i);
-                        V p=P(s,15.1f,0);
-                        m.Rod(p-up*4,p+up*h,5.28f,4.9f,i%2==0?0x72727C:0x938078,7);
-                        m.Oval(p+up*h,new V(5.6f,1.24f,4.69f),0x68BB55);
-                        if(!wet)
-                        {
-                            for(int j=0;j<4;j++)
-                            {
-                                float y=1.42f+j*4.21f+1.04f*Sin(i*.66f+j);
-                                V ledge=P(s,11.83f+.65f*Cos(i*2.21f+j),y);
-                                m.Oval(ledge,new V(2.28f,1.81f,2.86f),j%2==0?0x867872:0x746F7A,7,4);
-                                if((i+j)%3!=1)
-                                {
-                                    m.Oval(ledge+up*1.16f,new V(2.46f,.69f,2.96f),i%2==0?0x69AB42:0x89BE47,8,4);
-                                    if(j>0 && i%3==0)
-                                        m.Rod(ledge+up*1.45f,ledge+up*5.54f,1.42f,.08f,0x287759,7);
-                                }
-                            }
-                            continue;
-                        }
-                        for(int j=0;j<6;j++)
-                        {
-                            V b=P(s+.49f*j,9.85f+.23f*Cos(j),0);
-                            m.finish=82;
-                            m.Beam(b,b+up*(h+.7f),.76f,.72f,j==1?white:j%2==0?0x5DDDF2:0x96F3FF);
-                            m.finish=255;
-                            m.Oval(b+up*.36f,new V(1.47f,.8f+.38f*Cos(i+j),1.45f),0xCEFFFF);
-                        }
-                    }
+                    BrookBank(m);
                     break;
                 case 5:
                     for(int i=0;i<12;i++)
@@ -235,46 +202,8 @@ namespace KartUnity.Meadow
                     }
                     break;
                 case 9:
-                    // The barn follows the bend so every bay stays outside both verges.
-                    for(int i=0;i<=8;i++)
-                    {
-                        float s=183+i*4.5f;
-                        foreach(int side in new[]{-1,1})
-                        {
-                            V foot=P(s,9.74f*side,-1.86f),a=P(s,9.74f*side,6.45f),b=P(s,0,11.5f);
-                            Line(foot,a,.44f,cream);
-                            Line(a,b,.48f,timber);
-                            if(i==0 || i==8)
-                            {
-                                V nose=P(s,0,6.45f);
-                                m.Triangle(nose,a,b,0xC83D29);
-                                Line(a,nose,.52f,white);
-                                Line(a,b,.64f,white);
-                                Line(nose,b,.48f,cream);
-                                Line(nose,(a+b)*.5f,.27f,cream);
-                            }
-                            if(i==8) continue;
-                            V d=P(s+4.5f,9.74f*side,6.45f);
-                            m.Face(a,b,P(s+4.5f,0,11.5f),d,0x354559);
-                            if(i==3 || i==5) continue;
-                            for(int k=0;k<6;k++)
-                            {
-                                V q=V.Lerp(a,d,k/6f),e=V.Lerp(a,d,(k+1)/6f);
-                                m.Face(q,e,e-up*8,q-up*8,k%2==0?0xB63923:0xCF472E);
-                            }
-                            Line(a-up*.42f,d-up*5.6f,.23f,cream);
-                            Line(d-up*.42f,a-up*5.6f,.23f,cream);
-                        }
-                        Line(P(s,-9.7f,6.4f),P(s,9.7f,6.4f),.31f,timber);
-                        if(i>0 && i<8 && i%2==0)
-                        {
-                            V p=P(s,0,5.52f);
-                            Line(p,p+up*.86f,.08f,ink);
-                            m.Oval(p,V.one*.43f,0xFFE690);
-                            m.Rod(p,p+up*.41f,.77f,.16f,ink);
-                        }
-                    }
-                    break;
+                    // Keep the open sightline across the rolling meadow.
+                    return;
                 case 10:
                     // Giant fern fronds, looping vines and orchid clusters.
                     for(int i=0;i<22;i++)

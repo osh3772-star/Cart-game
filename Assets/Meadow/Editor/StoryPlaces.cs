@@ -1,0 +1,162 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+using V=UnityEngine.Vector3;
+using Q=UnityEngine.Quaternion;
+
+namespace KartUnity.Meadow
+{
+    partial class TourBuilder
+    {
+        static void Clearing(InkMesh m)
+        {
+            // A scalloped hedge framing the open gap between broadleaf trunks.
+            m.Oval(-up*1.36f,new V(8.21f,1.44f,6.35f),0xB3CF7C,27,10);
+            for(int i=-7;i<=7;i++)
+            {
+                float u=i*.18f;
+                V p=new V(10.4f*Sin(u),0,7.64f*Cos(u));
+                if(i%3==0)
+                {
+                    m.Rod(p-up*5,p+up*15,1.23f,.71f,0xB38361,12);
+                    for(int j=-1;j<=1;j+=2)
+                    {
+                        V tip=p+new V(j*3.71f,13.56f+Sin(i+j),0);
+                        m.Rod(p+up*8,tip,.78f,.51f,0xCD9775,10);
+                        m.Oval(tip,new V(4.81f,3.42f,4.25f),0x679D5E,14,9);
+                        m.Oval(tip+up*2.32f,new V(4.15f,2.91f,4.3f),0x91BC69,14,7);
+                    }
+                }
+                for(int j=0;j<5;j++)
+                {
+                    V b=p+new V(Sin(i+j),.36f+Cos(j*1.45f+i),-1.14f);
+                    m.Oval(b,new V(1.47f,1.72f,1.53f),j%2==0?0x6CA666:0x85B76A,11,7);
+                }
+            }
+        }
+
+        void Treasure(InkMesh m,Transform root)
+        {
+            const int brass=0xFFD153, boards=0xBA6842;
+            V p=up*.76f;
+            m.Box(p,new V(4.34f,1.58f,2.54f),coffee,flat);
+            for(int i=0;i<3;i++)
+                m.Box(up*(.272f+i*.491f),new V(4.36f,.451f,2.57f),boards,flat);
+            for(int i=0;i<6;i++)
+            {
+                V Lid(int j,float x)=>new V(x,1.49f+1.29f*Sin(PI*j/6),1.29f*Cos(PI*j/6));
+                m.Face(Lid(i,-2.15f),Lid(i,2.15f),Lid(i+1,2.15f),Lid(i+1,-2.15f),
+                    i%2==0?boards:0xC97B49);
+                m.Beam(Lid(i,-2.15f),Lid(i,2.15f),.041f,.052f,cedar);
+            }
+            for(int i=-1;i<=1;i++)
+            {
+                V axis=V.right*i*2.109f;
+                m.Rod(axis+up*1.49f-V.right*.109f,axis+up*1.49f+V.right*.109f,1.339f,1.339f,brass,22);
+                m.Box(axis+up*.74f,new V(.215f,1.51f,2.651f),brass,flat);
+            }
+            foreach(float h in new[]{.12f,1.48f})
+                m.Box(up*h,new V(4.52f,.157f,2.74f),brass,flat);
+            m.Box(up*1.473f+front*1.39f,new V(4.38f,.073f,.044f),coffee,flat);
+            m.Box(up*1.419f+front*1.43f,new V(.71f,.61f,.17f),brass,flat);
+            m.Oval(up*1.438f+front*1.52f,new V(.123f,.138f,.046f),coffee);
+            foreach(int j in new[]{-1,1})
+            {
+                V post=new V(j*3.28f,0,1.91f);
+                float h=j<0?5.49f:4.07f;
+                m.Rod(post-up*1.76f,post+up*h,.166f,.16f,cedar);
+                V sign=post+up*h;
+                float height=j<0?1.61f:2.25f;
+                m.Box(sign,new V(6.24f,height,.29f),0xEAB87D,flat);
+                for(int k=-1;k<=1;k+=2)
+                    m.Oval(sign+new V(k*2.86f,0,-.151f),V.one*.078f,cedar);
+                if(j<0) Panel(root,"S010 approach",sign+front*.163f,5.82f,1.43f,0,1189,995,207);
+                else Panel(root,"S010 chest",sign+front*.163f,5.82f,2.16f,0,1401,995,385);
+            }
+        }
+
+        static void TileHouse(InkMesh m)
+        {
+            // S015: salmon plaster, vertical wood siding, tiled hip and hanging bell.
+            m.Box(up*2,new V(11.4f,4.27f,7.4f),0xF39A79,flat);
+            m.Box(up*3.07f,new V(11.51f,2.24f,7.53f),0xFFE3B2,flat);
+            for(int i=-11;i<=11;i++)
+                m.Box(new V(i*.48f,3.07f,-3.79f),new V(.087f,2.25f,.14f),0xBC855B,flat);
+            m.Box(up*2,new V(11.61f,.166f,7.72f),paper,flat);
+            for(int i=-1;i<=1;i+=2)
+            {
+                m.Box(new V(i*5.66f,2.09f,-3.78f),new V(.24f,4.24f,.24f),cedar,flat);
+                m.Box(new V(i*1.55f,1.79f,-3.86f),new V(.23f,3.65f,.24f),cedar,flat);
+            }
+            m.Box(new V(0,1.8f,-3.88f),new V(2.88f,3.72f,.17f),0x613F3E,flat);
+            m.Box(new V(-.76f,1.85f,-4.01f),new V(1.34f,3.63f,.14f),0xBEE2D9,flat);
+            for(int j=0;j<4;j++)
+                m.Box(new V(-.76f,j*.91f+.44f,-4.1f),new V(1.36f,.074f,.102f),cedar,flat);
+            m.Box(up*4.24f,new V(13.67f,.44f,9.5f),0xAA6340,flat);
+            for(int side=-1;side<=1;side+=2)
+            {
+                for(int j=0;j<9;j++)
+                {
+                    float t=j/9f;
+                    V R(float x,float z,float k)=>new V(x*(7-4.99f*k),4.47f+2.44f*k,z*4.94f*(1-k));
+                    void Tiles(V a,V b,V c,V d,int count)
+                    {
+                        if(c==d) m.Triangle(a,b,c,0xDC855F);
+                        else m.Face(a,b,c,d,0xDC855F);
+                        for(int i=0;i<=count;i++)
+                        {
+                            float u=(float)i/count;
+                            m.Rod(V.Lerp(a,b,u),V.Lerp(d,c,u),.104f,.084f,0xF3A578);
+                        }
+                        m.Rod(a,b,.081f,.081f,0xB46143);
+                    }
+                    float k=t+1/9f;
+                    Tiles(R(-1,side,t),R(1,side,t),R(1,side,k),R(-1,side,k),32);
+                    Tiles(R(side,-1,t),R(side,1,t),R(side,1,k),R(side,-1,k),19);
+                }
+            }
+            m.Rod(new V(-2.1f,6.96f,0),new V(2.1f,6.96f,0),.18f,.18f,0xBB6843);
+            V bell=new V(3.72f,3.14f,-4.61f);
+            m.Rod(bell-up*.82f,bell+up*1.14f,.038f,.038f,coffee);
+            m.Oval(bell,V.one*.429f,0xD54539,16,9);
+            m.Rod(bell-up*.154f,bell-up*.048f,.444f,.444f,paper,16);
+        }
+
+        void BrookBank(InkMesh m)
+        {
+            // West loop, alongside the existing pond. Keep the far bank low.
+            V P(float s,float x)=>At(s,x)+up*(.06f-t.SurfaceHeight(s,x));
+            for(int i=0;i<64;i++)
+            {
+                float s=83+i*1.24f;
+                float Width(float d)=>17+1.31f*Sin(d*.19f);
+                float next=s+1.24f;
+                m.Face(P(s,9),P(next,9),P(next,Width(next)),P(s,Width(s)),0x69C9D9);
+                for(int j=0;j<2;j++)
+                {
+                    V p=P(s,j==0?9.08f:Width(s));
+                    m.Oval(p,new V(.97f,.43f,.86f),i%3==0?0xD5C599:0xB4B6A0,9,5);
+                    if(j==1) m.Oval(p+Right(s)*1.52f,new V(1.93f,.97f,2.23f),0x83AF63);
+                }
+                if(i%13<5) m.Oval(P(s,10.36f+1.23f*(i%13)),new V(.96f,.26f,1.11f),0xEBD5A9,11,5);
+                else m.Disk(P(s,12+Sin(i)*1.51f)+up*.02f,.67f,.15f,0xADFFFF);
+            }
+        }
+
+        static void LampTable(InkMesh m)
+        {
+            m.Box(up*.65f,new V(3.11f,1.38f,2.26f),0xEDC99C,flat);
+            m.Box(up*1.345f,new V(3.16f,.092f,2.32f),0xFFE3BA,flat);
+            m.Box(up*1.396f,new V(3.14f,.022f,.046f),cedar,flat);
+            m.Box(up*1.418f,new V(.29f,.04f,2.29f),0xD29F70,flat);
+            V p=new V(-.91f,1.41f,-.33f);
+            m.Rod(p,p+up*.13f,.43f,.36f,0xBD873A);
+            m.finish=12;
+            m.Oval(p+up*.55f,new V(.36f,.55f,.36f),0xFFDB58,16,9);
+            m.finish=255;
+            m.Rod(p+up*.98f,p+up*1.11f,.36f,.26f,cedar);
+            for(int i=0;i<12;i++)
+                m.Beam(p+up*1.11f+Rad(i*PI/12)*.26f,p+up*1.11f+Rad((i+1)*PI/12)*.26f,.055f,.055f,coffee);
+            m.Rod(new V(.89f,1.39f,-.28f),new V(.89f,1.81f,-.28f),.17f,.22f,paper,14);
+        }
+    }
+}
