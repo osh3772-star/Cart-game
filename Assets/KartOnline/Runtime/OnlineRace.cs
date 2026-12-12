@@ -145,6 +145,7 @@ namespace KartUnity.Online
                     "course04" => (ushort)4, "course05" => (ushort)5,
                     "course06" => (ushort)6, "course07" => (ushort)7,
                     "course08" => (ushort)8, "course09" => (ushort)9,
+                    "course10" => (ushort)10,
                     _ => (ushort)0 // Keep the original course03 handshake.
                 },
                 EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };

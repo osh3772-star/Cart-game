@@ -26,6 +26,11 @@ namespace KartUnity.Meadow
             for(int i=0;i<N;i++)
             {
                 float s=len*i/N,e=len*(i+1)/N;
+                if(Forest)
+                {
+                    ForestPanel(i,s,e,road,verge,details,timber);
+                    continue;
+                }
                 float d=Min(s,len-e);
                 bool bridge=Sky || Hollow || (Outing ? OnDeck((s+e)*.5f) : !Lake && !Ranch && d<55);
                 for(int x=-6;x<6;x+=width) Strip(road,s,e,x,x+width,surface);
@@ -57,7 +62,12 @@ namespace KartUnity.Meadow
                     Strip(details,s+.37f,s+1,x+side*1.07f-.07f,x+side*1.07f+.07f,cream,.022f);
             }
             int marks=RoundToInt(len/7);
-            for(int i=1;i<marks;i++) Strip(details,i*len/marks-1,i*len/marks+1,-.065f,.065f,0xFCE2BA,.02f);
+            for(int i=1;i<marks;i++)
+            {
+                float s=i*len/marks;
+                if(Forest && OnTerrace(s)) continue;
+                Strip(details,s-1,s+1,-.065f,.065f,0xFCE2BA,.02f);
+            }
             foreach(float u in plan.pads)
             {
                 float s=u*len;
@@ -86,8 +96,9 @@ namespace KartUnity.Meadow
             if(Valley) BridgeTrim(timber);
             if(Sky) SkyRail(timber);
             else if(Outing) Crossings(timber);
-            else if(!Lake && !Hollow && !Ranch) Viaduct(timber);
-            if(Festival) FinishLanterns(timber);
+            else if(!Lake && !Hollow && !Ranch && !Forest) Viaduct(timber);
+            if(Forest) ForestGate(timber);
+            else if(Festival) FinishLanterns(timber);
             else if(Sky) OrbitGate(timber,0,true);
             else StartGate(timber);
             Signs(timber);
@@ -196,6 +207,7 @@ namespace KartUnity.Meadow
             {
                 float angle=V.SignedAngle(Flat(route.Forward(s-6)),Flat(route.Forward(s+7)),up);
                 if(Abs(angle)<21 || s-last<17) continue;
+                if(Forest && s>=193 && s<=207) continue;
                 int sign=angle>0?1:-1;
                 V post=At(s,-10.6f*sign); post.y=Hollow?route.Sample(s).y+ground:Floor(post);
                 if(Sky) post=At(s,-8.23f*sign,-.8f);
@@ -203,10 +215,10 @@ namespace KartUnity.Meadow
                 last=s;
                 var rot=Quaternion.LookRotation(Flat(route.Forward(s-7)));
                 V p=post+up*(Picnic?2.88f:1.91f);
-                if(Festival || Sky) p.y=Max(p.y,route.Sample(s).y+1.72f);
+                if(Festival || Sky || Forest) p.y=Max(p.y,route.Sample(s).y+1.72f);
                 m.Rod(post,p+up*.09f,.125f,.125f,bark);
                 m.Box(p,new V(3.3f,1.55f,.28f),cream,rot);
-                m.Box(p,new V(3.14f,1.4f,.31f),Sky?0x433585:Festival?0x6B355A:Picnic?0x9E415D:Hollow?0x442F44:Lake?0x295B84:teal,rot);
+                m.Box(p,new V(3.14f,1.4f,.31f),Forest?0x255859:Sky?0x433585:Festival?0x6B355A:Picnic?0x9E415D:Hollow?0x442F44:Lake?0x295B84:teal,rot);
                 if(Festival)
                     for(int k=-2;k<=2;k++)
                     {

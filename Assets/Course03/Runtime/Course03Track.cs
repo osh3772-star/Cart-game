@@ -13,6 +13,11 @@ namespace KartUnity.Courses
         [SerializeField] private int[] fence;
         [SerializeField] private float[] boostPadStations;
 
+        // Optional cliff profile. Old tracks keep the continuous 12 m ribbon.
+        [SerializeField] float[] ledgeHalfWidths;
+        public bool HasLedges => ledgeHalfWidths != null && ledgeHalfWidths.Length != 0;
+        public float HalfWidth(float station) => HasLedges ? Interp(ledgeHalfWidths, station) : RoadWidth * .5f;
+
         public const float RoadWidth = 12f;
         public const float VergeDrop = .32f;
         public string CourseId => courseId;
@@ -27,6 +32,13 @@ namespace KartUnity.Courses
             bank = bankSlopes;
             fence = fenced;
             boostPadStations = pads;
+            ledgeHalfWidths = null;
+        }
+
+        public void SetLedges(float[] widths)
+        {
+            if (widths.Length != Count) throw new System.ArgumentException("One half-width per sample required.");
+            ledgeHalfWidths = widths;
         }
 
         public Vector3 Point(int index) => transform.TransformPoint(centerline[(index % Count + Count) % Count]);
@@ -35,10 +47,18 @@ namespace KartUnity.Courses
         {
             float u = Mathf.Repeat(distance, length) * Count / length;
             int i = Mathf.FloorToInt(u);
-            return Vector3.Lerp(Point(i), Point(i + 1), u - i);
+            Vector3 a = Point(i), b = Point(i + 1);
+            // A terrace stays level right up to its lip. Only the kart interpolates in flight.
+            if (HasLedges && a.y - b.y > 1f) b.y = a.y;
+            return Vector3.Lerp(a, b, u - i);
         }
 
-        public Vector3 Forward(float distance) => (Sample(distance + .65f) - Sample(distance - .65f)).normalized;
+        public Vector3 Forward(float distance)
+        {
+            var d = Sample(distance + .65f) - Sample(distance - .65f);
+            if (HasLedges && Mathf.Abs(d.y) > 1f) d.y = 0f;
+            return d.normalized;
+        }
 
         private float Interp(float[] values, float station)
         {
@@ -60,15 +80,17 @@ namespace KartUnity.Courses
 
         public float SurfaceHeight(float station, float rightOffset)
         {
-            float edge = Mathf.Clamp(rightOffset, -6f, 6f);
+            float half = HalfWidth(station);
+            float edge = Mathf.Clamp(rightOffset, -half, half);
             float y = Sample(station).y + edge * Bank(station);
-            return y - VergeDrop * Mathf.InverseLerp(6f, 7.45f, Mathf.Abs(rightOffset));
+            return y - VergeDrop * Mathf.InverseLerp(half, half + 1.45f, Mathf.Abs(rightOffset));
         }
 
         public Vector3 SurfaceNormal(float station, float rightOffset)
         {
             Vector3 along = Sample(station + .25f) - Sample(station - .25f);
             along.y = SurfaceHeight(station + .25f, rightOffset) - SurfaceHeight(station - .25f, rightOffset);
+            if (HasLedges && Mathf.Abs(along.y) > 1f) along.y = 0f;
             Vector3 right = Vector3.Cross(Vector3.up, along).normalized;
             right.y = (SurfaceHeight(station, rightOffset + .10f) - SurfaceHeight(station, rightOffset - .10f)) / .2f;
             return Vector3.Cross(along, right).normalized;

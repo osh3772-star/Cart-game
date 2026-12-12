@@ -4,6 +4,7 @@ Shader "KartUnity/Gouache"
     {
         _Dusk ("Sunset", Float) = 0
         _Starlight ("Starlight", Float) = 0
+        _Woodland ("Woodland", Float) = 0
     }
     SubShader
     {
@@ -18,7 +19,7 @@ Shader "KartUnity/Gouache"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
-            half _Dusk, _Starlight;
+            half _Dusk, _Starlight, _Woodland;
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; };
             struct Output
             {
@@ -144,6 +145,32 @@ Shader "KartUnity/Gouache"
                     if(tag==91) col=i.paint.rgb*1.18+.078;
                     if(tag==84) col=i.paint.rgb*(.88+.22*lit)+.055;
                     if(tag==86) col=i.paint.rgb*(1+.095*sin(_Time.y*2+i.world.z*.4))+.08;
+                }
+                if(_Woodland>.5)
+                {
+                    float3 ray=_WorldSpaceCameraPos-i.world;
+                    float range=length(ray);
+                    float light=wash(xz*.24+float2(.06*_Time.y,0))*.68+.32*wash(xz*.79);
+                    float flecks=smoothstep(.58,.74,light);
+                    if(tag==215 || tag==186)
+                    {
+                        col*=lerp(half3(.84,.88,.87),half3(1.17,1.1,1.0),flecks);
+                        col+=half3(.09,.066,.028)*smoothstep(.62,.79,wash(xz*1.8));
+                    }
+                    if(tag==144 || tag==255)
+                    {
+                        float grove=wash(i.world.xz*.48+i.world.y*.73);
+                        col*=.93+.135*smoothstep(.29,.71,grove);
+                        col+=half3(.095,.105,.043)*flecks;
+                    }
+                    if(tag==215)
+                    {
+                        float tracks=wash(xz*float2(2.7,.91));
+                        col+=half3(.115,.084,.049)*smoothstep(.76,.92,tracks);
+                    }
+                    // Thin diffuse haze on the forest floor, fading out on the crown.
+                    float mist=smoothstep(9,70,range)*(1-smoothstep(1,14,i.world.y));
+                    col=lerp(col,half3(.76,.914,.88),mist*(.21+.25*light));
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 col=GammaToLinearSpace(col);

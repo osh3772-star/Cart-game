@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(18,"kartmap",100)]
+    [ScriptedImporter(21,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -28,7 +28,7 @@ namespace KartUnity.Meadow
         {
             public float[] x, z, itemRows, pads;
             public int seed;
-            public bool lake, valley, hollow, picnic, festival, sky, ranch;
+            public bool lake, valley, hollow, picnic, festival, sky, ranch, forest;
         }
         const int N=800;
         const float ground=-.32f;
@@ -43,9 +43,10 @@ namespace KartUnity.Meadow
         bool Festival => plan.festival;
         bool Sky => plan.sky;
         bool Ranch => plan.ranch;
-        bool SmoothLoop => Outing || Sky || Ranch;
+        bool Forest => plan.forest;
+        bool SmoothLoop => Outing || Sky || Ranch || Forest;
         bool Outing => Picnic || Festival;
-        float Floor(V p) => Ranch ? PastureHeight(p) : Picnic ? ground+GardenHeight(p) : ground+(Valley?Rise(p.x):Hollow?-5:0);
+        float Floor(V p) => Forest ? ForestFloor(p) : Ranch ? PastureHeight(p) : Picnic ? ground+GardenHeight(p) : ground+(Valley?Rise(p.x):Hollow?-5:0);
         static float Rise(float x) => SmoothStep(0,5.2f,InverseLerp(24,81,x));
         static float Descent(float s)
         {
@@ -93,11 +94,13 @@ namespace KartUnity.Meadow
             ctx.DependsOnArtifact(path);
             mat=new Material(AssetDatabase.LoadAssetAtPath<Shader>(path)){name="Gouache"};
             if(Festival || Ranch) mat.SetFloat("_Dusk",Ranch?.7f:1);
+            if(Forest) mat.SetFloat("_Woodland",1);
             if(Sky) mat.SetFloat("_Starlight",1);
             route=root.AddComponent<Course03Track>();
             SampleLoop();
             RaceLine();
-            if(Sky) CloudGarden();
+            if(Forest) Greenwood();
+            else if(Sky) CloudGarden();
             else if(Ranch) RanchArt();
             else if(Outing) OutingArt();
             else if(Hollow) Caverns();
@@ -150,13 +153,20 @@ namespace KartUnity.Meadow
             nodes=new V[N];
             float[] bank=new float[N];
             int[] fence=new int[N];
+            var widths=Forest ? new float[N] : null;
             int k=1;
             for(int i=0;i<N;i++)
             {
                 float s=len*i/N;
                 while(distances[k]<s) k++;
                 V p=V.Lerp(raw[k-1],raw[k],InverseLerp(distances[k-1],distances[k],s));
-                if(Sky)
+                if(Forest)
+                {
+                    p.y=TrailHeight(s);
+                    widths[i]=TrailWidth(s);
+                    fence[i]=1;
+                }
+                else if(Sky)
                 {
                     p.y=SkyHeight(s);
                     fence[i]=1;
@@ -196,6 +206,7 @@ namespace KartUnity.Meadow
                 nodes[i]=p;
             }
             route.SetLayout(nodes,len,bank,fence,plan.pads.Select(u=>u*len).ToArray(),root.name);
+            if(Forest) route.SetLedges(widths);
         }
 
         T Load<T>(string path) where T:UnityEngine.Object

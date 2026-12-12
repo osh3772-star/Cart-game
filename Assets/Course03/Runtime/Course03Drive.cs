@@ -79,6 +79,9 @@ namespace KartUnity.Courses
         Course03Item pendingItem;
 
         public const int CheckpointCount = 12;
+        const float FallGravity = 18f;
+        float fallSpeed;
+        public bool Airborne => fallSpeed > 0f;
         public const float OffRoadLimit = 8.8f, FencedLimit = 5.3f;
         static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
         static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
@@ -120,6 +123,7 @@ namespace KartUnity.Courses
             Vector3 forward = course.Forward(Distance);
             heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
             transform.SetPositionAndRotation(spawn.position, Quaternion.LookRotation(forward));
+            fallSpeed = 0f;
             Speed = roll = Timer = LastLap = steeringVisual = 0f;
             CompletedLaps = BoostCount = MiniBoostCount = ItemsUsed = HoneyHits = ShieldBlocks = PodRolls = 0; BestLap = 0f;
             boostRemaining = driftCharge = slide = hop = spinRemaining = spinAngle = shieldRemaining = rollRemaining = 0f;
@@ -182,9 +186,9 @@ namespace KartUnity.Courses
             shieldRemaining = Mathf.Max(0f, shieldRemaining - dt);
 
             // Drift: a press hops; holding it while steering at speed starts the slide.
-            if (input.drift && !driftWasHeld) hop = .2f;
+            if (!Airborne && input.drift && !driftWasHeld) hop = .2f;
             driftWasHeld = input.drift;
-            if (!Drifting && input.drift && Mathf.Abs(steer) > .35f && Speed > 8f && Mathf.Abs(Lateral) < 6f && !Spinning)
+            if (!Airborne && !Drifting && input.drift && Mathf.Abs(steer) > .35f && Speed > 8f && Mathf.Abs(Lateral) < 6f && !Spinning)
             {
                 Drifting = true; driftDir = steer > 0 ? 1 : -1; driftCharge = 0f;
             }
@@ -220,11 +224,22 @@ namespace KartUnity.Courses
 
             Vector3 direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             Vector3 position = transform.position + direction * (Speed * dt);
+            int previousSegment = segment;
             Distance = course.Project(position, segment, out segment, out float lateral);
+            if (course.HasLedges && course.Sample(Distance).y - course.Sample(previousDistance).y > 1f)
+            {
+                // The vertical face is one-way, including when reversing during a fall.
+                Distance = previousDistance;
+                segment = previousSegment;
+                lateral = Lateral;
+                position = transform.position;
+                Speed = 0f;
+            }
             Vector3 center = course.Sample(Distance);
             Vector3 tangent = course.Forward(Distance);
             Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
             float maxOffset = course.Fenced(Distance) ? FencedLimit : OffRoadLimit;
+            if (course.HasLedges) maxOffset = course.HalfWidth(Distance) - .85f;
             if (Mathf.Abs(lateral) > maxOffset)
             {
                 lateral = Mathf.Clamp(lateral, -maxOffset, maxOffset);
@@ -233,6 +248,20 @@ namespace KartUnity.Courses
             }
             Lateral = lateral;
             position.y = course.SurfaceHeight(Distance, lateral) + .015f;
+            if (course.HasLedges)
+            {
+                float clearance = transform.position.y - position.y;
+                if (Airborne || clearance > 1f)
+                {
+                    float drop = (fallSpeed + .5f * FallGravity * dt) * dt;
+                    if (drop < clearance)
+                    {
+                        position.y = transform.position.y - drop;
+                        fallSpeed += FallGravity * dt;
+                    }
+                    else fallSpeed = 0f;
+                }
+            }
             Vector3 normal = course.SurfaceNormal(Distance, lateral);
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(Vector3.ProjectOnPlane(direction, normal), normal));
 
@@ -245,7 +274,7 @@ namespace KartUnity.Courses
             }
             lastPad = pad;
 
-            if (items)
+            if (items && !Airborne)
             {
                 if (items.net != null) { foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
                 else if (items.Collect(Distance, Lateral, itemNow) > 0 && CurrentItem == Course03Item.None && !Rolling) { rollRemaining = 1.1f; PodRolls++; }
@@ -293,6 +322,9 @@ namespace KartUnity.Courses
         // Continue from another peer's kart state (a CPU takes over a slot whose player left).
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint)
         {
+            fallSpeed = 0f;
+            if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
+                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, course.Sample(distance).y + 3.015f - position.y));
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
@@ -435,6 +467,23 @@ namespace KartUnity.Courses
             if (FloorBelow(target, out float floor)) target.y = Mathf.Max(target.y, floor + 1.1f);
             Vector3 next = Vector3.Lerp(chaseCamera.transform.position, target, blend);
             if (FloorBelow(next, out floor)) next.y = Mathf.Max(next.y, floor + .8f);
+            // A slow kart can land within one camera length of a vertical lip.
+            // Slide the camera forward if the road itself would hide the kart.
+            if (course.HasLedges && cameraFloor != null)
+            {
+                Vector3 focus = transform.position + Vector3.up * .92f;
+                Vector3 ray = next - focus;
+                float length = ray.magnitude;
+                foreach (var surface in cameraFloor)
+                    if (surface && surface.Raycast(new Ray(focus, ray), out var hit, length))
+                        length = Mathf.Max(0f, hit.distance - .22f);
+                if (length < ray.magnitude)
+                {
+                    float fraction = length / ray.magnitude;
+                    next = focus + ray * fraction;
+                    next.y = Mathf.Max(next.y, transform.position.y + 2.45f);
+                }
+            }
             chaseCamera.transform.position = next;
             chaseCamera.transform.LookAt(look);
             chaseCamera.fieldOfView = Mathf.Lerp(chaseCamera.fieldOfView, Boosting ? 72f : 64f, blend);

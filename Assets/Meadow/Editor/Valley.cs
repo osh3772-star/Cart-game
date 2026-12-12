@@ -63,7 +63,7 @@ namespace KartUnity.Meadow
                 for(int i=0;i<count;i++)
                 {
                     int a=f.ReadUInt16(),b=f.ReadUInt16(),c=f.ReadUInt16(),rgb=f.ReadInt32();
-                    art.Triangle(v[a],v[b],v[c],tint!=0 && rgb==0xF58482?tint:rgb);
+                    art.Triangle(v[a],v[b],v[c],tint!=0 && (rgb==0xF58482 || (asset=="Toadstools" && rgb==0xF7A8B8))?tint:rgb);
                 }
             }
         }
