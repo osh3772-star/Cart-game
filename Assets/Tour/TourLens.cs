@@ -9,6 +9,7 @@ namespace KartUnity.Courses
         public Shader shader;
         public Color low,high;
         public int number;
+        [System.NonSerialized] public float immersion;
         Material finish;
 
         public static void Attach(Camera camera,TourStage stage)
@@ -42,6 +43,7 @@ namespace KartUnity.Courses
                 finish.SetColor("_Bounce",low);
                 finish.SetColor("_Sky",high);
                 finish.SetFloat("_Stage",number);
+                finish.SetFloat("_Dive",immersion);
                 Graphics.Blit(src,a,finish,0);
                 finish.SetVector("_Step",new Vector4(1f/w,0));
                 Graphics.Blit(a,b,finish,1);

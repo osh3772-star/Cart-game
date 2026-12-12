@@ -112,7 +112,7 @@ namespace KartUnity.Courses
         public const int CheckpointCount = 12;
         const float FallGravity = 18f;
         float fallSpeed;
-        public bool Airborne => fallSpeed > 0f || flight > 0f;
+        public bool Airborne => fallSpeed > 0f || flight > 0f || Gliding;
         public const float OffRoadLimit = 8.8f, FencedLimit = 5.3f;
         public const float OffRoadFactor = .6f;              // top speed on the grass (was .39 and cancelled drifts)
         public const float StartWindow = .6f, StartTooEarly = 1.4f;
@@ -166,6 +166,7 @@ namespace KartUnity.Courses
         public void ResetRun()
         {
             ClearCourseEffects();
+            glideHeight = lift = waterDepth = bubbleDebt = 0;
             bendLook = crestLook = horizonRoll = 0f;
             Distance = course.Length - 4f;
             segment = Mathf.FloorToInt(Distance / course.Length * course.Count);
@@ -308,6 +309,11 @@ namespace KartUnity.Courses
             if (Drifting) cap *= .97f;
             float power = acceleration;
             if (course.Tour) cap = AdjustForTerrain(cap, ref power, dt);
+            if (Submerged)
+            {
+                cap *= .90f;
+                if (!Boosting) power *= .75f;
+            }
             if (Clouded && !Rocket) cap *= .65f;
             float target = throttle > 0f ? cap * throttle : throttle < 0f ? -4.5f : 0f;
             float accel = throttle < 0f && Speed > 0f ? 24f : throttle != 0f ? power : 5f;
@@ -319,11 +325,11 @@ namespace KartUnity.Courses
             if (Drifting)
             {
                 float into = steer * driftDir;   // -1 counter-steer .. +1 into the turn
-                heading += driftDir * Mathf.Lerp(30f, 95f, (into + 1f) * .5f) * steering * dt;
+                heading += driftDir * Mathf.Lerp(30f, 95f, (into + 1f) * .5f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
                 bool apex = course.Tour && course.Tour.number == 3 && TourStage.Apex(Distance,Lateral);
-                driftCharge += dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (apex ? 1.5f : 1);
+                driftCharge += dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (Submerged ? .8f : 1f) * (apex ? 1.5f : 1);
             }
-            else heading += steer * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * dt;
+            else heading += steer * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
 
             Vector3 direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             stepVelocity = direction * Speed + bumpVelocity;       // what other karts see this step (before bumps)
@@ -376,6 +382,7 @@ namespace KartUnity.Courses
             if (course.Tour)
             {
                 Arc(previousDistance, dt, ref position);
+                UpdateTravel(previousDistance, dt, ref position);
                 Trick(wasFlying, press, dt);
             }
             Vector3 normal = course.SurfaceNormal(Distance, lateral);
@@ -383,7 +390,7 @@ namespace KartUnity.Courses
 
             Slipstream(position, direction, dt);
 
-            int pad = course.BoostPadAt(Distance, lateral);
+            int pad = Airborne ? -1 : course.BoostPadAt(Distance, lateral);
             if (pad >= 0 && pad != lastPad && Speed > 0f && Vector3.Dot(direction, tangent) > .45f)
             {
                 Boost(1.1f, 7f, 7.5f);
@@ -422,7 +429,7 @@ namespace KartUnity.Courses
         {
             boostCap = Boosting ? Mathf.Max(boostCap, topSpeed + over) : topSpeed + over;
             boostRemaining = Mathf.Max(boostRemaining, seconds);
-            Speed = Mathf.Max(Speed, Mathf.Min(topSpeed + over, Speed + kick));
+            Speed = Mathf.Max(Speed, Mathf.Min((topSpeed + over) * (Submerged ? .90f : 1f), Speed + kick));
         }
 
         // ------------------------------------------------------------------ bumps
@@ -664,6 +671,16 @@ namespace KartUnity.Courses
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
                 fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, course.Sample(distance).y + 3.015f - position.y));
+            glideHeight = lift = 0;
+            if (course.Tour && course.Tour.number == 8 && distance > SkyTideCourse.Lip)
+            {
+                var side = Vector3.Cross(Vector3.up, course.Forward(distance)).normalized;
+                float x = Vector3.Dot(position - course.Sample(distance), side);
+                glideHeight = Mathf.Max(0, position.y - course.SurfaceHeight(distance,x) - .015f);
+                if (glideHeight < .05f) glideHeight = 0;
+                lift = Mathf.Clamp(5.2f - 3.55f*(distance-SkyTideCourse.Lip)/Mathf.Max(speed,8),-6,5.2f);
+            }
+            waterDepth = course.Tour && course.Tour.number == 4 ? SkyTideCourse.Depth(distance) : 0;
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
@@ -677,6 +694,7 @@ namespace KartUnity.Courses
             roll += (Stalled ? 30f : Speed) * dt / .247f * Mathf.Rad2Deg;
             steeringVisual = Mathf.MoveTowards(steeringVisual, steer * 25f, 125f * dt);
             SteerInput = steer;
+            DrawTravel(steer,dt);
             visualTick?.Invoke(Stalled ? 6f : Speed, steer, dt);
             for (int i = 0; i < wheels.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);
             for (int i = 0; i < frontSteering.Length; i++) frontSteering[i].localRotation = steeringRest[i] * Quaternion.AngleAxis(steeringVisual, Vector3.forward);
@@ -842,6 +860,16 @@ namespace KartUnity.Courses
                     horizonRoll = Mathf.Lerp(horizonRoll, Mathf.Clamp(course.Bank(Distance) * 12f - curve * 2.1f, -2.4f, 2.4f) * speed, response);
                     look += side * bendLook * 1.64f + Vector3.up * crestLook * 2.42f;
                 }
+            }
+            if (course.Tour && course.Tour.number == 4)
+            {
+                if (!diveLens) diveLens = chaseCamera.GetComponent<TourLens>();
+                if (diveLens) diveLens.immersion = Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,3.2f,waterDepth));
+            }
+            if (gear!=null && !LookingBack)
+            {
+                target += (-front*.5f + Vector3.up*1.78f)*gear.Open;
+                look += Vector3.up*.28f*gear.Open;
             }
             if (LookingBack != wasLookingBack) blend = 1f;    // cut, like a mirror glance
             wasLookingBack = LookingBack;
@@ -1010,6 +1038,8 @@ namespace KartUnity.Courses
             Rocket ? $"로켓 질주  {rocketRemaining:0.0}초" :
             Clouded ? "먹구름 · 감속" :
             Slowed ? "바위 감속" :
+            Gliding ? (trick ? "활공 · 착지 가속 준비!" : "활공 중") :
+            Submerged ? "잠수 추진기 작동 중" :
             Airborne ? (trick ? "점프 액션!" : "드리프트 키 · 점프 액션") :
             Boosting ? "부스트" :
             Drifting ? "드리프트  " + new string('★', DriftTier + 1) :

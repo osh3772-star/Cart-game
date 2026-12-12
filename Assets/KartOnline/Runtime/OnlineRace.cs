@@ -638,6 +638,8 @@ namespace KartUnity.Online
             if (k.Rocket) fx |= KartNetState.FxRocket;
             if (k.Clouded) fx |= KartNetState.FxCloud;
             if (k.Drafting) fx |= KartNetState.FxDraft;
+            if (k.Gliding) fx |= KartNetState.FxGlide;
+            if (k.Submerged) fx |= KartNetState.FxDive;
             return new KartNetState
             {
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,

@@ -15,7 +15,7 @@ namespace KartUnity.Online
         public sbyte steer;
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
         public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
-        public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4;
+        public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;
         public int DriftTier => (flags >> 2) & 3;
         public bool Has(byte flag) => (flags & flag) != 0;
         public bool HasFx(byte f) => (fx & f) != 0;
@@ -48,6 +48,7 @@ namespace KartUnity.Online
         // Shown heading and speed (Velocity), item props and particle debts.
         float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt;
         bool wasSpinning;
+        SkyTideRig gear;
         Transform rocketProp, cloudProp;
         static readonly Color[] TierColor = { Color.white, new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
 
@@ -131,7 +132,12 @@ namespace KartUnity.Online
         {
             float lead = (float)Delay + extra;
             Vector3 p = position + Quaternion.Euler(0, heading, 0) * Vector3.forward * (speed * lead);
-            if (course) p.y = course.SurfaceHeight(distance + speed * lead, lateral) + .015f;
+            if (course)
+            {
+                float lift = course.Tour && course.Tour.number == 8 ?
+                    Mathf.Max(0,position.y-course.SurfaceHeight(distance,lateral)-.015f) : 0;
+                p.y = course.SurfaceHeight(distance + speed * lead, lateral) + .015f + lift;
+            }
             return p;
         }
 
@@ -147,6 +153,11 @@ namespace KartUnity.Online
             roll += s.speed * dt / .247f * Mathf.Rad2Deg;
             for (int i = 0; i < wheelRest.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);
             if (rig) rig.Tick(s.speed, s.steer / 100f, dt);
+            if (body && (gear!=null || s.HasFx(KartNetState.FxGlide | KartNetState.FxDive)))
+            {
+                if (gear==null) gear=new SkyTideRig(body);
+                gear.Tick(s.HasFx(KartNetState.FxGlide),s.HasFx(KartNetState.FxDive),s.speed,s.steer/100f,dt);
+            }
             float spin = s.Has(KartNetState.Spinning) ? Time.time * 720f : 0f;
             if (body) body.localRotation = Quaternion.Euler(0, s.slide + spin, 0) * bodyRest;
             if (bubble && bubble.gameObject.activeSelf != s.Has(KartNetState.Shield)) bubble.gameObject.SetActive(s.Has(KartNetState.Shield));

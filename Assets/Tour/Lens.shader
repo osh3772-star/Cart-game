@@ -10,7 +10,7 @@ Shader "Hidden/KartTour/Lens"
         float4 _MainTex_TexelSize;
         float2 _Step;
         half3 _Sky,_Bounce;
-        float _Stage;
+        float _Stage, _Dive;
         half3 SampleAt(float2 uv){return tex2D(_MainTex,uv).rgb;}
         half4 highlight(v2f_img i):SV_Target
         {
@@ -45,6 +45,15 @@ Shader "Hidden/KartTour/Lens"
             c+=glow*(1-c)*((_Stage==5 || _Stage==7 || _Stage==8)?.51:.25);
             float2 q=uv-.5;
             c*=1-.105*smoothstep(.10,.51,dot(q,q));
+            if(_Dive>.001)
+            {
+                float t=_Time.y;
+                float ray=sin(uv.x*34+uv.y*11+t*.8+sin(uv.x*21-t));
+                float caustic=sin(uv.y*45+ray*2+t*1.2)+cos(uv.x*49+t+sin(uv.y*31));
+                half3 sea=c*half3(.53,.91,.98)+half3(.02,.15,.21)*(.45+dot(q,q));
+                sea+=half3(.1,.17,.16)*(smoothstep(1.81,2,caustic)*.48+pow(saturate(ray),4)*uv.y*.5);
+                c=lerp(c,sea,_Dive);
+            }
             return half4(saturate(c),1);
         }
         ENDCG

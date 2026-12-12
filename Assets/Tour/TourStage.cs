@@ -19,6 +19,7 @@ namespace KartUnity.Courses
         public static readonly Vector2[] Gates={new Vector2(357,-2.45f),new Vector2(385,1.95f),new Vector2(420,-2.4f)};
         public TracksideCrew crew;
         Course03Items clock;
+        SkyTideCourse travel;
         Course03Track track;
 
         public static bool Apex(float s,float x) =>
@@ -40,6 +41,8 @@ namespace KartUnity.Courses
             var scene=Instantiate(source,track.transform,false);
             track.Tour=scene;
             scene.track=track;
+            SkyTideCourse.Mount(track,scene);
+            scene.travel=scene.GetComponentInChildren<SkyTideCourse>();
             if(CourseCatalog.Find(track.CourseId)?.story != true)
                 scene.crew=TracksideCrew.Place(track,scene.transform);
             scene.clock=track.GetComponentInChildren<Course03Items>();
@@ -71,6 +74,7 @@ namespace KartUnity.Courses
         void Update()=>Pose(clock && clock.externalClock?clock.now:Time.time);
         public void Pose(float time)
         {
+            if(travel) travel.Swim(time);
             for(int i=0;i<moving.Length;i++)
             {
                 var t=moving[i];
