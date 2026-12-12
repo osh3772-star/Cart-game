@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#cfe6f2">
 <title>course03 컨트롤러</title>
 <style>
-  :root { --ink: #6B4A3A; --cream: #FFF6E6; --mint: #9fd8bf; --coral: #F0837A; }
+  :root { --ink: #6B4A3A; --cream: #FFF6E6; --mint: #9fd8bf; --coral: #F0837A; --u: 1vh; --barB: 52px; }
+  @supports (height: 1dvh) { :root { --u: 1dvh; } }
   html, body { margin: 0; height: 100%; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none;
     -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; color: var(--ink);
     font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
@@ -33,22 +34,25 @@
   .imgbtn.held img { filter: drop-shadow(0 1px 2px rgba(60, 40, 30, .35)); }
   .label { position: absolute; left: 50%; bottom: -.4em; transform: translateX(-50%); font-size: 12px; font-weight: 700; padding: 2px 8px;
     border-radius: 9px; background: rgba(255, 246, 230, .92); white-space: nowrap; pointer-events: none; }
-  /* Layout for a phone held sideways; vh is the short side. Left thumb: item above drift, look-back below;
-     right thumb: pedals. On a 390 px tall phone the item top sits ~66 px down, clear of #bar (~54 px). */
-  #wheelBox { position: fixed; z-index: 1; left: 50%; bottom: 1vh; width: 60vh; height: 60vh; margin-left: -30vh; touch-action: none; }
+  /* Layout for a phone held sideways. --u is 1% of the height actually on screen: plain vh counts the address bar's
+     space too (Android sizes vh as if the bar were hidden, and this page never scrolls it away), which made every
+     button too big and pushed the item button under #bar. Left thumb: item above drift, look-back below; right thumb: pedals. */
+  #wheelBox { position: fixed; z-index: 1; left: 50%; bottom: calc(1 * var(--u)); width: calc(60 * var(--u)); height: calc(60 * var(--u)); margin-left: calc(-30 * var(--u)); touch-action: none; }
   #wheel { width: 100%; height: 100%; will-change: transform; pointer-events: none; filter: drop-shadow(0 6px 8px rgba(60, 40, 30, .28)); }
   #wheelHint { position: absolute; left: 50%; top: 80%; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: 9px; background: rgba(255, 246, 230, .9); font-size: 11px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; }
-  #drift { left: max(3vw, env(safe-area-inset-left)); bottom: 25vh; width: 30vh; height: 30vh; }
+  #drift { left: max(3vw, env(safe-area-inset-left)); bottom: calc(25 * var(--u)); width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
   #drift.t1 img { filter: drop-shadow(0 0 10px #73bfff) drop-shadow(0 0 4px #73bfff); }
   #drift.t2 img { filter: drop-shadow(0 0 10px #ffa54a) drop-shadow(0 0 4px #ffa54a); }
   #drift.t3 img { filter: drop-shadow(0 0 12px #ff74d4) drop-shadow(0 0 5px #ff74d4); }
-  #lookback { left: max(3vw, env(safe-area-inset-left)); bottom: 4vh; width: 18vh; height: 18vh; }
-  #center { left: calc(50% - 30vh - 14vh); bottom: 25vh; width: 12vh; height: 12vh; }   /* above ▶, clear of ◀ and the drift button */
-  #left { left: calc(50% - 30vh - 37vh); bottom: 6vh; width: 17vh; height: 17vh; }
-  #right { left: calc(50% - 30vh - 19vh); bottom: 6vh; width: 17vh; height: 17vh; }
-  #brake { right: calc(max(2vw, env(safe-area-inset-right)) + 27vh); bottom: 2vh; width: 38vh; height: 27vh; }
-  #accel { right: max(2vw, env(safe-area-inset-right)); bottom: 1vh; width: 30vh; height: 56vh; }
-  #item { left: calc(max(3vw, env(safe-area-inset-left)) + 3vh); bottom: 59vh; width: 24vh; height: 24vh; }
+  #lookback { left: max(3vw, env(safe-area-inset-left)); bottom: calc(4 * var(--u)); width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+  #center { left: calc(50% - 44 * var(--u)); bottom: calc(25 * var(--u)); width: calc(12 * var(--u)); height: calc(12 * var(--u)); }   /* above ▶, clear of ◀ and the drift button */
+  #left { left: calc(50% - 67 * var(--u)); bottom: calc(6 * var(--u)); width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+  #right { left: calc(50% - 49 * var(--u)); bottom: calc(6 * var(--u)); width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
+  #brake { right: calc(max(2vw, env(safe-area-inset-right)) + 27 * var(--u)); bottom: calc(2 * var(--u)); width: calc(38 * var(--u)); height: calc(27 * var(--u)); }
+  #accel { right: max(2vw, env(safe-area-inset-right)); bottom: calc(1 * var(--u)); width: calc(30 * var(--u)); height: calc(56 * var(--u)); }
+  /* Item: 24u square ending 59u above the bottom, but never under #bar: on a short screen its top stops below the bar
+     (--barB, measured by fit()) and the button shrinks instead; object-fit keeps the picture round. */
+  #item { left: calc(max(3vw, env(safe-area-inset-left)) + 3 * var(--u)); top: max(calc(17 * var(--u)), calc(var(--barB) + 6px)); bottom: calc(59 * var(--u)); width: calc(24 * var(--u)); }
   #item.ready img { animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { transform: scale(1.06); } }
   #turn { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; text-align: center;
@@ -62,6 +66,7 @@
   <div id="gauge"><div id="needle"></div></div>
   <button class="chip" id="sensor" hidden>틸트 켜기</button>
   <button class="chip" id="invert">조향 반전</button>
+  <button class="chip" id="fs" hidden>전체화면</button>
 </div>
 
 <div id="wheelBox"><img id="wheel" src="assets/wheel.png" alt="핸들"><div id="wheelHint">드래그로 조향</div></div>
@@ -179,11 +184,62 @@ setInterval(() => {
     accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, seq: ++seq }));
 }, 1000 / SEND_HZ);
 
-// Full screen, landscape lock and a wake lock where the browser allows them.
-document.addEventListener('pointerdown', () => {
-  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-  navigator.wakeLock?.request('screen').catch(() => {});
-}, { once: true });
+// Full screen. Browsers allow it only right after a tap is released (pointerup / touchend / click), not on
+// pointerdown, so the old pointerdown attempt always failed on phones. Every tap re-enters it (back gestures and app
+// switches drop it), unless the player turned it off with the chip. iPhone Safari has no Fullscreen API: chip stays hidden.
+const docEl = document.documentElement;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const fsCan = !!((docEl.requestFullscreen || docEl.webkitRequestFullscreen) && (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+let fsAuto = fsCan && localStorage.getItem('c03.fs') !== '0', fsBusy = false;
+function enterFullscreen() {
+  if (!fsCan || fsBusy || fsElement()) return;
+  fsBusy = true;
+  let p;
+  try { p = docEl.requestFullscreen ? docEl.requestFullscreen({ navigationUI: 'hide' }) : docEl.webkitRequestFullscreen(); }
+  catch (e) { p = Promise.reject(e); }
+  Promise.resolve(p).catch(() => {}).then(() => { fsBusy = false; });
+}
+function exitFullscreen() {
+  try { const p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen?.(); p?.catch?.(() => {}); } catch { }
+}
+function onFullscreenChange() {
+  const on = !!fsElement();
+  $('fs').textContent = on ? '창 모드' : '전체화면';
+  $('fs').classList.toggle('on', on);
+  if (on) screen.orientation?.lock?.('landscape').catch(() => {});
+  fit();
+}
+$('fs').hidden = !fsCan;
+$('fs').addEventListener('click', () => {
+  fsAuto = !fsElement();
+  localStorage.setItem('c03.fs', fsAuto ? '1' : '0');
+  if (fsAuto) enterFullscreen(); else exitFullscreen();
+});
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+// Screen wake lock: the browser drops it whenever the page is hidden, so take it again on return and on taps.
+let wake = null;
+function keepAwake() {
+  if (wake || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  wake = 'pending';
+  navigator.wakeLock.request('screen').then(l => { wake = l; l.addEventListener('release', () => { wake = null; }); }).catch(() => { wake = null; });
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+function onTapEnd(e) {
+  if (e.target && e.target.id === 'fs') return;   // the chip handles its own tap
+  if (fsAuto) enterFullscreen();
+  keepAwake();
+}
+['pointerup', 'touchend', 'click'].forEach(t => document.addEventListener(t, onTapEnd, true));
+
+// Where the top bar ends, so the item button can stay clear of it (see #item).
+function fit() { docEl.style.setProperty('--barB', Math.ceil($('bar').getBoundingClientRect().bottom) + 'px'); }
+window.addEventListener('resize', fit);
+window.visualViewport?.addEventListener('resize', fit);
+fit();
+keepAwake();
 connect();
 </script>
 </body>
