@@ -132,4 +132,3 @@ if __name__ == '__main__':
     bpy.data.objects.remove(bpy.data.objects['Cube'],do_unlink=True)
     cottage(False)
     cottage(True)
-

@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(3,"kartmap",100)]
+    [ScriptedImporter(4,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)

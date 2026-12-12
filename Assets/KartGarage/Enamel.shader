@@ -48,6 +48,7 @@ Shader "Kart Garage/Enamel"
             }
             ENDCG
         }
+        UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"
     }
     Fallback Off
 }

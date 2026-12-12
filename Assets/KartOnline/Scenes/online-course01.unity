@@ -211,90 +211,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &571245188
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: -612272427475068250, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_Name
-      value: course01
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: -3618041592499902499, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
---- !u!114 &571245189 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2027917900769522486, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-  m_PrefabInstance: {fileID: 571245188}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 15e951bd3b4cd7047bb3bea9e10e456c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Courses.Course03Track
---- !u!114 &571245190 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: -5023316650927705709, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-  m_PrefabInstance: {fileID: 571245188}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 45e6d9bf49a98334fa8c70bfd3b642cc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Courses.Course03Items
---- !u!64 &571245191 stripped
-MeshCollider:
-  m_CorrespondingSourceObject: {fileID: 1517895379553877904, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
-  m_PrefabInstance: {fileID: 571245188}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &745462692
 GameObject:
   m_ObjectHideFlags: 0
@@ -322,14 +238,14 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6975e766eba1a28418f0a4a06f8cd503, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Online.OnlineRace
-  course: {fileID: 571245189}
-  items: {fileID: 571245190}
+  course: {fileID: 1960911404}
+  items: {fileID: 1960911405}
   phone: {fileID: 1823065642}
   chaseCamera: {fileID: 535077430}
   cameraFloor:
-  - {fileID: 571245191}
+  - {fileID: 1960911406}
   racerPrefab: {fileID: 3502780938797391033, guid: ec03e1956a110944a94b23b5b479a68e, type: 3}
   catalog: {fileID: 11400000, guid: 4e264eb8f5ee58b4a89c32aa4a523b9c, type: 2}
   sparkMaterial: {fileID: 2100000, guid: 2e850d7bb904fd94896467981c94bbb2, type: 2}
@@ -478,7 +394,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 071bd3a345c341f44bcaf20e40a18377, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Courses.Course03PhonePad
   port: 8780
   webFolder: course03-controller
@@ -498,6 +414,90 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1960911403
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -612272427475068250, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_Name
+      value: course01
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7336083154196381877, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: -3618041592499902499, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+--- !u!114 &1960911404 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2027917900769522486, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+  m_PrefabInstance: {fileID: 1960911403}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15e951bd3b4cd7047bb3bea9e10e456c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Courses.Course03Track
+--- !u!114 &1960911405 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: -5023316650927705709, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+  m_PrefabInstance: {fileID: 1960911403}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 45e6d9bf49a98334fa8c70bfd3b642cc, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Courses.Course03Items
+--- !u!64 &1960911406 stripped
+MeshCollider:
+  m_CorrespondingSourceObject: {fileID: 1517895379553877904, guid: 4cd23b46d6eae914584338c47de7bddc, type: 3}
+  m_PrefabInstance: {fileID: 1960911403}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -506,4 +506,4 @@ SceneRoots:
   - {fileID: 535077432}
   - {fileID: 1823065643}
   - {fileID: 745462694}
-  - {fileID: 571245188}
+  - {fileID: 1960911403}

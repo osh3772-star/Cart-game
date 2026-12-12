@@ -276,6 +276,8 @@ namespace KartUnity.Online
 
         void OnClientDisconnected(ulong id)
         {
+            // Host shutdown can run after the track has been unloaded. Never spawn a replacement on exit.
+            if (!this || !course || !Net || (IsHost && Net.ShutdownInProgress)) return;
             Debug.Log($"[Online] disconnect id={id} local={Net.LocalClientId} host={IsHost} state={State} t={HostNow - startHostTime:0.00} reason='{Net.DisconnectReason}'");
             if (!IsHost)
             {

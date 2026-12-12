@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Generic;
 using UnityEngine;
 using static UnityEngine.Mathf;
 using V=UnityEngine.Vector3;
@@ -234,7 +235,13 @@ namespace KartUnity.Meadow
         void Grove()
         {
             var trees=new InkMesh();
-            var field=new InkMesh();
+            var cells=new Dictionary<Vector2Int,InkMesh>();
+            InkMesh Patch(V p)
+            {
+                var cell=new Vector2Int(FloorToInt(p.x/44),FloorToInt(p.z/44));
+                if(!cells.TryGetValue(cell,out var patch)) cells[cell]=patch=new InkMesh();
+                return patch;
+            }
             var bloom=new[]{pink,0xFFF9EB,0xFCE38A,0xB9A7E6};
             // Leave a driveable shoulder. Trees have a wider setback than groundcover.
             for(int i=0;i<340;i++)
@@ -268,22 +275,38 @@ namespace KartUnity.Meadow
                 V p=At(s,(i%2==0?1:-1)*R(9.9f,19.7f)); p.y=ground;
                 if(Reserved(p) || Distance(p)<9.8f) continue;
                 if(i%6==0) Shrub(trees,p,R(.61f,1.57f));
+                var field=Patch(p);
                 int c=bloom[rng.Next(4)];
                 for(int j=0;j<8;j++)
                 {
                     V a=p+Rad(R(0,6.28f))*R(.1f,1.5f)-up*.048f;
                     float h=R(.16f,.52f);
                     V tip=a+up*h;
-                    field.Rod(a,tip,.045f,.023f,0x6FAD60,4);
-                    field.Rod(a,tip+Rad(i+j)*.27f,.065f,.004f,0x8AB957,4);
+                    // A folded leaf and a cupped corolla, with no buried sphere faces.
+                    for(int leaf=0;leaf<3;leaf++)
+                    {
+                        V edge=Rad(i+j+leaf*2.0944f)*.071f;
+                        V end=leaf==0?tip:tip+edge*3.6f;
+                        V across=V.Cross(edge,up);
+                        field.Triangle(a-across,a+across,end,0x75AF5B);
+                        field.Triangle(a+across,a-across,end,0x8AB957);
+                    }
                     if(j>3) continue;
                     for(int b=0;b<5;b++)
-                        field.Oval(tip+Rad(b*PI*.4f)*.105f,new V(.093f,.08f,.093f),c,5,3);
-                    field.Oval(tip+up*.06f,new V(.087f,.082f,.087f),gold,5,3);
+                    {
+                        V d=Rad(b*PI*.4f);
+                        V center=tip+d*.145f+up*.064f;
+                        V edge=V.Cross(d,up)*.084f;
+                        V end=center+d*.069f+up*.035f;
+                        field.Face(tip,center-edge,end,center+edge,c);
+                        field.Face(tip,center+edge,end,center-edge,c);
+                    }
+                    field.Oval(tip+up*.044f,new V(.074f,.055f,.074f),gold,5,3);
                 }
             }
             Layer("Orchard",trees);
-            Layer("Wildflowers",field,false,false);
+            foreach(var pair in cells)
+                Layer($"Wildflowers {pair.Key.x} {pair.Key.y}",pair.Value,false,false);
         }
     }
 }

@@ -209,7 +209,7 @@ namespace KartUnity.Game
                 var r = new Rect(px + i * (pw / courses.Length), yk + 32, pw / courses.Length - 5, 64);
                 bool on = GameSession.Course == courses[i].id;
                 GameUi.Fill(r, on ? GameUi.Ink : GameUi.Card, 12);
-                if (i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 6, 58, 52), coursePreviews[i], ScaleMode.ScaleAndCrop);
+                if (coursePreviews != null && i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 6, 58, 52), coursePreviews[i], ScaleMode.ScaleAndCrop);
                 GameUi.Text(new Rect(r.x + 70, r.y + 6, r.width - 72, 26), courses[i].name, 15, on ? Color.white : GameUi.Ink, true);
                 GameUi.Text(new Rect(r.x + 70, r.y + 32, r.width - 72, 24), $"{courses[i].lengthMetres:0}m · {courses[i].subtitle}", 10, on ? new Color(.8f, .9f, .95f) : GameUi.Muted);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); }

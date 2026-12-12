@@ -92,6 +92,18 @@ public static class MeadowAuthor
                 Chase(cam,p,f);
                 Shoot(cam,$"Builds/Views/{id}-{j}.png");
             }
+            float highlight=n==1?t.Length*.5f-17:t.Length*.728f;
+            V pos=t.Sample(highlight), dir=t.Forward(highlight);
+            float side=n==1?0:-3.4f;
+            pos+=V.Cross(V.up,dir).normalized*side;
+            pos.y=t.SurfaceHeight(highlight,side)+.015f;
+            mount.SetPositionAndRotation(pos,Quaternion.LookRotation(dir,t.SurfaceNormal(highlight,side)));
+            Chase(cam,pos,dir);
+            Shoot(cam,$"Builds/Views/{id}-highlight.png");
+            cam.transform.position=pos-dir*2.4f+V.Cross(V.up,dir).normalized*2.2f+V.up*1.4f;
+            cam.transform.LookAt(pos+V.up*.77f);
+            cam.fieldOfView=42;
+            Shoot(cam,$"Builds/Views/{id}-kart.png");
             Object.DestroyImmediate(mount.gameObject);
             cam.orthographic=true;
             cam.orthographicSize=110;
@@ -108,6 +120,13 @@ public static class MeadowAuthor
     }
 
     public static void Preview(){ Build(); Capture(); }
+
+    public static void VerifyAndBuild()
+    {
+        Integrate();
+        MeadowAudit.Run();
+        GameBuild.Build();
+    }
 
     public static void Integrate()
     {

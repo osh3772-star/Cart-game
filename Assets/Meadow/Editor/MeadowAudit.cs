@@ -51,29 +51,38 @@ public static class MeadowAudit
             Physics.SyncTransforms();
             int hits=0,blocks=0,cameras=0;
             float worst=0;
+            // The underside of the bridge is the first surface hit by a two-sided upward probe.
             float ceiling=float.PositiveInfinity;
-            for(int i=0;i<t.Count;i++)
+            bool previous=Physics.queriesHitBackfaces;
+            Physics.queriesHitBackfaces=true;
+            try
             {
-                float s=(i+.5f)*t.Length/t.Count;
-                V f=t.Forward(s), right=V.Cross(V.up,f).normalized;
-                foreach(float x in new[]{-5f,-3.5f,0f,3.5f,5f})
+                for(int i=0;i<t.Count;i++)
                 {
-                    V p=t.Sample(s)+right*x;
-                    p.y=t.SurfaceHeight(s,x);
-                    if(road.Raycast(new Ray(p+V.up*.75f,V.down),out var hit,1.5f))
+                    float s=(i+.5f)*t.Length/t.Count;
+                    V f=t.Forward(s), right=V.Cross(V.up,f).normalized;
+                    foreach(float x in new[]{-5f,-3.5f,0f,3.5f,5f})
                     {
-                        hits++;
-                        worst=Max(worst,Abs(hit.point.y-p.y));
+                        V p=t.Sample(s)+right*x;
+                        p.y=t.SurfaceHeight(s,x);
+                        if(road.Raycast(new Ray(p+V.up*.75f,V.down),out var hit,1.5f))
+                        {
+                            hits++;
+                            worst=Max(worst,Abs(hit.point.y-p.y));
+                        }
+                        var rot=Quaternion.LookRotation(f,t.SurfaceNormal(s,x));
+                        if(Physics.CheckBox(p+V.up*.92f,new V(.76f,.86f,1.09f),rot,1<<probeLayer)) blocks++;
+                        if(Physics.CheckSphere(p+V.up*2.47f,.13f,1<<probeLayer)) cameras++;
+                        if(id=="course01" && s>.4f*t.Length && s<.6f*t.Length &&
+                           Physics.Raycast(p+V.up*.24f,V.up,out var roof,4,1<<probeLayer))
+                            ceiling=Min(ceiling,roof.point.y-p.y);
                     }
-                    var rot=Quaternion.LookRotation(f,t.SurfaceNormal(s,x));
-                    if(Physics.CheckBox(p+V.up*.92f,new V(.76f,.86f,1.09f),rot,1<<probeLayer)) blocks++;
-                    if(Physics.CheckSphere(p+V.up*2.47f,.13f,1<<probeLayer)) cameras++;
-                    if(id=="course01" && s>.4f*t.Length && s<.6f*t.Length &&
-                       Physics.Raycast(p+V.up*6,V.down,out var roof,5,1<<probeLayer))
-                        ceiling=Min(ceiling,roof.point.y-p.y);
                 }
             }
-            Debug.Log($"AUDIT {id} tris={tris} road={hits}/{5*t.Count} maxError={worst:F4} blocks={blocks} cameraObstacles={cameras} deckTop={ceiling:F3}");
+            finally { Physics.queriesHitBackfaces=previous; }
+            string gap=float.IsInfinity(ceiling)?"n/a":ceiling.ToString("F3");
+            Debug.Log($"AUDIT {id} tris={tris} road={hits}/{5*t.Count} maxError={worst:F4} blocks={blocks} cameraObstacles={cameras} headroom={gap}");
+            if(id=="course01") Require(ceiling>3 && ceiling<3.6f,"Bridge headroom");
             var kart=new GameObject("Driving probe").AddComponent<Course03Drive>();
             kart.course=t; kart.chaseCamera=race.chaseCamera; kart.cameraFloor=race.cameraFloor;
             kart.wheels=kart.frontSteering=new Transform[0];
