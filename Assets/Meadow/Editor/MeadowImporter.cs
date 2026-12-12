@@ -1,0 +1,196 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.AssetImporters;
+using UnityEngine;
+using UnityEngine.Rendering;
+using KartUnity.Courses;
+using static UnityEngine.Mathf;
+using V = UnityEngine.Vector3;
+
+namespace KartUnity.Meadow
+{
+    [ScriptedImporter(3,"kartmap",100)]
+    public class MeadowImporter : ScriptedImporter
+    {
+        public override void OnImportAsset(AssetImportContext ctx)
+        {
+            new Landscape().Build(ctx);
+        }
+    }
+
+    // Rebuild in the editor. No file IO, random placement or terrain queries at race time.
+    partial class Landscape
+    {
+        [Serializable] class Plan
+        {
+            public float[] x, z, itemRows, pads;
+            public int seed;
+            public bool lake;
+        }
+        const int N=800;
+        const float ground=-.32f;
+        const int cream=0xFFF6DE, bark=0x845235, green=0x99C087, shadow=0x427B56,
+                  gold=0xFFCA52, pink=0xF7A8B8, ink=0x35435A, teal=0x248C87;
+        static readonly V up=V.up;
+        Plan plan;
+        bool Lake => plan.lake;
+        GameObject root;
+        AssetImportContext ctx;
+        Material mat;
+        Course03Track route;
+        V[] nodes;
+        float len;
+        System.Random rng;
+        float R(float lo,float hi) => Lerp(lo,hi,(float)rng.NextDouble());
+        static V Rad(float a) => new V(Cos(a),0,Sin(a));
+        static V XZ(float x,float z) => new V(x,ground,z);
+        static V Flat(V v) => new V(v.x,0,v.z);
+        V Right(float s) => V.Cross(up,route.Forward(s)).normalized;
+        V At(float s,float x,float h=0)
+        {
+            V p=route.Sample(s)+Right(s)*x;
+            p.y=route.SurfaceHeight(s,x)+h;
+            return p;
+        }
+        float Distance(V point)
+        {
+            float best=float.MaxValue;
+            for(int i=0;i<N;i+=2)
+            {
+                float x=point.x-nodes[i].x,z=point.z-nodes[i].z;
+                best=Min(best,x*x+z*z);
+            }
+            return Sqrt(best);
+        }
+
+        public void Build(AssetImportContext context)
+        {
+            ctx=context;
+            plan=JsonUtility.FromJson<Plan>(File.ReadAllText(ctx.assetPath));
+            rng=new System.Random(plan.seed);
+            root=new GameObject(Path.GetFileNameWithoutExtension(ctx.assetPath));
+            ctx.AddObjectToAsset("course",root);
+            ctx.SetMainObject(root);
+            const string path="Assets/Meadow/Gouache.shader";
+            ctx.DependsOnArtifact(path);
+            mat=new Material(AssetDatabase.LoadAssetAtPath<Shader>(path)){name="Gouache"};
+            ctx.AddObjectToAsset("paint",mat);
+            route=root.AddComponent<Course03Track>();
+            SampleLoop();
+            RaceLine();
+            LandscapeArt();
+            RaceObjects();
+        }
+
+        GameObject Child(string name,Transform parent=null)
+        {
+            var go=new GameObject(name);
+            go.transform.SetParent(parent?parent:root.transform,false);
+            return go;
+        }
+
+        void Layer(string name, InkMesh art, bool collision=false, bool cast=true)
+        {
+            var mesh=art.Bake(name);
+            ctx.AddObjectToAsset(name,mesh);
+            var go=Child(name);
+            go.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var renderer=go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=mat;
+            if(!cast) renderer.shadowCastingMode=ShadowCastingMode.Off;
+            if(collision) go.AddComponent<MeshCollider>().sharedMesh=mesh;
+        }
+
+        // Closed Catmull-Rom spline, sampled again by arc length for the race controller.
+        void SampleLoop()
+        {
+            int n=plan.x.Length;
+            V P(int i) => new V(plan.x[(i+n)%n],0,plan.z[(i+n)%n]);
+            var raw=new List<V>{P(0)};
+            var distances=new List<float>{0};
+            for(int i=0;i<n;i++)
+            {
+                V a=P(i-1),b=P(i),c=P(i+1),d=P(i+2);
+                for(int j=1;j<=100;j++)
+                {
+                    float t=j*.01f;
+                    var p=.5f*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
+                    len+=V.Distance(p,raw[raw.Count-1]);
+                    raw.Add(p); distances.Add(len);
+                }
+            }
+            nodes=new V[N];
+            float[] bank=new float[N];
+            int[] fence=new int[N];
+            int k=1;
+            for(int i=0;i<N;i++)
+            {
+                float s=len*i/N;
+                while(distances[k]<s) k++;
+                V p=V.Lerp(raw[k-1],raw[k],InverseLerp(distances[k-1],distances[k],s));
+                if(!Lake)
+                {
+                    float d=Min(s,len-s);
+                    p.y=d<60?1.8f*(1+Cos(PI*d/60)):0;
+                    fence[i]=d<58?1:0;
+                }
+                else
+                {
+                    float u=s/len;
+                    float Bump(float center,float radius) => .5f+.5f*Cos(PI*Clamp01(Abs(u-center)/radius));
+                    p.y=.8f*Bump(.34f,.25f)+.45f*Bump(.785f,.112f);
+                    bank[i]=-.055f*Bump(.34f,.20f)-.111f*Bump(.785f,.104f);
+                }
+                nodes[i]=p;
+            }
+            route.SetLayout(nodes,len,bank,fence,plan.pads.Select(u=>u*len).ToArray(),root.name);
+        }
+
+        T Load<T>(string path) where T:UnityEngine.Object
+        {
+            ctx.DependsOnArtifact(path);
+            var result=AssetDatabase.LoadAssetAtPath<T>(path);
+            if(!result) throw new InvalidDataException(path);
+            return result;
+        }
+
+        void RaceObjects()
+        {
+            Transform grid=Child("Grid").transform;
+            for(int i=0;i<4;i++)
+            {
+                float s=-4-3*(i/2);
+                Child("P"+(i+1),grid).transform.SetPositionAndRotation(
+                    At(s,i%2==0?2.45f:-2.45f,.015f),Quaternion.LookRotation(route.Forward(s)));
+            }
+            var gates=Child("Checkpoints").transform;
+            for(int i=0;i<Course03Drive.CheckpointCount;i++)
+            {
+                float s=len*i/Course03Drive.CheckpointCount;
+                var gate=Child(i==0?"StartFinish":$"CP_{i:00}",gates);
+                gate.transform.SetPositionAndRotation(At(s,0,.9f),Quaternion.LookRotation(route.Forward(s),route.SurfaceNormal(s,0)));
+                var trigger=gate.AddComponent<BoxCollider>();
+                trigger.isTrigger=true; trigger.size=new V(12,1.8f,.42f);
+            }
+            var items=Child("Items").AddComponent<Course03Items>();
+            items.course=route;
+            const string art="Assets/Course03/Art/";
+            items.honeyMesh=Load<Mesh>(art+"Prop_Honey.asset");
+            items.material=Load<Material>(art+"course03.mat");
+            var mesh=Load<Mesh>(art+"Prop_ItemPod.asset");
+            foreach(float u in plan.itemRows)
+                foreach(float x in new[]{-4.2f,-1.4f,1.4f,4.2f})
+                {
+                    var g=Child("Star "+items.pods.Count,items.transform);
+                    g.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    g.AddComponent<MeshRenderer>().sharedMaterial=items.material;
+                    var pod=new Course03Items.Pod {visual=g.transform,station=u*len,lateral=x};
+                    g.transform.position=items.PodPosition(pod);
+                    items.pods.Add(pod);
+                }
+        }
+    }
+}

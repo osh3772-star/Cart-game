@@ -19,8 +19,9 @@ namespace KartUnity.Courses
         public float Length => length;
         public int Count => centerline.Length;
 
-        public void SetLayout(Vector3[] points, float lapLength, float[] bankSlopes, int[] fenced, float[] pads)
+        public void SetLayout(Vector3[] points, float lapLength, float[] bankSlopes, int[] fenced, float[] pads, string id = "course03")
         {
+            courseId = id;
             centerline = points;
             length = lapLength;
             bank = bankSlopes;

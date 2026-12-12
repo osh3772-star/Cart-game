@@ -13,7 +13,7 @@ namespace KartUnity.Game
         public GarageCatalog catalog;
         public Texture2D[] driverIcons = new Texture2D[4];
         public Texture2D[] vehicleIcons = new Texture2D[8];
-        public Texture2D coursePreview;
+        public Texture2D[] coursePreviews;
 
         const float W = 1280f, H = 720f;
         Transform stage;
@@ -40,7 +40,11 @@ namespace KartUnity.Game
             if (DirectFlags.Any(f => System.Array.IndexOf(args, f) >= 0))
             {
                 enabled = false;
-                SceneManager.LoadScene(CourseCatalog.Courses[0].scene);
+                int index = System.Array.IndexOf(args, "-kart-course");
+                string id = index >= 0 && index + 1 < args.Length ? args[index + 1] : "course03";
+                var selected = CourseCatalog.Find(id);
+                if (selected == null) { Debug.LogError("Unknown course " + id); Application.Quit(1); return; }
+                SceneManager.LoadScene(selected.scene);
                 return;
             }
             GameSession.Load();
@@ -86,6 +90,14 @@ namespace KartUnity.Game
             if (Input.GetKeyDown(KeyCode.LeftArrow)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
             if (Input.GetKeyDown(KeyCode.RightArrow)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
             if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); }
+            if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
+            {
+                var entries = CourseCatalog.Courses;
+                int current = System.Array.FindIndex(entries, c => c.id == GameSession.Course);
+                int step = Input.GetKeyDown(KeyCode.Z) ? -1 : 1;
+                GameSession.Course = entries[(current + step + entries.Length) % entries.Length].id;
+                GameSession.Save();
+            }
             if (Input.GetKeyDown(KeyCode.F1)) showControls = !showControls;
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) StartRace();
             if (Input.GetKeyDown(KeyCode.Escape)) { if (showControls) showControls = false; else Application.Quit(); }
@@ -190,23 +202,17 @@ namespace KartUnity.Game
 
             // Course cards.
             float yk = yc + 36;
-            GameUi.Text(new Rect(px, yk, 200, 28), "코스", 20, GameUi.Ink, true);
+            GameUi.Text(new Rect(px, yk, 200, 28), "코스   Z / X", 20, GameUi.Ink, true);
             var courses = CourseCatalog.Courses;
             for (int i = 0; i < courses.Length; i++)
             {
-                var r = new Rect(px + i * (pw / 2), yk + 32, pw / 2 - 8, 64);
+                var r = new Rect(px + i * (pw / courses.Length), yk + 32, pw / courses.Length - 5, 64);
                 bool on = GameSession.Course == courses[i].id;
                 GameUi.Fill(r, on ? GameUi.Ink : GameUi.Card, 12);
-                if (coursePreview && i == 0) GUI.DrawTexture(new Rect(r.x + 6, r.y + 6, 78, 52), coursePreview, ScaleMode.ScaleAndCrop);
-                GameUi.Text(new Rect(r.x + 94, r.y + 6, r.width - 100, 26), courses[i].name, 17, on ? Color.white : GameUi.Ink, true);
-                GameUi.Text(new Rect(r.x + 94, r.y + 32, r.width - 100, 24), $"{courses[i].lengthMetres:0} m  ·  {courses[i].subtitle}", 11, on ? new Color(.8f, .9f, .95f) : GameUi.Muted);
+                if (i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 6, 58, 52), coursePreviews[i], ScaleMode.ScaleAndCrop);
+                GameUi.Text(new Rect(r.x + 70, r.y + 6, r.width - 72, 26), courses[i].name, 15, on ? Color.white : GameUi.Ink, true);
+                GameUi.Text(new Rect(r.x + 70, r.y + 32, r.width - 72, 24), $"{courses[i].lengthMetres:0}m · {courses[i].subtitle}", 10, on ? new Color(.8f, .9f, .95f) : GameUi.Muted);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); }
-            }
-            if (courses.Length < 2)
-            {
-                var r = new Rect(px + pw / 2, yk + 32, pw / 2 - 8, 64);
-                GameUi.Fill(r, new Color(.95f, .96f, .97f), 12);
-                GameUi.Text(r, "다음 코스 준비 중", 14, GameUi.Muted, true, TextAnchor.MiddleCenter);
             }
 
             // Options for the selected mode.

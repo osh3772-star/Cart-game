@@ -13,7 +13,7 @@ namespace KartUnity.Game
         public static int Driver;               // 0-3: Original 1-4
         public static int Vehicle;              // 0-7: garage vehicles
         public static Color32 Paint = new Color32(240, 140, 120, 255);   // colour of the basic kart (vehicle 0)
-        public static string Course = "course03";
+        public static string Course = "course01";
         public static int Laps = 3;
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
         const string Key = "kart.session.";
@@ -25,7 +25,7 @@ namespace KartUnity.Game
             Vehicle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "vehicle", 0), 0, KartRoster.VehicleNames.Length - 1);
             int rgb = PlayerPrefs.GetInt(Key + "paint", 0xF08C78);
             Paint = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
-            Course = PlayerPrefs.GetString(Key + "course", "course03");
+            Course = PlayerPrefs.GetString(Key + "course", "course01");
             if (CourseCatalog.Find(Course) == null) Course = CourseCatalog.Courses[0].id;
             Laps = Mathf.Clamp(PlayerPrefs.GetInt(Key + "laps", 3), 1, 9);
             CpuLevel = Mathf.Clamp(PlayerPrefs.GetInt(Key + "cpu", 1), 0, 2);
@@ -68,6 +68,8 @@ namespace KartUnity.Game
 
         public static readonly Course[] Courses =
         {
+            new Course { id = "course01", name = "첫 초원 서킷", subtitle = "꽃길 · 교차 다리", scene = "online-course01", lengthMetres = 548.72f },
+            new Course { id = "course02", name = "호숫가 순환로", subtitle = "연꽃섬 · 가속", scene = "online-course02", lengthMetres = 478.17f },
             new Course { id = "course03", name = "시냇가 언덕", subtitle = "헤어핀 · 나무다리", scene = "online-course03", lengthMetres = 610f },
         };
 

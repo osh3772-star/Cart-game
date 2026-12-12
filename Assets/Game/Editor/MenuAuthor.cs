@@ -41,9 +41,9 @@ public static class MenuAuthor
         menu.catalog = AssetDatabase.LoadAssetAtPath<GarageCatalog>(CatalogPath);
         menu.driverIcons = Enumerable.Range(0, 4).Select(i => Icon("Item" + i)).ToArray();
         menu.vehicleIcons = VehicleIcons.Select(Icon).ToArray();
-        menu.coursePreview = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/course03-card.png");
+        menu.coursePreviews = CourseCatalog.Courses.Select(c => AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/" + c.id + "-card.png")).ToArray();
         if (!menu.catalog) throw new Exception("Missing " + CatalogPath);
-        if (menu.driverIcons.Any(t => !t) || menu.vehicleIcons.Any(t => !t) || !menu.coursePreview) throw new Exception("Missing menu icons");
+        if (menu.driverIcons.Any(t => !t) || menu.vehicleIcons.Any(t => !t) || menu.coursePreviews.Any(t => !t)) throw new Exception("Missing menu icons");
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         Debug.Log("MENU_SCENE_READY " + ScenePath);

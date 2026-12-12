@@ -9,6 +9,12 @@ EditorBuildSettings:
     path: Assets/Game/Scenes/menu.unity
     guid: a27ec8f3b2e0ce545b4f5cb1e4b3f59f
   - enabled: 1
+    path: Assets/KartOnline/Scenes/online-course01.unity
+    guid: 1221106e1d907334eaca660d1f4864be
+  - enabled: 1
+    path: Assets/KartOnline/Scenes/online-course02.unity
+    guid: 41a3077d0dec95f4d8e81e077e01c556
+  - enabled: 1
     path: Assets/KartOnline/Scenes/online-course03.unity
     guid: 541e13f59841dea4395144aab6d25a87
   m_configObjects: {}

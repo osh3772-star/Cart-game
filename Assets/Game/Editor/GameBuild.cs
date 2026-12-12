@@ -12,7 +12,7 @@ public static class GameBuild
     [MenuItem("Kart/Build game (Windows)")]
     public static void Build()
     {
-        var scenes = new[] { MenuAuthor.ScenePath, KartOnlineAuthor.ScenePath };
+        var scenes = KartCoreSetup.ScenePaths;
         string previousName = PlayerSettings.productName; bool previousBackground = PlayerSettings.runInBackground;
         PlayerSettings.productName = "Cart Game"; PlayerSettings.runInBackground = true;   // online peers keep running when the window loses focus
         try

@@ -18,7 +18,7 @@ using KartUnity.Garage;
 
 namespace KartUnity.Online
 {
-    // Online race on course03 (DESIGN_online_multiplayer.md).
+    // Online race on the selected course (DESIGN_online_multiplayer.md).
     //  - Each PC simulates its own kart (Course03Drive) and sends its state 30 times a second.
     //  - The host decides the roster, the start time, standings and finish, item pods and honey puddles,
     //    and drives the CPU karts. A player who leaves mid-race is taken over by a CPU from their last state.
@@ -137,7 +137,10 @@ namespace KartUnity.Online
             transport.DisconnectTimeoutMS = 10000;    // a crashed peer is noticed in 10 s, then a CPU takes its kart
             transport.HeartbeatTimeoutMS = 500;
             var manager = go.AddComponent<NetworkManager>();
-            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport, EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };
+            manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
+                // Scene management is disabled. Refuse peers on a different track before streaming transforms.
+                ProtocolVersion = course.CourseId == "course01" ? (ushort)1 : course.CourseId == "course02" ? (ushort)2 : (ushort)0,
+                EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };
         }
 
         // Solo and time attack: a host only this PC can reach (loopback), so no firewall prompt; CPUs fill the grid.

@@ -1,0 +1,145 @@
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using KartUnity.Online;
+using KartUnity.Courses;
+using Object=UnityEngine.Object;
+using V=UnityEngine.Vector3;
+
+public static class MeadowAuthor
+{
+    const string Folder="Assets/Meadow/";
+    public static string ScenePath(string id) => "Assets/KartOnline/Scenes/online-"+id+".unity";
+
+    [MenuItem("Kart/Meadow/Rebuild meadow and lake")]
+    public static void Build()
+    {
+        for(int n=1;n<=2;n++)
+        {
+            string id="course0"+n;
+            var scene=EditorSceneManager.OpenScene(KartOnlineAuthor.ScenePath);
+            var race=Object.FindFirstObjectByType<OnlineRace>();
+            Object.DestroyImmediate(race.course.gameObject);
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(Folder+id+".kartmap");
+            if(!prefab) throw new System.Exception("Cannot import "+id);
+            var course=(GameObject)PrefabUtility.InstantiatePrefab(prefab,scene);
+            race.course=course.GetComponent<Course03Track>();
+            race.items=course.GetComponentInChildren<Course03Items>();
+            // The camera ray starts 60 m overhead. On the lower road it must ignore the upper deck.
+            race.cameraFloor=(n==1?new[]{"Ground"}:new[]{"Ground","Road","Verge"})
+                .Select(name=>(Collider)course.transform.Find(name).GetComponent<MeshCollider>()).ToArray();
+            var grid=course.transform.Find("Grid/P1");
+            var camera=race.chaseCamera;
+            camera.transform.position=grid.position-grid.forward*10+V.up*4.2f-grid.right*3;
+            camera.transform.LookAt(grid.position+grid.forward*10);
+            camera.farClipPlane=700;
+
+            var sun=Object.FindFirstObjectByType<Light>();
+            sun.transform.rotation=Quaternion.Euler(n==1?49:34,n==1?-38:58,0);
+            sun.color=new Color(1,.965f,.903f);
+            sun.shadowStrength=.82f;
+            RenderSettings.sun=sun;
+            RenderSettings.ambientMode=AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor=new Color(.81f,.9f,.985f);
+            RenderSettings.ambientEquatorColor=new Color(.74f,.75f,.72f);
+            RenderSettings.ambientGroundColor=new Color(.53f,.44f,.38f);
+            RenderSettings.fogColor=new Color(.79f,.93f,.96f);
+            RenderSettings.fogStartDistance=n==1?64:45;
+            RenderSettings.fogEndDistance=670;
+            string skyPath=Folder+id+"Sky.mat";
+            var sky=AssetDatabase.LoadAssetAtPath<Material>(skyPath);
+            if(!sky)
+            {
+                sky=new Material(Shader.Find("KartUnity/Course03 Sky"));
+                AssetDatabase.CreateAsset(sky,skyPath);
+            }
+            sky.SetColor("_Horizon",RenderSettings.fogColor);
+            sky.SetColor("_Zenith",n==1?new Color(.27f,.65f,.98f):new Color(.54f,.80f,.99f));
+            sky.SetFloat("_Curve",n==1?.4f:.65f);
+            EditorUtility.SetDirty(sky);
+            RenderSettings.skybox=sky;
+            if(!EditorSceneManager.SaveScene(scene,ScenePath(id))) throw new IOException(id);
+            Debug.Log($"MEADOW {id} length {race.course.Length:F2}");
+        }
+        AssetDatabase.SaveAssets();
+    }
+
+    [MenuItem("Kart/Meadow/Render comparison views")]
+    public static void Capture() => RenderViews(false);
+
+    static void RenderViews(bool cards)
+    {
+        Directory.CreateDirectory("Builds/Views");
+        for(int n=1;n<=2;n++)
+        {
+            string id="course0"+n;
+            EditorSceneManager.OpenScene(ScenePath(id));
+            var race=Object.FindFirstObjectByType<OnlineRace>();
+            var t=race.course;
+            var cam=race.chaseCamera;
+            var mount=new GameObject("Picture kart").transform;
+            race.catalog.Spawn(0,0,mount).SetBodyColor(new Color32(240,140,120,255));
+            for(int j=0;j<5;j++)
+            {
+                float s=j==0?-4:j==4?-22:t.Length*j/4;
+                V p=t.Sample(s), f=t.Forward(s);
+                if(j==0) p+=V.Cross(V.up,f).normalized*2.45f;
+                p.y+=.015f;
+                mount.SetPositionAndRotation(p,Quaternion.LookRotation(f,t.SurfaceNormal(s,0)));
+                Chase(cam,p,f);
+                Shoot(cam,$"Builds/Views/{id}-{j}.png");
+            }
+            Object.DestroyImmediate(mount.gameObject);
+            cam.orthographic=true;
+            cam.orthographicSize=110;
+            cam.transform.position=new V(0,265,-124);
+            cam.transform.LookAt(V.zero);
+            Shoot(cam,$"Builds/Views/{id}-map.png");
+            cam.orthographic=false;
+            cam.fieldOfView=49;
+            cam.transform.position=n==1?new V(-54,7,-14):new V(-48,8,32);
+            cam.transform.LookAt(n==1?new V(-64,3,8):new V(-4,5,18));
+            Shoot(cam,$"Builds/Views/{id}-feature.png");
+            if(cards) Shoot(cam,$"Assets/Game/Art/{id}-card.png",360,264);
+        }
+    }
+
+    public static void Preview(){ Build(); Capture(); }
+
+    public static void Integrate()
+    {
+        Build(); RenderViews(true);
+        AssetDatabase.Refresh();
+        MenuAuthor.Build();
+        EditorBuildSettings.scenes=KartCoreSetup.ScenePaths
+            .Select(p=>new EditorBuildSettingsScene(p,true)).ToArray();
+        AssetDatabase.SaveAssets();
+    }
+
+    static void Shoot(Camera cam, string path, int width=1280, int height=720)
+    {
+        var target = new RenderTexture(width,height,24){antiAliasing=4};
+        var previous = RenderTexture.active;
+        cam.targetTexture=target;
+        cam.Render(); cam.Render();
+        RenderTexture.active=target;
+        var tex = new Texture2D(width,height,TextureFormat.RGB24,false);
+        tex.ReadPixels(new Rect(0,0,width,height),0,0);
+        tex.Apply();
+        File.WriteAllBytes(path,tex.EncodeToPNG());
+        cam.targetTexture=null;
+        RenderTexture.active=previous;
+        Object.DestroyImmediate(tex);
+        Object.DestroyImmediate(target);
+    }
+    static void Chase(Camera cam, Vector3 p, Vector3 dir)
+    {
+        dir.y=0; dir.Normalize();
+        cam.transform.position=p-dir*4.8f+Vector3.up*2.45f;
+        cam.transform.LookAt(p+dir*3.7f+Vector3.up*.92f);
+        cam.fieldOfView=64;
+    }
+}
