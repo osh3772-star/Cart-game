@@ -20,20 +20,20 @@ namespace KartUnity.Meadow
             {
                 float s=len*i/N,e=len*(i+1)/N;
                 float d=Min(s,len-e);
-                bool bridge=!Lake && d<55;
-                Strip(road,s,e,-6,6,Lake?0x637791:0x827D88);
+                bool bridge=Hollow || (!Lake && d<55);
+                Strip(road,s,e,-6,6,Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88);
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     void Edge(InkMesh m,float a,float b,int color,float y=0) =>
                         Strip(m,s,e,sign<0?-b:a,sign<0?-a:b,color,y);
                     Edge(details,5.25f,5.4f,cream,.012f);
-                    Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:Lake?0x35B4B6:0xED7659,.017f);
-                    Edge(verge,6,7.45f,bridge?0xB38160:0xE9CF99);
+                    Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659,.017f);
+                    Edge(verge,6,7.45f,Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
                     if(!bridge)
                     {
                         V a=At(s,sign*7.45f), b=At(e,sign*7.45f);
                         V c=At(e,sign*9.8f), f=At(s,sign*9.8f);
-                        c.y=f.y=ground;
+                        c.y=Floor(c); f.y=Floor(f);
                         if(sign>0) verge.Face(a,b,c,f,0xB5D687);
                         else verge.Face(b,a,f,c,0xB5D687);
                     }
@@ -74,7 +74,8 @@ namespace KartUnity.Meadow
             Layer("Road",road,true);
             Layer("Verge",verge,true);
             Layer("Circuit markings",details,false,false);
-            if(!Lake) Viaduct(timber);
+            if(Valley) BridgeTrim(timber);
+            if(!Lake && !Hollow) Viaduct(timber);
             StartGate(timber);
             Signs(timber);
             Layer("Joinery",timber);
@@ -84,7 +85,15 @@ namespace KartUnity.Meadow
         {
             for(int j=-55;j<55;j++)
             {
-                m.Beam(At(j,0,-.15f),At(j+1,0,-.15f),13,.25f,bark);
+                if(Valley)
+                {
+                    // Follow the crossfall on the hillside. A level beam would pierce the road.
+                    V a=At(j,-6,-.275f), b=At(j,6,-.275f);
+                    V c=At(j+1,6,-.275f), d=At(j+1,-6,-.275f);
+                    m.Face(a,b,c,d,bark);
+                    m.Face(a,d,c,b,bark);
+                }
+                else m.Beam(At(j,0,-.15f),At(j+1,0,-.15f),13,.25f,bark);
                 foreach(int sign in new[]{-1,1})
                 {
                     V a=At(j,sign*6.21f),b=At(j+1,sign*6.21f);
@@ -112,7 +121,7 @@ namespace KartUnity.Meadow
             V P(float x,float y,float z=0) => nodes[0]+q*new V(x,y,z);
             void Block(float x,float y,float z,float w,float h,float d,int c) =>
                 m.Box(P(x,y,z),new V(w,h,d),c,q);
-            int theme=Lake?0x295B84:0x257B70;
+            int theme=Hollow?0x833D3A:Valley?0xAD4F51:Lake?0x295B84:0x257B70;
             foreach(int side in new[]{-1,1})
             {
                 float x=side*(Lake?9.6f:6.56f);
@@ -126,7 +135,14 @@ namespace KartUnity.Meadow
                     float u=(4.65f+i*.72f)*side;
                     float h=3.96f-.21f*Sin(i*1.6f);
                     m.Rod(P(u,h),P(u,4.7f),.03f,.03f,bark);
-                    m.Oval(P(u,h),new V(.29f,.36f,.29f),Lake?0xF16948:i==1?gold:pink,12,7);
+                    if(Hollow)
+                    {
+                        m.finish=60;
+                        m.Rod(P(u,h-.32f),P(u,h+.24f),.22f,.26f,0xFFDB72,8);
+                        m.finish=255;
+                        m.Rod(P(u,h+.24f),P(u,h+.38f),.35f,.17f,0x974D36,8);
+                    }
+                    else m.Oval(P(u,h),new V(.29f,.36f,.29f),Lake?0xF16948:i==1?gold:pink,12,7);
                     m.Rod(P(u,h-.38f),P(u,h-.29f),.14f,.14f,bark);
                 }
             }
@@ -168,14 +184,14 @@ namespace KartUnity.Meadow
                 float angle=V.SignedAngle(Flat(route.Forward(s-6)),Flat(route.Forward(s+7)),up);
                 if(Abs(angle)<21 || s-last<17) continue;
                 int sign=angle>0?1:-1;
-                V post=At(s,-10.6f*sign); post.y=ground;
+                V post=At(s,-10.6f*sign); post.y=Hollow?route.Sample(s).y+ground:Floor(post);
                 if(Distance(post)<10) continue;
                 last=s;
                 var rot=Quaternion.LookRotation(Flat(route.Forward(s-7)));
                 m.Rod(post,post+up*2,.125f,.125f,bark);
                 V p=post+up*1.91f;
                 m.Box(p,new V(3.3f,1.55f,.28f),cream,rot);
-                m.Box(p,new V(3.14f,1.4f,.31f),Lake?0x295B84:teal,rot);
+                m.Box(p,new V(3.14f,1.4f,.31f),Hollow?0x442F44:Lake?0x295B84:teal,rot);
                 for(int a=-1;a<=1;a++)
                     for(int b=-1;b<=1;b+=2)
                         m.Beam(p+rot*new V(a*.92f-.31f*sign,b*.48f,-.19f),

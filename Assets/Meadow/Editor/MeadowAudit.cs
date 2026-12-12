@@ -16,7 +16,7 @@ public static class MeadowAudit
         if(!ok) throw new System.InvalidOperationException(message);
     }
 
-    [MenuItem("Kart/Meadow/Verify both circuits")]
+    [MenuItem("Kart/Meadow/Verify imported circuits")]
     public static void Run()
     {
         Require(GraphicsSettings.currentRenderPipeline==null,"Built-in pipeline expected");
@@ -24,7 +24,7 @@ public static class MeadowAudit
         EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
         var menu=Object.FindFirstObjectByType<MainMenu>();
         Require(menu.coursePreviews.Length==CourseCatalog.Courses.Length && menu.coursePreviews.All(t=>t),"Course cards");
-        foreach(string id in new[]{"course01","course02"})
+        foreach(string id in new[]{"course01","course02","course04","course05"})
         {
             var entry=CourseCatalog.Find(id);
             EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
@@ -45,7 +45,7 @@ public static class MeadowAudit
             {
                 if(r.name=="Road" || r.name=="Verge" || r.name=="Ground" ||
                    r.name=="Circuit markings" || r.transform.IsChildOf(race.items.transform)) continue;
-                var proxy=new GameObject("Probe"){layer=probeLayer};
+                var proxy=new GameObject("Probe "+r.name){layer=probeLayer};
                 proxy.AddComponent<MeshCollider>().sharedMesh=r.GetComponent<MeshFilter>().sharedMesh;
             }
             Physics.SyncTransforms();
@@ -53,6 +53,8 @@ public static class MeadowAudit
             float worst=0;
             // The underside of the bridge is the first surface hit by a two-sided upward probe.
             float ceiling=float.PositiveInfinity;
+            bool underpass=id!="course02";
+            float crossing=id=="course05"?172:id=="course04"?272:t.Length*.5f;
             bool previous=Physics.queriesHitBackfaces;
             Physics.queriesHitBackfaces=true;
             try
@@ -72,9 +74,12 @@ public static class MeadowAudit
                         }
                         var rot=Quaternion.LookRotation(f,t.SurfaceNormal(s,x));
                         if(Physics.CheckBox(p+V.up*.92f,new V(.76f,.86f,1.09f),rot,1<<probeLayer)) blocks++;
-                        if(Physics.CheckSphere(p+V.up*2.47f,.13f,1<<probeLayer)) cameras++;
-                        if(id=="course01" && s>.4f*t.Length && s<.6f*t.Length &&
-                           Physics.Raycast(p+V.up*.24f,V.up,out var roof,4,1<<probeLayer))
+                        V front=V.ProjectOnPlane(f,V.up).normalized;
+                        V focus=p+V.up*.92f;
+                        if(Physics.CheckCapsule(focus,p+V.up*2.45f-front*4.8f,.13f,1<<probeLayer) ||
+                           Physics.CheckCapsule(focus,p+V.up*2+front*3.6f,.13f,1<<probeLayer)) cameras++;
+                        if(underpass && Abs(s-crossing)<14 &&
+                           Physics.Raycast(p+V.up*.24f,V.up,out var roof,5.5f,1<<probeLayer))
                             ceiling=Min(ceiling,roof.point.y-p.y);
                     }
                 }
@@ -82,7 +87,19 @@ public static class MeadowAudit
             finally { Physics.queriesHitBackfaces=previous; }
             string gap=float.IsInfinity(ceiling)?"n/a":ceiling.ToString("F3");
             Debug.Log($"AUDIT {id} tris={tris} road={hits}/{5*t.Count} maxError={worst:F4} blocks={blocks} cameraObstacles={cameras} headroom={gap}");
-            if(id=="course01") Require(ceiling>3 && ceiling<3.6f,"Bridge headroom");
+            if(underpass) Require(ceiling>3 && ceiling<(id=="course05"?5:3.6f),"Bridge headroom "+id);
+            if(id=="course04")
+                Require(Abs(t.Sample(0).y-3.6f)<.01f && Abs(t.Sample(135).y)<.01f &&
+                    Abs(t.Sample(440).y-5.2f)<.01f,"Valley relief");
+            if(id=="course05")
+            {
+                Require(Abs(t.Sample(0).y)<.01f && Abs(t.Sample(86).y+2)<.01f &&
+                    Abs(t.Sample(130).y+3.5f)<.01f && Abs(t.Sample(172).y+5)<.01f &&
+                    Abs(t.Sample(394).y)<.01f,"Cave terraces");
+                Require(!RenderSettings.fog && road.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord1) &&
+                    road.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord2),
+                    "Cavern lighting");
+            }
             var kart=new GameObject("Driving probe").AddComponent<Course03Drive>();
             kart.course=t; kart.chaseCamera=race.chaseCamera; kart.cameraFloor=race.cameraFloor;
             kart.wheels=kart.frontSteering=new Transform[0];
@@ -106,7 +123,7 @@ public static class MeadowAudit
             }
             Debug.Log($"AUDIT {id} lap={kart.LastLap:F2} gates={crossed} padHits={kart.BoostCount} maxLateral={maxOffset:F2} cameraLift={maxLift:F2}");
             Require(kart.CompletedLaps==1 && crossed==11 && maxOffset<5.3f && maxLift<2.6f,"Drive "+id);
-            Require(kart.BoostCount==(id=="course01"?0:2),"Boost pads "+id);
+            Require(kart.BoostCount==(id=="course02"?2:0),"Boost pads "+id);
             Require(hits==5*t.Count && worst<.035f && blocks==0 && cameras==0,"Clearance "+id);
         }
         EditorSceneManager.OpenScene(MenuAuthor.ScenePath);

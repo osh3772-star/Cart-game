@@ -14,10 +14,12 @@ public static class MeadowAuthor
     const string Folder="Assets/Meadow/";
     public static string ScenePath(string id) => "Assets/KartOnline/Scenes/online-"+id+".unity";
 
-    [MenuItem("Kart/Meadow/Rebuild meadow and lake")]
-    public static void Build()
+    [MenuItem("Kart/Meadow/Rebuild circuits")]
+    public static void Build() => Build(false);
+
+    static void Build(bool latest)
     {
-        for(int n=1;n<=2;n++)
+        foreach(int n in latest?new[]{4,5}:new[]{1,2,4,5})
         {
             string id="course0"+n;
             var scene=EditorSceneManager.OpenScene(KartOnlineAuthor.ScenePath);
@@ -29,7 +31,7 @@ public static class MeadowAuthor
             race.course=course.GetComponent<Course03Track>();
             race.items=course.GetComponentInChildren<Course03Items>();
             // The camera ray starts 60 m overhead. On the lower road it must ignore the upper deck.
-            race.cameraFloor=(n==1?new[]{"Ground"}:new[]{"Ground","Road","Verge"})
+            race.cameraFloor=(n!=2?new[]{"Ground"}:new[]{"Ground","Road","Verge"})
                 .Select(name=>(Collider)course.transform.Find(name).GetComponent<MeshCollider>()).ToArray();
             var grid=course.transform.Find("Grid/P1");
             var camera=race.chaseCamera;
@@ -38,7 +40,7 @@ public static class MeadowAuthor
             camera.farClipPlane=700;
 
             var sun=Object.FindFirstObjectByType<Light>();
-            sun.transform.rotation=Quaternion.Euler(n==1?49:34,n==1?-38:58,0);
+            sun.transform.rotation=Quaternion.Euler(n==4?58:n==1?49:34,n==1?-38:58,0);
             sun.color=new Color(1,.965f,.903f);
             sun.shadowStrength=.82f;
             RenderSettings.sun=sun;
@@ -49,6 +51,14 @@ public static class MeadowAuthor
             RenderSettings.fogColor=new Color(.79f,.93f,.96f);
             RenderSettings.fogStartDistance=n==1?64:45;
             RenderSettings.fogEndDistance=670;
+            if(n==5)
+            {
+                RenderSettings.fog=false;
+                RenderSettings.ambientSkyColor=new Color(.58f,.56f,.71f);
+                RenderSettings.fogColor=new Color32(48,72,110,255);
+                sun.intensity=.75f;
+                sun.transform.rotation=Quaternion.Euler(74,24,0);
+            }
             string skyPath=Folder+id+"Sky.mat";
             var sky=AssetDatabase.LoadAssetAtPath<Material>(skyPath);
             if(!sky)
@@ -57,7 +67,7 @@ public static class MeadowAuthor
                 AssetDatabase.CreateAsset(sky,skyPath);
             }
             sky.SetColor("_Horizon",RenderSettings.fogColor);
-            sky.SetColor("_Zenith",n==1?new Color(.27f,.65f,.98f):new Color(.54f,.80f,.99f));
+            sky.SetColor("_Zenith",n==5?RenderSettings.fogColor:n==1 || n==4?new Color(.27f,.65f,.98f):new Color(.54f,.80f,.99f));
             sky.SetFloat("_Curve",n==1?.4f:.65f);
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox=sky;
@@ -70,10 +80,10 @@ public static class MeadowAuthor
     [MenuItem("Kart/Meadow/Render comparison views")]
     public static void Capture() => RenderViews(false);
 
-    static void RenderViews(bool cards)
+    static void RenderViews(bool cards,bool latest=false)
     {
         Directory.CreateDirectory("Builds/Views");
-        for(int n=1;n<=2;n++)
+        foreach(int n in latest?new[]{4,5}:new[]{1,2,4,5})
         {
             string id="course0"+n;
             EditorSceneManager.OpenScene(ScenePath(id));
@@ -92,9 +102,9 @@ public static class MeadowAuthor
                 Chase(cam,p,f);
                 Shoot(cam,$"Builds/Views/{id}-{j}.png");
             }
-            float highlight=n==1?t.Length*.5f-17:t.Length*.728f;
+            float highlight=n==4?249:n==5?106:n==1?t.Length*.5f-17:t.Length*.728f;
             V pos=t.Sample(highlight), dir=t.Forward(highlight);
-            float side=n==1?0:-3.4f;
+            float side=n!=2?0:-3.4f;
             pos+=V.Cross(V.up,dir).normalized*side;
             pos.y=t.SurfaceHeight(highlight,side)+.015f;
             mount.SetPositionAndRotation(pos,Quaternion.LookRotation(dir,t.SurfaceNormal(highlight,side)));
@@ -104,20 +114,38 @@ public static class MeadowAuthor
             cam.transform.LookAt(pos+V.up*.77f);
             cam.fieldOfView=42;
             Shoot(cam,$"Builds/Views/{id}-kart.png");
+            if(n>=4)
+            {
+                float bend=n==4?63:146;
+                V car=t.Sample(bend), f=t.Forward(bend);
+                mount.SetPositionAndRotation(car+V.up*.015f,Quaternion.LookRotation(f,t.SurfaceNormal(bend,0)));
+                Chase(cam,car,f);
+                Shoot(cam,$"Builds/Views/{id}-bend.png");
+                cam.transform.position=n==4?new V(-18,13,3):new V(-72,3.4f,12);
+                cam.transform.LookAt(n==4?new V(-58,0,3):new V(-90,2.53f,8));
+                cam.fieldOfView=44;
+                Shoot(cam,$"Builds/Views/{id}-detail.png");
+            }
             Object.DestroyImmediate(mount.gameObject);
+            if(n==5)
+                foreach(string mesh in new[]{"Vault","Slate"}) t.transform.Find(mesh).gameObject.SetActive(false);
             cam.orthographic=true;
-            cam.orthographicSize=110;
+            cam.orthographicSize=n==5?72:n==4?90:110;
             cam.transform.position=new V(0,265,-124);
             cam.transform.LookAt(V.zero);
             Shoot(cam,$"Builds/Views/{id}-map.png");
+            if(n==5)
+                foreach(string mesh in new[]{"Vault","Slate"}) t.transform.Find(mesh).gameObject.SetActive(true);
             cam.orthographic=false;
             cam.fieldOfView=49;
-            cam.transform.position=n==1?new V(-54,7,-14):new V(-48,8,32);
-            cam.transform.LookAt(n==1?new V(-64,3,8):new V(-4,5,18));
+            cam.transform.position=n==5?new V(-80,4.2f,11):n==4?new V(68,14,-43):n==1?new V(-54,7,-14):new V(-48,8,32);
+            cam.transform.LookAt(n==5?new V(-52,4,3):n==4?new V(86,10,-14):n==1?new V(-64,3,8):new V(-4,5,18));
             Shoot(cam,$"Builds/Views/{id}-feature.png");
             if(cards) Shoot(cam,$"Assets/Game/Art/{id}-card.png",360,264);
         }
     }
+
+    public static void PreviewLatest(){ Build(true); RenderViews(false,true); }
 
     public static void Preview(){ Build(); Capture(); }
 
@@ -128,9 +156,12 @@ public static class MeadowAuthor
         GameBuild.Build();
     }
 
-    public static void Integrate()
+    public static void Integrate() => Integrate(false);
+    public static void IntegrateLatest() => Integrate(true);
+
+    static void Integrate(bool latest)
     {
-        Build(); RenderViews(true);
+        Build(latest); RenderViews(true,latest);
         AssetDatabase.Refresh();
         MenuAuthor.Build();
         EditorBuildSettings.scenes=KartCoreSetup.ScenePaths

@@ -204,14 +204,17 @@ namespace KartUnity.Game
             float yk = yc + 36;
             GameUi.Text(new Rect(px, yk, 200, 28), "코스   Z / X", 20, GameUi.Ink, true);
             var courses = CourseCatalog.Courses;
+            var selected = CourseCatalog.Find(GameSession.Course) ?? courses[0];
+            GameUi.Text(new Rect(px + 190, yk, pw - 197, 28),
+                $"{selected.lengthMetres:0} m  ·  {selected.subtitle}", 14, GameUi.Muted, false, TextAnchor.MiddleRight);
             for (int i = 0; i < courses.Length; i++)
             {
                 var r = new Rect(px + i * (pw / courses.Length), yk + 32, pw / courses.Length - 5, 64);
                 bool on = GameSession.Course == courses[i].id;
                 GameUi.Fill(r, on ? GameUi.Ink : GameUi.Card, 12);
-                if (coursePreviews != null && i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 6, 58, 52), coursePreviews[i], ScaleMode.ScaleAndCrop);
-                GameUi.Text(new Rect(r.x + 70, r.y + 6, r.width - 72, 26), courses[i].name, 15, on ? Color.white : GameUi.Ink, true);
-                GameUi.Text(new Rect(r.x + 70, r.y + 32, r.width - 72, 24), $"{courses[i].lengthMetres:0}m · {courses[i].subtitle}", 10, on ? new Color(.8f, .9f, .95f) : GameUi.Muted);
+                if (coursePreviews != null && i < coursePreviews.Length && coursePreviews[i]) GUI.DrawTexture(new Rect(r.x + 5, r.y + 5, r.width - 10, 34), coursePreviews[i], ScaleMode.ScaleAndCrop);
+                GameUi.Text(new Rect(r.x, r.y + 39, r.width, 24), courses[i].name, 13,
+                    on ? Color.white : GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); }
             }
 

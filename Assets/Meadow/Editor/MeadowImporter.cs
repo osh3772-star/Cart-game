@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(4,"kartmap",100)]
+    [ScriptedImporter(10,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -28,7 +28,7 @@ namespace KartUnity.Meadow
         {
             public float[] x, z, itemRows, pads;
             public int seed;
-            public bool lake;
+            public bool lake, valley, hollow;
         }
         const int N=800;
         const float ground=-.32f;
@@ -37,6 +37,15 @@ namespace KartUnity.Meadow
         static readonly V up=V.up;
         Plan plan;
         bool Lake => plan.lake;
+        bool Valley => plan.valley;
+        bool Hollow => plan.hollow;
+        float Floor(V p) => ground+(Valley?Rise(p.x):Hollow?-5:0);
+        static float Rise(float x) => SmoothStep(0,5.2f,InverseLerp(24,81,x));
+        static float Descent(float s)
+        {
+            float Ramp(float a,float b) => SmoothStep(0,1,InverseLerp(a,b,s));
+            return -2*Ramp(27,74)-1.5f*Ramp(104,126)-1.5f*Ramp(133,155)+5*Ramp(299,375);
+        }
         GameObject root;
         AssetImportContext ctx;
         Material mat;
@@ -74,14 +83,16 @@ namespace KartUnity.Meadow
             root=new GameObject(Path.GetFileNameWithoutExtension(ctx.assetPath));
             ctx.AddObjectToAsset("course",root);
             ctx.SetMainObject(root);
-            const string path="Assets/Meadow/Gouache.shader";
+            string path=Hollow?"Assets/Meadow/Lantern.shader":"Assets/Meadow/Gouache.shader";
             ctx.DependsOnArtifact(path);
             mat=new Material(AssetDatabase.LoadAssetAtPath<Shader>(path)){name="Gouache"};
-            ctx.AddObjectToAsset("paint",mat);
             route=root.AddComponent<Course03Track>();
             SampleLoop();
             RaceLine();
-            LandscapeArt();
+            if(Hollow) Caverns();
+            else if(Valley) Highlands();
+            else LandscapeArt();
+            ctx.AddObjectToAsset("paint",mat);
             RaceObjects();
         }
 
@@ -131,7 +142,21 @@ namespace KartUnity.Meadow
                 float s=len*i/N;
                 while(distances[k]<s) k++;
                 V p=V.Lerp(raw[k-1],raw[k],InverseLerp(distances[k-1],distances[k],s));
-                if(!Lake)
+                if(Hollow)
+                {
+                    p.y=Descent(s);
+                    fence[i]=1;
+                }
+                else if(Valley)
+                {
+                    float d=Min(s,len-s);
+                    float t=InverseLerp(11,60,d);
+                    p.y=Rise(p.x)+1.8f*(1+Cos(PI*t));
+                    V right=V.Cross(up,raw[k]-raw[k-1]).normalized;
+                    bank[i]=(Rise(p.x+6*right.x)-Rise(p.x-6*right.x))/12;
+                    fence[i]=d<58?1:0;
+                }
+                else if(!Lake)
                 {
                     float d=Min(s,len-s);
                     p.y=d<60?1.8f*(1+Cos(PI*d/60)):0;

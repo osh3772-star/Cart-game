@@ -8,9 +8,9 @@ namespace KartUnity.Meadow
 {
     partial class Landscape
     {
-        V Pond => Lake?XZ(-3,19):XZ(60,2);
-        float Rx => Lake?41:23;
-        float Rz => Lake?34:19;
+        V Pond => Valley?XZ(-65,0):Lake?XZ(-3,19):XZ(60,2);
+        float Rx => Valley?25:Lake?41:23;
+        float Rz => Valley?22:Lake?34:19;
         const float surface=-.291f;
 
         void LandscapeArt()
@@ -38,9 +38,21 @@ namespace KartUnity.Meadow
 
         void Cottage(InkMesh art,V origin,float angle,bool tiled,float scale=1.13f)
         {
-            string path="Assets/Meadow/"+(tiled?"Apricot":"Straw")+".bytes";
-            var rot=Quaternion.Euler(0,angle,0);
             origin.y-=.045f;
+            var rot=Quaternion.Euler(0,angle,0);
+            Model(art,tiled?"Apricot":"Straw",origin,rot,scale);
+            for(int i=0;i<(Valley?5:Lake?4:9);i++)
+            {
+                V p=origin+rot*new V(.48f*Sin(i*1.7f),.037f,-3.9f*scale-1.18f*i);
+                art.Oval(p,new V(R(.8f,1.05f),.096f,.49f),i%2==0?0xE7CEB2:0xC8B7AA);
+            }
+            for(int sign=-1;sign<=1;sign+=2)
+                for(int i=0;i<3;i++) Shrub(art,origin+rot*new V(sign*(4.7f*scale+i),0,-3.7f),1.42f);
+        }
+
+        void Model(InkMesh art,string asset,V origin,Quaternion rot,float scale)
+        {
+            string path="Assets/Meadow/"+asset+".bytes";
             ctx.DependsOnSourceAsset(path);
             using(var f=new BinaryReader(File.OpenRead(path)))
             {
@@ -53,13 +65,6 @@ namespace KartUnity.Meadow
                     art.Triangle(v[a],v[b],v[c],rgb);
                 }
             }
-            for(int i=0;i<(Lake?4:9);i++)
-            {
-                V p=origin+rot*new V(.48f*Sin(i*1.7f),.037f,-3.9f*scale-1.18f*i);
-                art.Oval(p,new V(R(.8f,1.05f),.096f,.49f),i%2==0?0xE7CEB2:0xC8B7AA);
-            }
-            for(int sign=-1;sign<=1;sign+=2)
-                for(int i=0;i<3;i++) Shrub(art,origin+rot*new V(sign*(4.7f*scale+i),0,-3.7f),1.42f);
         }
 
         // Planted rows and split rails distinguish the two straight runs in the west.
@@ -143,7 +148,7 @@ namespace KartUnity.Meadow
                     m.Oval(edge+Rad(a)*1.42f,new V(.87f,.135f,.67f),i%2==0?0xDBBB9C:0xF0D6B4,14,6);
                     continue;
                 }
-                if(i%4==0) continue;
+                if(i%4==0 || (Valley && i<6)) continue;
                 float k=R(.32f,1.14f);
                 m.Oval(edge,new V(k,k*.47f,k*.89f),i%3==0?0xB0A6A3:0xDED0B4,9);
                 if(i%3==0)

@@ -39,7 +39,7 @@
 
 - `Assets/Meadow/course01.kartmap`과 `course02.kartmap`에서 제어점, 배치 시드, 아이템과 패널의 랩 비율을 편집합니다. 임포터가 800개 등거리 표본으로 재구성합니다. 경로를 바꾸면 고정 랜드마크 위치와 코스 목록의 길이도 점검합니다.
 - `Tools/meadow/cottages.py`는 빈 Blender 5.3 기본 씬에서 실행합니다. 두 건물의 좌표와 삼각형별 색을 `Assets/Meadow`에 기록합니다. Unity는 색을 정점으로 옮깁니다. Blender 검사에서 초가집 11,044개, 기와집 14,952개 삼각형이고 두 메시 모두 열린 경계와 퇴화 면이 없었습니다. 정점 색을 사용해 UV 검사는 생략했습니다.
-- **Kart > Meadow > Verify both circuits**로 검사합니다. 씬을 바꾸는 작업이므로 편집 중인 씬은 먼저 저장합니다. **Render comparison views**는 `Builds/Views`에 캡처합니다. 일괄 실행 메서드 `MeadowAuthor.VerifyAndBuild`는 씬과 카드 재생성, 검사, Windows 플레이어 빌드를 차례로 진행합니다.
+- **Kart > Meadow > Verify imported circuits**로 검사합니다. 씬을 바꾸는 작업이므로 편집 중인 씬은 먼저 저장합니다. **Render comparison views**는 `Builds/Views`에 캡처합니다. 일괄 실행 메서드 `MeadowAuthor.VerifyAndBuild`는 씬과 카드 재생성, 검사, Windows 플레이어 빌드를 차례로 진행합니다.
 - 빌드 폴더에서 다음처럼 한 코스를 바로 시작합니다. `-kart-course`를 생략한 자동화는 기존 course03을 사용합니다.
 
 ```powershell

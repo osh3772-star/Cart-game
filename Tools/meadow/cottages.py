@@ -104,6 +104,10 @@ def cottage(tile):
             part((x,0,6.94),(.57,.7,.7),wood)
         for i in range(17):
             part(((i-8)*.46,-3.88,3.89),(.67,.41,1.13),0xF2CD75 if i%3 else straw,1,-.48)
+    export_mesh(bm, name, 6 if tile else -6)
+
+
+def export_mesh(bm, name, x):
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bmesh.ops.triangulate(bm,faces=list(bm.faces))
     mesh=bpy.data.meshes.new(name)
@@ -113,7 +117,7 @@ def cottage(tile):
     bpy.context.collection.objects.link(obj)
     for mat in colors.values():
         mesh.materials.append(mat)
-    obj.location.x = 6 if tile else -6
+    obj.location.x = x
     with (root/'Assets/Meadow'/f'{name}.bytes').open('wb') as out:
         out.write(pack('<II',len(mesh.vertices),len(mesh.polygons)))
         for v in mesh.vertices:

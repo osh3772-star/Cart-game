@@ -139,7 +139,12 @@ namespace KartUnity.Online
             var manager = go.AddComponent<NetworkManager>();
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
                 // Scene management is disabled. Refuse peers on a different track before streaming transforms.
-                ProtocolVersion = course.CourseId == "course01" ? (ushort)1 : course.CourseId == "course02" ? (ushort)2 : (ushort)0,
+                ProtocolVersion = course.CourseId switch
+                {
+                    "course01" => (ushort)1, "course02" => (ushort)2,
+                    "course04" => (ushort)4, "course05" => (ushort)5,
+                    _ => (ushort)0 // Keep the original course03 handshake.
+                },
                 EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };
         }
 
