@@ -136,7 +136,7 @@ public static class MeadowAuthor
             EditorSceneManager.OpenScene(ScenePath(id));
             var race=Object.FindFirstObjectByType<OnlineRace>();
             var t=race.course;
-            KartUnity.Courses.TourStage.Mount(t);
+            KartUnity.Courses.TourLens.Attach(race.chaseCamera,KartUnity.Courses.TourStage.Mount(t));
             var cam=race.chaseCamera;
             var mount=new GameObject("Picture kart").transform;
             race.catalog.Spawn(0,0,mount).SetBodyColor(new Color32(240,140,120,255));

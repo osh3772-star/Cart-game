@@ -169,9 +169,19 @@ namespace KartUnity.Meadow
                 if(near) continue;
                 float h=12+4*Sin(i*1.71f);
                 m.Rod(p,p+up*h,.65f,.3f,0x835736);
-                for(int k=0;k<3;k++)
-                    m.Rod(p+up*h*(.35f+.22f*k),p+up*h*(.89f+.22f*k),3.6f-k*.62f,.12f,
-                        i%6==0?0xE88336:k==0?0x1B765E:k==1?0x399058:0x65B96E,9);
+                for(int k=0;k<5;k++)
+                {
+                    float w=3.56f-k*.56f;
+                    V basePoint=p+up*h*(.38f+.157f*k);
+                    int c=i%6==0?(k<2?0xB93F12:0xF69223):k<2?0x135854:k==2?0x1C7763:0x599949;
+                    m.Rod(basePoint,basePoint+up*h*.34f,w,.072f,c,10);
+                    for(int j=0;j<7;j++)
+                    {
+                        float a=2*PI*j/7+i+.56f*k;
+                        V branch=basePoint+w*new V(Sin(a),-.07f,Cos(a));
+                        m.Rod(branch,basePoint+up*h*.18f,.51f,.81f,c,6);
+                    }
+                }
             }
         }
 

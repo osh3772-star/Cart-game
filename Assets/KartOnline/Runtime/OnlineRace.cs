@@ -51,7 +51,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 3;              // bump when messages, state fields or item ids change
+        const int WireRevision = 4;              // bump when messages, state fields or item ids change
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -94,7 +94,7 @@ namespace KartUnity.Online
         // ------------------------------------------------------------------ setup
         void Awake()
         {
-            TourStage.Mount(course);
+            TourLens.Attach(chaseCamera,TourStage.Mount(course));
             slots = new Slot[maxSlots];
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
             Application.runInBackground = true;

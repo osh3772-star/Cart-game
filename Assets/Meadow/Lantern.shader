@@ -14,7 +14,7 @@ Shader "KartUnity/Lantern"
             #include "AutoLight.cginc"
             #pragma target 4.0
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR;
-                float3 lampA:TEXCOORD1; float3 lampB:TEXCOORD2; };
+                float2 lane:TEXCOORD0; float3 lampA:TEXCOORD1; float3 lampB:TEXCOORD2; };
             struct Output
             {
                 float4 pos:SV_POSITION;
@@ -23,6 +23,7 @@ Shader "KartUnity/Lantern"
                 float3 world:TEXCOORD1;
                 nointerpolation float3 lampA:TEXCOORD2;
                 nointerpolation float3 lampB:TEXCOORD3;
+                float2 lane:TEXCOORD5;
                 SHADOW_COORDS(4)
             };
             Output vert(Input v)
@@ -31,6 +32,7 @@ Shader "KartUnity/Lantern"
                 o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.normal=UnityObjectToWorldNormal(v.normal);
                 o.paint=v.color;
+                o.lane=v.lane;
                 o.lampA=v.lampA;
                 o.lampB=v.lampB;
                 o.pos=UnityObjectToClipPos(v.vertex);
@@ -68,6 +70,25 @@ Shader "KartUnity/Lantern"
                 {
                     col=paint*float3(.73,.77,.93)+.012*brush;
                     col+=float3(.14,.065,.01)*pow(pool,2);
+                }
+                if(tag==215 || tag==31)
+                {
+                    float3 v=normalize(_WorldSpaceCameraPos-p);
+                    float seam=.5+.5*cos(p.x*.64+sin(p.z*.68)+.36*p.y);
+                    float tide=pow(saturate(.5+.5*sin(p.z*.88+1.42*seam+_Time.y)),4);
+                    float glint=pow(1-saturate(dot(v,n)),3);
+                    if(tag==215)
+                    {
+                        col*=float3(.47,.62,.82);
+                        col+=float3(.03,.25,.33)*glint*(.25+.75*tide);
+                        col+=float3(.41,.22,.03)*pool*saturate(.6+.5*brush)*glint;
+                        col+=float3(.03,.19,.24)*smoothstep(3.1,5.35,abs(i.lane.y))*(.5+.5*tide);
+                    }
+                    else
+                    {
+                        col*=float3(.53,.68,.93);
+                        col+=float3(.026,.18,.19)*seam*tide;
+                    }
                 }
                 col+=paint*float3(.68,.36,.06)*pool*flicker;
                 col+=float3(.29,.16,.03)*core*flicker;

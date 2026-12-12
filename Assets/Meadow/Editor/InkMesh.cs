@@ -13,6 +13,20 @@ namespace KartUnity.Meadow
         readonly List<Color32> paint = new List<Color32>();
         readonly List<int> triangles = new List<int>();
         public byte finish = 255;
+        readonly List<Vector2> stations=new List<Vector2>();
+        public int Count=>points.Count;
+        public void RoadUV(int first,float a,float b,float leftWidth,float rightWidth)
+        {
+            // Six quads per road panel. Vertical ledge walls have no tyre grooves.
+            while(stations.Count<first) stations.Add(Vector2.zero);
+            for(int j=-3;j<3;j++)
+            {
+                stations.Add(new Vector2(a,leftWidth*j/3));
+                stations.Add(new Vector2(b,rightWidth*j/3));
+                stations.Add(new Vector2(b,rightWidth*(j+1)/3));
+                stations.Add(new Vector2(a,leftWidth*(j+1)/3));
+            }
+        }
 
         public int Add(V p, int rgb)
         {
@@ -129,6 +143,11 @@ namespace KartUnity.Meadow
         {
             var m=new Mesh {name=name, indexFormat=points.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16};
             m.SetVertices(points);
+            if(stations.Count>0)
+            {
+                while(stations.Count<points.Count) stations.Add(Vector2.zero);
+                m.SetUVs(0,stations);
+            }
             m.SetColors(paint);
             m.SetTriangles(triangles,0);
             m.RecalculateNormals();

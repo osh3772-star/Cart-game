@@ -22,10 +22,11 @@ namespace KartUnity.Meadow
                 Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659;
             // Subdivide across the width on graded bends. This limits the gap between
             // the two triangles of a twisted road panel and the interpolated driving plane.
-            int width=Sky || Ranch?2:12;
+            int width=2;
             for(int i=0;i<N;i++)
             {
                 float s=len*i/N,e=len*(i+1)/N;
+                road.RoadUV(road.Count,s,e,route.HalfWidth(s),route.HalfWidth(e));
                 if(Forest)
                 {
                     ForestPanel(i,s,e,road,verge,details,timber);

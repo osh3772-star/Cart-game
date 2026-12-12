@@ -12,6 +12,12 @@ public static class TourReview
 {
     static readonly float[] viewpoints={87,346,292,319,269,152,185,342,375,253};
 
+    public static void VerifyAndCapture()
+    {
+        TourAudit.Run();
+        Capture();
+    }
+
     public static void Capture()
     {
         string folder="Builds/Tour/";
@@ -25,6 +31,7 @@ public static class TourReview
             var stage=TourStage.Mount(t);
             if(!stage) throw new Exception("Tour missing "+id);
             var cam=race.chaseCamera;
+            TourLens.Attach(cam,stage);
             if(n==10) stage.SetMist(true);
             var mount=new GameObject("Preview").transform;
             race.catalog.Spawn(0,0,mount).SetBodyColor(new Color32(240,140,120,255));
@@ -40,6 +47,7 @@ public static class TourReview
                 float s=j==0?-4:j<15?t.Length*j/15:viewpoints[n-1]+(j-15)*8;
                 if(j==18 && n==10) {s=viewpoints[9]; stage.SetMist(false);}
                 if(j>=19) s=TracksideCrew.Stations[n-1]-(j==19?20:12);
+                stage.Pose(j==18 && n==10?15*.86f:j*.86f);
                 V p=t.Sample(s),f=t.Forward(s);
                 if(j==0) p+=V.Cross(V.up,f).normalized*2.45f;
                 p.y+=.015f;

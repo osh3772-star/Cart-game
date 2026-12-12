@@ -38,8 +38,11 @@ public static class TourAudit
         var stage=TourStage.Mount(t);
         int errors=0;
         if(!stage || stage.number!=n || !stage.crew || !Resources.Load<Texture2D>("Symbols/"+id) || !Resources.Load<Texture2D>("Scenery/"+id) ||
-           !stage.horizon.mainTexture || ShaderUtil.ShaderHasError(stage.horizon.shader))
+           !stage.grade || ShaderUtil.ShaderHasError(stage.grade) || !stage.horizon.mainTexture || ShaderUtil.ShaderHasError(stage.horizon.shader))
             throw new System.Exception("Art missing "+id);
+        foreach(var r in stage.GetComponentsInChildren<MeshRenderer>())
+            if(!r.sharedMaterial || ShaderUtil.ShaderHasError(r.sharedMaterial.shader))
+                throw new System.Exception("Shader on "+r.name);
         var road=t.transform.Find("Road").GetComponent<MeshCollider>();
         // Parent the probes to the rendered meshes, including every rotating sail and gondola.
         // Ground paint, sparks and the two intentional hazards are checked separately from scenery.
@@ -48,7 +51,7 @@ public static class TourAudit
             if(mf.name=="Road" || mf.name=="Verge" || mf.name=="Ground" || mf.name=="Circuit markings" ||
                mf.name=="Lantern bloom" || mf.name=="BoostPads" || mf.name=="RoadPaint" || mf.name=="Striping" ||
                mf.name=="Course cues" || mf.name=="Jump ramp" || mf.name=="Quartz" || mf.name=="Lanterns" ||
-               mf.name.StartsWith("Motes ") || mf.transform.IsChildOf(race.items.transform)) continue;
+               mf.name=="Weather particles" || mf.name.StartsWith("Motes ") || mf.transform.IsChildOf(race.items.transform)) continue;
             var go=new GameObject(mf.name){layer=30};
             go.transform.SetParent(mf.transform,false);
             go.AddComponent<MeshCollider>().sharedMesh=mf.sharedMesh;
@@ -130,11 +133,20 @@ public static class TourAudit
             var bot=(System.Func<Course03Drive,KartSlotInput>)pilot.Invoke(race,new object[]{slot,slot==0?17f:18.2f+slot*.4f});
             int hz=slot==1?30:slot==2?120:60;
             int step=0,gates=0,flights=0;
+            float turning=0,coast=0,longestCoast=0;
             for(;step<hz*240 && k.CompletedLaps<3;step++)
             {
                 int prior=k.NextCheckpoint;
                 bool flying=k.Airborne;
-                k.Drive(bot(k),1f/hz);
+                var input=bot(k);
+                k.Drive(input,1f/hz);
+                if(k.LapStarted && k.CompletedLaps==0)
+                {
+                    if(Abs(input.steer)>.35f) turning+=1f/hz;
+                    if(Abs(input.steer)<.13f && Abs(t.Forward(k.Distance).y)<.032f && !k.Airborne) coast+=1f/hz;
+                    else coast=0;
+                    longestCoast=Max(longestCoast,coast);
+                }
                 if(k.NextCheckpoint>prior) gates++;
                 if(flying && !k.Airborne) flights++;
                 stage.Pose(k.SimTime);
@@ -143,6 +155,7 @@ public static class TourAudit
                 Check(k.transform.position,k.transform.rotation,k.chaseCamera.transform.position,k.Distance);
                 frames++;
             }
+            Debug.Log($"RHYTHM {id} P{slot+1} steering={turning:F2} longestFlatStraight={longestCoast:F2}");
             Debug.Log($"RUN {id} hz={hz} P{slot+1} laps={k.CompletedLaps} gates={gates} landed={flights} trick={k.CleanLandings} stars={k.StarGates} hazard={k.CourseHits} time={step/(float)hz:F2}");
             if(gates!=33 || k.CompletedLaps!=3 || (n==10 && flights!=9)) errors++;
             tricks+=k.CleanLandings;

@@ -10,6 +10,8 @@ namespace KartUnity.Courses
     {
         public int number;
         public Material horizon;
+        public Color bounce,skylight;
+        public Shader grade;
         public Transform[] moving;
         public V[] motion;
         public Transform boulder,arm;

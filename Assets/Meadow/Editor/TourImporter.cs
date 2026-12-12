@@ -12,7 +12,7 @@ using V=UnityEngine.Vector3;
 namespace KartUnity.Meadow
 {
     // Keep the expensive construction in the editor, including the legacy third course.
-    [ScriptedImporter(9,"tour",500)]
+    [ScriptedImporter(14,"tour",500)]
     public sealed class TourImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext context) => new TourBuilder().Build(context);
@@ -66,6 +66,9 @@ namespace KartUnity.Meadow
             if(n==5 || n==8) enamel.SetColor("_Sun",new Color(.88f,.86f,1f));
 
             ctx.AddObjectToAsset("enamel",enamel);
+            Vistas(key);
+            Weather();
+            Specialties();
             Events();
             Sections();
             Landmarks(panorama);

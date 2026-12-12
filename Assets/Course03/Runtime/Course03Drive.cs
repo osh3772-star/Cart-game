@@ -166,6 +166,7 @@ namespace KartUnity.Courses
         public void ResetRun()
         {
             ClearCourseEffects();
+            bendLook = crestLook = horizonRoll = 0f;
             Distance = course.Length - 4f;
             segment = Mathf.FloorToInt(Distance / course.Length * course.Count);
             Vector3 forward = course.Forward(Distance);
@@ -807,6 +808,7 @@ namespace KartUnity.Courses
         void AddTrauma(float amount) { if (chaseCamera) trauma = Mathf.Min(1f, trauma + amount); }
 
         bool wasLookingBack;
+        float bendLook, crestLook, horizonRoll;
         public void UpdateCamera(float blend)
         {
             if (!chaseCamera) return;
@@ -826,6 +828,20 @@ namespace KartUnity.Courses
             {
                 target = transform.position - front * 4.8f + Vector3.up * 2.45f - side * slide * .035f;
                 look = transform.position + Vector3.up * .92f + front * 3.7f;
+                if (course.Tour)
+                {
+                    // Aim slightly into a fast bend. Ease across sharp lips so the view
+                    // stays on the next road panel without pitching at a vertical face.
+                    float speed = Mathf.InverseLerp(7, 22, Speed);
+                    var ahead = course.Forward(Distance + 8f);
+                    float curve = Vector3.Dot(side, ahead) * speed;
+                    float grade = Mathf.Clamp(ahead.y, -.21f, .18f) * speed;
+                    float response = blend * .65f;
+                    bendLook = Mathf.Lerp(bendLook, Mathf.Clamp(curve, -.48f, .48f), response);
+                    crestLook = Mathf.Lerp(crestLook, grade, response);
+                    horizonRoll = Mathf.Lerp(horizonRoll, Mathf.Clamp(course.Bank(Distance) * 12f - curve * 2.1f, -2.4f, 2.4f) * speed, response);
+                    look += side * bendLook * 1.64f + Vector3.up * crestLook * 2.42f;
+                }
             }
             if (LookingBack != wasLookingBack) blend = 1f;    // cut, like a mirror glance
             wasLookingBack = LookingBack;
@@ -858,7 +874,9 @@ namespace KartUnity.Courses
             }
             chaseCamera.transform.position = next + shake;
             chaseCamera.transform.LookAt(look + shake * .5f);
-            float fov = (Rocket ? 76f : Boosting ? 72f : 64f) + fovKick;
+            if (course.Tour && !LookingBack) chaseCamera.transform.Rotate(0, 0, horizonRoll, Space.Self);
+            float cruise = course.Tour ? Mathf.Lerp(61f, 67f, Mathf.InverseLerp(8f, 25f, Speed)) : 64f;
+            float fov = (Rocket ? 76f : Boosting ? 72f : cruise) + fovKick;
             chaseCamera.fieldOfView = Mathf.Lerp(chaseCamera.fieldOfView, fov, blend);
         }
 

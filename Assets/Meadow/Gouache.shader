@@ -2,6 +2,7 @@ Shader "KartUnity/Gouache"
 {
     Properties
     {
+        _Course ("Course", Float) = 0
         _Dusk ("Sunset", Float) = 0
         _Starlight ("Starlight", Float) = 0
         _Woodland ("Woodland", Float) = 0
@@ -20,14 +21,15 @@ Shader "KartUnity/Gouache"
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
-            half _Dusk, _Starlight, _Woodland, _Mist;
-            struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; };
+            half _Course, _Dusk, _Starlight, _Woodland, _Mist;
+            struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 lane:TEXCOORD0; };
             struct Output
             {
                 float4 pos:SV_POSITION;
                 float4 paint:COLOR;
                 float3 normal:TEXCOORD0;
                 float3 world:TEXCOORD1;
+                float2 lane:TEXCOORD4;
                 SHADOW_COORDS(2)
                 UNITY_FOG_COORDS(3)
             };
@@ -37,6 +39,7 @@ Shader "KartUnity/Gouache"
                 o.world=mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.normal=UnityObjectToWorldNormal(v.normal);
                 o.paint=v.color;
+                o.lane=v.lane;
                 float tag=v.color.a*255;
                 if(abs(tag-144)<1.0)
                     v.vertex.x+=sin(o.world.x*.38+o.world.z*.25+_Time.y*1.45)*.062*saturate(v.vertex.y*.18);
@@ -93,7 +96,10 @@ Shader "KartUnity/Gouache"
                 {
                     float drift=wash(xz*float2(.83,3.9)+float2(_Time.y*.26,0));
                     col=lerp(half3(.29,.73,.84),col,drift);
-                    col+=.11*smoothstep(.8,.91,drift);
+                    float fresnel=1-saturate(dot(n,normalize(_WorldSpaceCameraPos-i.world)));
+                    float shimmer=pow(saturate(.5+.5*sin(xz.y*7+drift*9+_Time.y*1.34)),14);
+                    col=lerp(col,half3(.12,.71,.82),.43);
+                    col+=half3(.15,.16,.21)*fresnel+.28*shimmer*smoothstep(.44,.86,drift);
                 }
                 if(tag==77) col-=.085*(1+sin(_Time.y*2.5+xz.x*.65));
                 if(tag==60) col+=.14*sin(_Time.y*5+i.world.z*.8);
@@ -166,12 +172,82 @@ Shader "KartUnity/Gouache"
                     }
                     if(tag==215)
                     {
+                        float tunnel=smoothstep(384,396,i.lane.x)*(1-smoothstep(435,448,i.lane.x));
+                        float fruit=pow(.5+.5*cos(i.lane.x*1.33),3);
+                        col=lerp(col,col*half3(.37,.56,.71)+half3(.01,.108,.105)*fruit,tunnel);
                         float tracks=wash(xz*float2(2.7,.91));
                         col+=half3(.115,.084,.049)*smoothstep(.76,.92,tracks);
                     }
                     // Thin diffuse haze on the forest floor, fading out on the crown.
                     float mist=smoothstep(9,70,range)*(1-smoothstep(1,14,i.world.y));
                     col=lerp(col,half3(.76,.914,.88),_Mist*mist*(.21+.25*light));
+                }
+                // Distance along, and signed offset across the actual driving ribbon.
+                if(tag==215)
+                {
+                    float2 lane=i.lane;
+                    float dist=distance(i.world,_WorldSpaceCameraPos);
+                    float nearDetail=1-smoothstep(14,56,dist);
+                    float grit=(wash(xz*17)-.5)*saturate(1-length(fwidth(xz))*4);
+                    float edge=smoothstep(3.35,5.55,abs(lane.y));
+                    float viewBlue=pow(1-saturate(dot(normalize(_WorldSpaceCameraPos-i.world),n)),4);
+                    float dry=wash(lane*float2(.19,1.96));
+                    float bands=sin((abs(lane.y)+wash(lane.xx*.045)*1.3)*4.18);
+                    float rubber=smoothstep(.73,.98,bands)*(.53+.47*dry);
+                    col*=1.04-.23*edge-.083*rubber;
+                    col+=(grit*.056+(dry-.5)*.042)*nearDetail;
+                    col+=half3(.067,.114,.183)*viewBlue*shade;
+                    if(_Course==7)
+                    {
+                        // Lights reflected along silvery strips of polished tarmac.
+                        float bulb=pow(.5+.5*cos(lane.y*1.88),6);
+                        float seq=.5+.5*cos(lane.x*.43+_Time.y*1.4);
+                        col*=half3(.78,.81,.89);
+                        col+=lerp(half3(.44,.082,.039),half3(.48,.221,.051),seq)*bulb*(.12+.88*viewBlue)*(.53+dry);
+                        col+=half3(.051,.017,.133)*dry;
+                    }
+                    if(_Course==8)
+                    {
+                        float streak=smoothstep(.67,.99,.5+.5*sin(lane.x*.26-_Time.y*3.8+lane.y));
+                        float ribbon=saturate(1-abs(abs(lane.y)-4.62)*11);
+                        col+=half3(.12,.53,.81)*nearDetail*ribbon*(.34+.66*streak);
+                        col+=half3(.04,.15,.21)*edge*streak;
+                    }
+                    if(_Course==9)
+                    {
+                        float indoors=smoothstep(179,185,lane.x)*(1-smoothstep(216,222,lane.x));
+                        float beams=pow(saturate(.5+.5*sin((lane.x-lane.y*.33)*.71)),5);
+                        col*=lerp(1,half3(.56,.48,.57)+half3(.62,.39,.19)*beams,indoors);
+                    }
+                    if(_Course==9 || _Course==10)
+                    {
+                        float groove=wash(lane*float2(.12,3.7));
+                        col+=half3(.104,.066,.026)*smoothstep(.39,.81,groove);
+                        col*=1-.14*smoothstep(.65,.98,groove)*nearDetail;
+                    }
+                }
+                if(_Course==1 || _Course==2 || _Course==4 || _Course==6 || _Course==9)
+                {
+                    float sunPatch=wash(xz*.054+_Time.y*float2(.016,.011))+.19*wash(xz*.14);
+                    float cover=1-smoothstep(.27,.66,sunPatch);
+                    col*=lerp(half3(1.04,1.019,1),half3(.715,.814,.957),cover);
+                    if(tag==186)
+                    {
+                        float grass=wash(xz*.86)+.2*wash(xz*5);
+                        col*=lerp(half3(.68,.82,.77),half3(1.09,1.065,.84),smoothstep(.26,.89,grass));
+                    }
+                    if(_Course==9)
+                        col=col*half3(1.03,.944,.934)+half3(.075,.033,.006)*smoothstep(.23,.72,sunPatch);
+                }
+                if(tag==144 || tag==255 || tag==119)
+                {
+                    float3 foliage=i.paint.rgb;
+                    if(foliage.g>foliage.b && (foliage.g>foliage.r || tag==144))
+                    {
+                        float tufts=.54*wash(xz*1.13+i.world.y)+.46*wash(xz*2.31+i.world.y*1.51);
+                        col*=.89+.18*tufts;
+                        col+=half3(.19,.134,.012)*smoothstep(.5,.76,tufts)*saturate(n.y);
+                    }
                 }
                 #ifndef UNITY_COLORSPACE_GAMMA
                 col=GammaToLinearSpace(col);

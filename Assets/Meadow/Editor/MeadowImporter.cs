@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(22,"kartmap",100)]
+    [ScriptedImporter(27,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -93,6 +93,7 @@ namespace KartUnity.Meadow
             string path=Hollow?"Assets/Meadow/Lantern.shader":"Assets/Meadow/Gouache.shader";
             ctx.DependsOnArtifact(path);
             mat=new Material(AssetDatabase.LoadAssetAtPath<Shader>(path)){name="Gouache"};
+            if(!Hollow) mat.SetFloat("_Course",int.Parse(root.name.Substring(6)));
             if(Festival || Ranch) mat.SetFloat("_Dusk",Ranch?.7f:1);
             if(Forest) mat.SetFloat("_Woodland",1);
             if(Sky) mat.SetFloat("_Starlight",1);
@@ -203,6 +204,7 @@ namespace KartUnity.Meadow
                     p.y=.8f*Bump(.34f,.25f)+.45f*Bump(.785f,.112f);
                     bank[i]=-.055f*Bump(.34f,.20f)-.111f*Bump(.785f,.104f);
                 }
+                Contour(s,raw[k]-raw[k-1],ref p,ref bank[i]);
                 nodes[i]=p;
             }
             route.SetLayout(nodes,len,bank,fence,plan.pads.Select(u=>u*len).ToArray(),root.name);
