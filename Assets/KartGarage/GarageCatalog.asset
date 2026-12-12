@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4552d72f989a2174bab907dd43057af2, type: 3}
+  m_Name: GarageCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Garage.GarageCatalog
+  vehicles:
+  - {fileID: 1045463174756454676, guid: 9c6a02b305e05054f819505e467c74ef, type: 3}
+  - {fileID: 3321611930227628522, guid: 3bd629c89bf5ded49845b8bb9b1a8564, type: 3}
+  - {fileID: 2806782232570445355, guid: ddcf33af2aad24c4d8295a3e83611935, type: 3}
+  - {fileID: 679032337152097244, guid: 01a47ef89af720f42883830109819835, type: 3}
+  - {fileID: 6960418123409890211, guid: c89489c7e7eb65a498b281d1920e68ec, type: 3}
+  - {fileID: 1821284777001936431, guid: 0d3034e870dc2cd46a74956afe40f900, type: 3}
+  - {fileID: 3491024751824584243, guid: 82874deb02fd40b4bafb71005a6c7d18, type: 3}
+  - {fileID: 1470594840551652470, guid: 0e994a21a5416364eba076b45f2ae0de, type: 3}
+  drivers:
+  - {fileID: 2594618938971071145, guid: 50b710824ee35f5479d244498ca9b920, type: 3}
+  - {fileID: 2420335229354655594, guid: e49ead86367a3714aa15ec3c8ecc4e88, type: 3}
+  - {fileID: 3551325614777406590, guid: f75ef1ccc9656ed4499dfaa7d981a648, type: 3}
+  - {fileID: 2625305675574553120, guid: 90ee392aa4542a44288835c536eaa603, type: 3}
+  - {fileID: 8160030697366323026, guid: 1dfa3ef0c5b3fd240ad9dcb1ccec0c7d, type: 3}
+  - {fileID: 1101685575337286300, guid: c36cb6e055eb6f543bc1995a83d5f023, type: 3}
+  - {fileID: 8215960431243523639, guid: 05f111c9a64c8a14e83ac7abe665998c, type: 3}
+  - {fileID: 6372947236614938730, guid: 98c484c88f4f6c048904818e6b60b50f, type: 3}
+  - {fileID: 5579390266666948646, guid: 08eb1879f9f9c8446a5bb5916a6f2846, type: 3}
+  - {fileID: 1405946631682642610, guid: eaeba2e02d1ccff48be90d859545ed5b, type: 3}
+  - {fileID: 2699882092436071398, guid: b02f326895798bf4fbda24fc05e711df, type: 3}
+  - {fileID: 4989178112263176483, guid: 88c2045d3eec8a642bbec31d3160706a, type: 3}
+  - {fileID: 8774739602265711141, guid: 6a9058133e9b9eb4d871fc2f075390b6, type: 3}
+  - {fileID: 7373293812136441031, guid: 0bd5ca18cd8242c4d9e0f0c04b00d65f, type: 3}

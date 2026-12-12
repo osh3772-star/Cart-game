@@ -1,0 +1,60 @@
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/Assets/Plugins/Editor/JetBrains*
+.vs/
+.vscode/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+!/Tools/**/*.unitypackage
+crashlytics-build.properties
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+.DS_Store
+Thumbs.db
+
+# Burst debug info next to builds
+*_BurstDebugInformation_DoNotShip/
+
+# Secrets: the phone controller's TLS certificate (private key) is made on each PC, never committed.
+*.pfx
+*.pfx.meta
+*.p12
+# Online test settings written by Codex tools on the original PC
+/Assets/StreamingAssets/relay.txt
+/Assets/StreamingAssets/relay.txt.meta
+
+# Python
+__pycache__/
+
+# Unity Cloud environment of whoever linked the project (README: link your own)
+/ProjectSettings/Packages/com.unity.services.core/Settings.json

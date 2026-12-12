@@ -1,0 +1,454 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using UnityEngine;
+
+namespace KartUnity.Courses
+{
+    // Phone controllers over the local Wi-Fi. The game itself serves the controller page
+    // (StreamingAssets/course03-controller) and accepts WebSocket connections on the same port, so a phone only
+    // needs to scan the QR code. The server speaks HTTPS/WSS with a self-signed certificate shipped as
+    // StreamingAssets/course03-controller/phonepad-cert.pfx: a plain-HTTP page is not a secure context, so phone
+    // browsers refuse to deliver tilt (deviceorientation) values to it. Without a certificate it serves plain HTTP.
+    // Each phone takes the lowest free slot (P1-P4); a phone that stops sending for
+    // 1.5 s frees its slot, and the game falls back to the other input for that slot.
+    //
+    // Protocol (JSON text frames, phone -> game, 30 Hz):
+    //   {"type":"hello", "role":"controller"}                 -> {"type":"welcome","slot":1,"course":"course03"}
+    //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "seq":n}
+    //   "accel"/"brake" booleans are accepted instead of "throttle", and 0/1 instead of booleans.
+    // Game -> phone, about 5 Hz: {"type":"state","slot":1,"item":"dash","itemReady":true,"drift":0..3,"boost":bool}
+    public class Course03PhonePad : MonoBehaviour
+    {
+        public int port = 8780;
+        public string webFolder = "course03-controller";
+        public bool useTls = true;
+
+        const string CertPassword = "course03pad";
+        X509Certificate2 certificate;
+        bool tlsActive;
+        public const int MaxSlots = 4;
+        public const float Timeout = 1.5f;
+
+        public string Address { get; private set; }
+        public int ActivePort { get; private set; }
+        public string Error { get; private set; }
+        public Texture2D Qr { get; private set; }
+        public bool Running => listener != null;
+
+        class Slot
+        {
+            public KartSlotInput input;
+            public long lastSeenTicks;
+            public bool taken;
+            public int itemPresses;
+            public bool itemHeld;
+            public string state = "";
+            public int messages;
+        }
+
+        readonly Slot[] slots = new Slot[MaxSlots + 1];
+        readonly object gate = new object();
+        TcpListener listener;
+        Thread acceptThread;
+        string root;
+        volatile bool stopping;
+        static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+
+        void Awake()
+        {
+            for (int i = 1; i <= MaxSlots; i++) slots[i] = new Slot();
+            root = Path.Combine(Application.streamingAssetsPath, webFolder);
+        }
+
+        void OnEnable() => StartServer();
+        void OnDisable() => StopServer();
+
+        public void StartServer()
+        {
+            if (listener != null) return;
+            try
+            {
+                stopping = false;
+                tlsActive = useTls && LoadCertificate();
+                // Another copy of the game (or anything else) may already hold the port: try the next nine.
+                for (int p = port; p < port + 10 && listener == null; p++)
+                {
+                    try { listener = new TcpListener(IPAddress.Any, p); listener.Start(); ActivePort = p; }
+                    catch (SocketException) { listener = null; }
+                }
+                if (listener == null) throw new Exception($"ports {port}-{port + 9} are all in use");
+                acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "course03 phone pad" };
+                acceptThread.Start();
+                Address = $"{(tlsActive ? "https" : "http")}://{LanAddress()}:{ActivePort}/";
+                Qr = Course03Qr.Texture(Address, 6);
+                Error = null;
+                Debug.Log($"Phone controller server listening at {Address} (TLS {(tlsActive ? "on" : "off")})");
+            }
+            catch (Exception e)
+            {
+                Error = e.Message; listener = null;
+                Debug.LogWarning("Phone controller server unavailable: " + e.Message);
+            }
+        }
+
+        public void StopServer()
+        {
+            stopping = true;
+            try { listener?.Stop(); } catch { }
+            listener = null;
+        }
+
+        // Self-signed server certificate for TLS: a shipped one (StreamingAssets/phonepad-cert.pfx),
+        // a previously generated one (persistentDataPath), or a fresh one generated now and kept.
+        bool LoadCertificate()
+        {
+            // The shipped certificate comes first: Unity's Mono runtime cannot create certificates itself.
+            if (TryLoadCertificate(Path.Combine(root, "phonepad-cert.pfx"))) return true;
+            if (TryLoadCertificate(Path.Combine(Application.streamingAssetsPath, "phonepad-cert.pfx"))) return true;
+            string kept = Path.Combine(Application.persistentDataPath, "phonepad-cert.pfx");
+            if (TryLoadCertificate(kept)) return true;
+            try
+            {
+                certificate = GenerateCertificate(kept);
+                return certificate != null;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Phone controller TLS certificate unavailable, serving plain HTTP: " + e.Message);
+                return false;
+            }
+        }
+
+        bool TryLoadCertificate(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return false;
+                certificate = new X509Certificate2(path, CertPassword, X509KeyStorageFlags.Exportable);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Phone controller certificate could not be loaded (" + path + "): " + e.Message);
+                return false;
+            }
+        }
+
+        X509Certificate2 GenerateCertificate(string savePath)
+        {
+            using (var rsa = RSA.Create(2048))
+            {
+                var request = new CertificateRequest("CN=course03 phonepad", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                var san = new SubjectAlternativeNameBuilder();
+                san.AddDnsName("localhost");
+                san.AddIpAddress(IPAddress.Loopback);
+                if (IPAddress.TryParse(LanAddress(), out var lan)) san.AddIpAddress(lan);
+                request.CertificateExtensions.Add(san.Build());
+                request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+                request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
+                var eku = new X509EnhancedKeyUsageExtension();
+                eku.EnhancedKeyUsages.Add(new Oid("1.3.6.1.5.5.7.3.1"));   // server authentication
+                request.CertificateExtensions.Add(eku);
+                var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(5));
+                var pfx = made.Export(X509ContentType.Pfx, CertPassword);   // re-import so the key is usable by SslStream
+                try { File.WriteAllBytes(savePath, pfx); } catch { }
+                return new X509Certificate2(pfx, CertPassword, X509KeyStorageFlags.Exportable);
+            }
+        }
+
+        // Latest input of a slot that a phone is driving right now.
+        public bool TryGetInput(int slot, out KartSlotInput input)
+        {
+            lock (gate)
+            {
+                var s = slots[slot];
+                input = s.input;
+                return s.taken && Seconds(s.lastSeenTicks) < Timeout;
+            }
+        }
+
+        // Item presses since the last call (taps shorter than a frame are not lost).
+        public int ConsumeItemPresses(int slot)
+        {
+            lock (gate) { int n = slots[slot].itemPresses; slots[slot].itemPresses = 0; return n; }
+        }
+
+        public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost)
+        {
+            string json = $"{{\"type\":\"state\",\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")}}}";
+            lock (gate) slots[slot].state = json;
+        }
+
+        public int ConnectedCount
+        {
+            get { lock (gate) { int n = 0; for (int i = 1; i <= MaxSlots; i++) if (slots[i].taken && Seconds(slots[i].lastSeenTicks) < Timeout) n++; return n; } }
+        }
+
+        public int Messages(int slot) { lock (gate) return slots[slot].messages; }
+
+        static double Seconds(long ticks) => (clock.ElapsedTicks - ticks) / (double)System.Diagnostics.Stopwatch.Frequency;
+
+        void AcceptLoop()
+        {
+            while (!stopping)
+            {
+                TcpClient client;
+                try { client = listener.AcceptTcpClient(); }
+                catch { break; }
+                var t = new Thread(() => Serve(client)) { IsBackground = true };
+                t.Start();
+            }
+        }
+
+        void Serve(TcpClient client)
+        {
+            int slot = 0;
+            try
+            {
+                client.NoDelay = true;
+                Stream stream = client.GetStream();
+                if (tlsActive)
+                {
+                    // A phone that opened the plain http:// address gets sent to https:// instead of a dead socket.
+                    var lead = new byte[1]; client.Client.ReceiveTimeout = 4000;
+                    if (client.Client.Receive(lead, 0, 1, SocketFlags.Peek) == 1 && lead[0] != 0x16)
+                    {
+                        string plain = ReadHeaders(stream);
+                        var host = plain == null ? null : Regex.Match(plain, @"(?im)^Host:\s*(\S+)").Groups[1].Value;
+                        var path = plain == null ? "/" : plain.Split(' ').Length > 1 ? plain.Split(' ')[1] : "/";
+                        var redirect = Encoding.ASCII.GetBytes($"HTTP/1.1 301 Moved Permanently\r\nLocation: https://{(string.IsNullOrEmpty(host) ? LanAddress() + ":" + ActivePort : host)}{path}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        stream.Write(redirect, 0, redirect.Length);
+                        return;
+                    }
+                }
+                stream.ReadTimeout = 4000;
+                if (tlsActive)
+                {
+                    var ssl = new SslStream(stream, false);
+                    ssl.AuthenticateAsServer(certificate, false, SslProtocols.Tls12 | SslProtocols.Tls11, false);
+                    ssl.ReadTimeout = 4000; ssl.WriteTimeout = 4000;
+                    stream = ssl;
+                }
+                string request = ReadHeaders(stream);
+                if (request == null) return;
+                string[] lines = request.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                string[] first = lines[0].Split(' ');
+                var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    int c = lines[i].IndexOf(':');
+                    if (c > 0) headers[lines[i].Substring(0, c).Trim()] = lines[i].Substring(c + 1).Trim();
+                }
+                if (headers.TryGetValue("Upgrade", out var up) && up.IndexOf("websocket", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    slot = Claim();
+                    if (slot == 0) { WriteHttp(stream, "503 Service Unavailable", "text/plain", Encoding.UTF8.GetBytes("All four slots are taken")); return; }
+                    headers.TryGetValue("User-Agent", out var agent);
+                    Debug.Log($"[Phone] P{slot} connected from {client.Client.RemoteEndPoint} ({agent})");
+                    Handshake(stream, headers["Sec-WebSocket-Key"]);
+                    SocketLoop(stream, slot);
+                }
+                else ServeFile(stream, first.Length > 1 ? first[1] : "/");
+            }
+            catch (AuthenticationException e) { Debug.Log("[Phone] TLS handshake refused (certificate not accepted on the phone yet?): " + e.Message); }
+            catch (Exception) { }
+            finally
+            {
+                if (slot != 0) { lock (gate) { slots[slot].taken = false; slots[slot].input = default; slots[slot].itemHeld = false; } Debug.Log($"[Phone] P{slot} disconnected"); }
+                try { client.Close(); } catch { }
+            }
+        }
+
+        int Claim()
+        {
+            lock (gate)
+            {
+                for (int i = 1; i <= MaxSlots; i++)
+                {
+                    var s = slots[i];
+                    if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
+                    s.taken = true; s.lastSeenTicks = clock.ElapsedTicks; s.input = default; s.itemPresses = 0; s.itemHeld = false; s.messages = 0;
+                    return i;
+                }
+            }
+            return 0;
+        }
+
+        static string ReadHeaders(Stream stream)
+        {
+            var buffer = new List<byte>(1024);
+            int b;
+            while ((b = stream.ReadByte()) >= 0)
+            {
+                buffer.Add((byte)b);
+                int n = buffer.Count;
+                if (n >= 4 && buffer[n - 4] == '\r' && buffer[n - 3] == '\n' && buffer[n - 2] == '\r' && buffer[n - 1] == '\n') return Encoding.ASCII.GetString(buffer.ToArray(), 0, n - 4);
+                if (n > 16384) return null;
+            }
+            return null;
+        }
+
+        static void Handshake(Stream stream, string key)
+        {
+            string accept;
+            using (var sha = SHA1.Create()) accept = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            var reply = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+            stream.Write(reply, 0, reply.Length);
+        }
+
+        void SocketLoop(Stream stream, int slot)
+        {
+            stream.ReadTimeout = (int)(Timeout * 1000) + 500;
+            long lastState = 0;
+            var message = new List<byte>();
+            while (!stopping)
+            {
+                int b0 = stream.ReadByte(), b1 = stream.ReadByte();
+                if (b0 < 0 || b1 < 0) return;
+                int opcode = b0 & 0x0F; bool fin = (b0 & 0x80) != 0, masked = (b1 & 0x80) != 0;
+                long length = b1 & 0x7F;
+                if (length == 126) { var l2 = ReadExact(stream, 2); length = (l2[0] << 8) | l2[1]; }
+                else if (length == 127) { var l8 = ReadExact(stream, 8); length = 0; for (int i = 0; i < 8; i++) length = (length << 8) | l8[i]; }
+                if (length > 65536) return;
+                byte[] mask = masked ? ReadExact(stream, 4) : null;
+                byte[] payload = ReadExact(stream, (int)length);
+                if (masked) for (int i = 0; i < payload.Length; i++) payload[i] ^= mask[i & 3];
+                if (opcode == 8) { SendFrame(stream, 8, payload.Length >= 2 ? new[] { payload[0], payload[1] } : new byte[0]); return; }   // echo the close code
+                if (opcode == 9) { SendFrame(stream, 10, payload); continue; }
+                if (opcode == 10) continue;
+                message.AddRange(payload);
+                if (!fin) continue;
+                string text = Encoding.UTF8.GetString(message.ToArray()); message.Clear();
+                string reply = Handle(slot, text);
+                if (reply != null) SendText(stream, reply);
+                if (Seconds(lastState) > .2)
+                {
+                    string state; lock (gate) state = slots[slot].state;
+                    if (!string.IsNullOrEmpty(state)) SendText(stream, state);
+                    lastState = clock.ElapsedTicks;
+                }
+            }
+        }
+
+        static byte[] ReadExact(Stream stream, int count)
+        {
+            var data = new byte[count]; int read = 0;
+            while (read < count)
+            {
+                int n = stream.Read(data, read, count - read);
+                if (n <= 0) throw new IOException("closed");
+                read += n;
+            }
+            return data;
+        }
+
+        static readonly Regex Pair = new Regex("\"(\\w+)\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|true|false|null|-?[0-9.]+(?:[eE][-+]?[0-9]+)?)", RegexOptions.Compiled);
+
+        // Public for the acceptance test; parses one message and updates the slot.
+        public string Handle(int slot, string text)
+        {
+            var f = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match m in Pair.Matches(text)) f[m.Groups[1].Value] = m.Groups[2].Value.Trim('"');
+            f.TryGetValue("type", out var type);
+            lock (gate)
+            {
+                var s = slots[slot];
+                s.lastSeenTicks = clock.ElapsedTicks; s.messages++;
+                if (type == "hello" || type == "join") return $"{{\"type\":\"welcome\",\"slot\":{slot},\"course\":\"course03\"}}";
+                if (type != null && type != "input" && type != "controls") return null;
+                var input = s.input;
+                if (f.TryGetValue("steer", out var v)) input.steer = Mathf.Clamp(Num(v), -1f, 1f);
+                if (f.TryGetValue("throttle", out v)) input.throttle = Mathf.Clamp(Num(v), -1f, 1f);
+                else if (f.ContainsKey("accel") || f.ContainsKey("brake"))
+                    input.throttle = (f.TryGetValue("accel", out v) && Num(v) > .5f ? 1f : 0f) - (f.TryGetValue("brake", out v) && Num(v) > .5f ? 1f : 0f);
+                if (f.TryGetValue("drift", out v)) input.drift = Num(v) > .5f;
+                if (f.TryGetValue("lookback", out v) || f.TryGetValue("lookBack", out v) || f.TryGetValue("look_back", out v)) input.lookback = Num(v) > .5f;
+                if (f.TryGetValue("item", out v))
+                {
+                    bool held = Num(v) > .5f;
+                    if (held && !s.itemHeld) s.itemPresses++;
+                    s.itemHeld = held; input.item = held;
+                }
+                s.input = input;
+            }
+            return null;
+        }
+
+        static float Num(string v)
+        {
+            if (v == "true") return 1f;
+            if (v == "false" || v == "null") return 0f;
+            return float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x) ? x : 0f;
+        }
+
+        static void SendText(Stream stream, string text) => SendFrame(stream, 1, Encoding.UTF8.GetBytes(text));
+
+        static void SendFrame(Stream stream, int opcode, byte[] payload)
+        {
+            var frame = new List<byte> { (byte)(0x80 | opcode) };
+            if (payload.Length < 126) frame.Add((byte)payload.Length);
+            else { frame.Add(126); frame.Add((byte)(payload.Length >> 8)); frame.Add((byte)payload.Length); }
+            frame.AddRange(payload);
+            var bytes = frame.ToArray();
+            stream.Write(bytes, 0, bytes.Length);
+        }
+
+        void ServeFile(Stream stream, string target)
+        {
+            string path = Uri.UnescapeDataString(target.Split('?')[0]);
+            if (path == "/" || path == "") path = "/index.html";
+            if (path.Contains("..") || !Regex.IsMatch(path, "^/[A-Za-z0-9_./-]+$")) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
+            string file = Path.Combine(root, path.Substring(1).Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(file)) { WriteHttp(stream, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("not found")); return; }
+            string ext = Path.GetExtension(file).ToLowerInvariant();
+            // Only web files leave this folder; the TLS key next to them never does.
+            if (Array.IndexOf(new[] { ".html", ".js", ".css", ".png", ".jpg", ".jpeg", ".json", ".svg" }, ext) < 0) { WriteHttp(stream, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("not found")); return; }
+            string type = ext == ".html" ? "text/html; charset=utf-8" : ext == ".js" ? "text/javascript; charset=utf-8" : ext == ".css" ? "text/css; charset=utf-8"
+                : ext == ".png" ? "image/png" : ext == ".jpg" || ext == ".jpeg" ? "image/jpeg" : ext == ".json" ? "application/json" : ext == ".svg" ? "image/svg+xml" : "application/octet-stream";
+            WriteHttp(stream, "200 OK", type, File.ReadAllBytes(file));
+        }
+
+        static void WriteHttp(Stream stream, string status, string type, byte[] body)
+        {
+            var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+            stream.Write(head, 0, head.Length); stream.Write(body, 0, body.Length); stream.Flush();
+        }
+
+        // The address phones on the same Wi-Fi can reach: the interface the default route uses.
+        public static string LanAddress()
+        {
+            try
+            {
+                using (var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                {
+                    probe.Connect("10.255.255.255", 9);   // no packet is sent for a UDP connect
+                    var ip = ((IPEndPoint)probe.LocalEndPoint).Address;
+                    if (!IPAddress.IsLoopback(ip) && !ip.Equals(IPAddress.Any)) return ip.ToString();
+                }
+            }
+            catch { }
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(ua.Address)) return ua.Address.ToString();
+                }
+            }
+            catch { }
+            return "127.0.0.1";
+        }
+    }
+}

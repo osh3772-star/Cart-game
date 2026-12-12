@@ -1,0 +1,265 @@
+using System.Linq;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using KartUnity.Garage;
+
+namespace KartUnity.Game
+{
+    // The garage menu: pick a mode, a character, a vehicle (and paint for the basic kart), a course and options,
+    // then start. The selected kart turns on a stage rendered into the left half of the screen.
+    // Keyboard: Tab mode · Q/E character · 1-8 vehicle · A/D turn the preview · F1 controls · Enter start · Esc quit.
+    public class MainMenu : MonoBehaviour
+    {
+        public GarageCatalog catalog;
+        public Texture2D[] driverIcons = new Texture2D[4];
+        public Texture2D[] vehicleIcons = new Texture2D[8];
+        public Texture2D coursePreview;
+
+        const float W = 1280f, H = 720f;
+        Transform stage;
+        Camera studio;
+        RenderTexture view;
+        GarageRig preview;
+        float spin = 30f, spinVelocity = 18f;
+        bool showControls;
+        Texture2D shadow;
+        static readonly string[] ModeNames = { "혼자 달리기", "타임 어택", "온라인" };
+        static readonly string[] ModeNotes = { "CPU 3대와 레이스", "기록 도전 · 혼자 주행", "참가 코드 또는 같은 네트워크" };
+        static readonly string[] CpuNames = { "쉬움", "보통", "어려움" };
+
+        // Test and server flags skip the menu and go straight to the race scene (see OnlineRace).
+        static readonly string[] DirectFlags = { "-kart-solo", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
+
+        void Awake()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            if (DirectFlags.Any(f => System.Array.IndexOf(args, f) >= 0))
+            {
+                enabled = false;
+                SceneManager.LoadScene(CourseCatalog.Courses[0].scene);
+                return;
+            }
+            GameSession.Load();
+            Time.timeScale = 1f;
+            stage = new GameObject("Preview stage").transform; stage.position = new Vector3(0, 500, 0);
+            studio = new GameObject("Preview camera").AddComponent<Camera>();
+            studio.clearFlags = CameraClearFlags.SolidColor; studio.backgroundColor = new Color(0, 0, 0, 0);
+            studio.orthographic = true; studio.orthographicSize = 1.35f; studio.nearClipPlane = .05f; studio.farClipPlane = 20f; studio.allowHDR = false;
+            view = new RenderTexture(1072, 896, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            studio.targetTexture = view;
+            shadow = new Texture2D(128, 64, TextureFormat.RGBA32, false);
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 128; x++)
+                {
+                    float r = new Vector2((x - 63.5f) / 64f, (y - 31.5f) / 32f).magnitude;
+                    shadow.SetPixel(x, y, new Color(.02f, .12f, .16f, .26f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1f, r)))));
+                }
+            shadow.Apply();
+            Spawn();
+        }
+
+        void OnDestroy() { if (view) view.Release(); if (shadow) Destroy(shadow); if (stage) Destroy(stage.gameObject); }
+
+        void Spawn()
+        {
+            if (preview) Destroy(preview.gameObject);
+            preview = catalog ? catalog.Spawn(GameSession.Driver, GameSession.Vehicle, stage) : null;
+            if (preview) preview.SetBodyColor(GameSession.Paint);
+        }
+
+        void Choose(int driver, int vehicle)
+        {
+            GameSession.Driver = (driver + 4) % 4;
+            GameSession.Vehicle = (vehicle + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length;
+            GameSession.Save(); Spawn();
+        }
+
+        void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.Q)) Choose(GameSession.Driver - 1, GameSession.Vehicle);
+            if (Input.GetKeyDown(KeyCode.E)) Choose(GameSession.Driver + 1, GameSession.Vehicle);
+            for (int i = 0; i < 8; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
+            if (Input.GetKeyDown(KeyCode.LeftArrow)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
+            if (Input.GetKeyDown(KeyCode.RightArrow)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
+            if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = (GameMode)(((int)GameSession.Mode + 1) % 3); GameSession.Save(); }
+            if (Input.GetKeyDown(KeyCode.F1)) showControls = !showControls;
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) StartRace();
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (showControls) showControls = false; else Application.Quit(); }
+            float turn = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
+            spinVelocity = Mathf.MoveTowards(spinVelocity, turn != 0 ? turn * 120f : 18f, 240f * Time.deltaTime);
+            spin += spinVelocity * Time.deltaTime;
+            stage.rotation = Quaternion.Euler(0, spin, 0);
+            float h = GameSession.Vehicle >= 6 ? .81f : GameSession.Vehicle == 5 ? .89f : GameSession.Vehicle >= 3 ? .94f : .77f;
+            Vector3 focus = stage.position + Vector3.up * h;
+            studio.transform.position = focus + new Vector3(0, 1.75f, 5.8f);
+            studio.transform.LookAt(focus);
+            studio.orthographicSize = GameSession.Vehicle >= 6 ? 1.40f : GameSession.Vehicle == 5 ? 1.49f : GameSession.Vehicle >= 3 ? 1.32f : 1.30f;
+            if (preview) preview.Tick(0f, Mathf.Sin(Time.time * .7f) * .35f, Time.deltaTime);
+        }
+
+        public void StartRace()
+        {
+            var course = CourseCatalog.Find(GameSession.Course);
+            if (course == null) return;
+            GameSession.FromMenu = true; GameSession.Save();
+            SceneManager.LoadScene(course.scene);
+        }
+
+        void OnGUI()
+        {
+            float scale = Mathf.Min(Screen.width / W, Screen.height / H);
+            GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - W * scale) / 2, (Screen.height - H * scale) / 2, 0), Quaternion.identity, new Vector3(scale, scale, 1));
+            GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Sky);
+
+            // Header: title and modes.
+            GameUi.Fill(new Rect(0, 0, W, 76), GameUi.Ink);
+            GameUi.Text(new Rect(36, 12, 360, 52), "CART  GAME", 30, Color.white, true);
+            for (int i = 0; i < 3; i++)
+            {
+                var r = new Rect(520 + i * 170, 16, 158, 44);
+                bool on = (int)GameSession.Mode == i;
+                if (GameUi.Button(r, ModeNames[i], on ? GameUi.Mint : new Color(.2f, .3f, .4f), on ? GameUi.Ink : Color.white, 18)) { GameSession.Mode = (GameMode)i; GameSession.Save(); }
+            }
+            if (GameUi.Button(new Rect(W - 236, 20, 106, 36), "조작법 F1", new Color(.2f, .3f, .4f), Color.white, 15)) showControls = !showControls;
+            if (GameUi.Button(new Rect(W - 120, 20, 90, 36), "종료", new Color(.2f, .3f, .4f), Color.white, 15)) Application.Quit();
+
+            // Preview and stats.
+            var stats = KartRoster.For(GameSession.Driver, GameSession.Vehicle);
+            GameUi.Fill(new Rect(36, 98, 150, 30), GameUi.Ink, 15);
+            GameUi.Text(new Rect(36, 98, 150, 30), $"{KartRoster.VehicleKinds[GameSession.Vehicle]}  /  {GameSession.Vehicle + 1:00}", 14, GameUi.Mint, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(36, 132, 560, 60), KartRoster.VehicleNames[GameSession.Vehicle], 42, GameUi.Ink, true);
+            GameUi.Text(new Rect(38, 190, 560, 28), $"{KartRoster.DriverNames[GameSession.Driver]}  ·  {KartRoster.DriverNotes[GameSession.Driver]}", 17, GameUi.Muted);
+            GUI.DrawTexture(new Rect(110, 510, 420, 70), shadow);
+            if (view) GUI.DrawTexture(new Rect(60, 200, 520, 434), view, ScaleMode.ScaleToFit, true);
+            string[] labels = { "최고 속도", "가속", "핸들링", "드리프트" };
+            float[] values = { KartRoster.SpeedBar(stats), KartRoster.AccelBar(stats), KartRoster.HandlingBar(stats), KartRoster.DriftBar(stats) };
+            for (int i = 0; i < 4; i++)
+            {
+                float x = 40 + (i % 2) * 280, y = 626 + (i / 2) * 28;
+                GameUi.Text(new Rect(x, y, 90, 22), labels[i], 14, GameUi.Ink, true);
+                GameUi.Bar(new Rect(x + 92, y + 6, 160, 10), values[i], GameUi.Mint);
+            }
+
+            // Selection panel.
+            var panel = new Rect(620, 96, 624, 604);
+            GameUi.Fill(panel, Color.white, 22);
+            float px = panel.x + 26, pw = panel.width - 52, y0 = panel.y + 14;
+            GameUi.Text(new Rect(px, y0, 200, 30), "캐릭터", 20, GameUi.Ink, true);
+            GameUi.Text(new Rect(px + pw - 120, y0, 120, 30), "Q / E", 13, GameUi.Muted, true, TextAnchor.MiddleRight);
+            for (int i = 0; i < 4; i++)
+            {
+                var r = new Rect(px + i * (pw / 4), y0 + 34, pw / 4 - 8, 84);
+                bool on = GameSession.Driver == i;
+                GameUi.Fill(r, on ? GameUi.Mint : GameUi.Card, 12);
+                if (driverIcons != null && i < driverIcons.Length && driverIcons[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 4, r.width - 12, r.height - 8), driverIcons[i], ScaleMode.ScaleToFit);
+                GameUi.Text(new Rect(r.x + 8, r.y + 2, 30, 18), $"0{i + 1}", 12, GameUi.Ink, true);
+                if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
+            }
+            float yv = y0 + 130;
+            GameUi.Text(new Rect(px, yv, 200, 30), "탈것", 20, GameUi.Ink, true);
+            GameUi.Text(new Rect(px + pw - 120, yv, 120, 30), "1 - 8", 13, GameUi.Muted, true, TextAnchor.MiddleRight);
+            for (int i = 0; i < 8; i++)
+            {
+                var r = new Rect(px + (i % 4) * (pw / 4), yv + 34 + (i / 4) * 84, pw / 4 - 8, 78);
+                bool on = GameSession.Vehicle == i;
+                GameUi.Fill(r, on ? GameUi.Mint : GameUi.Card, 12);
+                if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 2, r.width - 12, r.height - 24), vehicleIcons[i], ScaleMode.ScaleToFit);
+                GameUi.Text(new Rect(r.x, r.y + r.height - 22, r.width, 20), KartRoster.VehicleNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(r.x + 7, r.y + 2, 20, 16), (i + 1).ToString(), 11, GameUi.Ink, true);
+                if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
+            }
+            float yc = yv + 210;
+            if (GameSession.Vehicle == 0)
+            {
+                GameUi.Text(new Rect(px, yc, 120, 26), "차체 색", 15, GameUi.Ink, true);
+                for (int i = 0; i < KartRoster.PaintPresets.Length; i++)
+                {
+                    var r = new Rect(px + 90 + i * 40, yc + 2, 30, 22);
+                    Color32 c = KartRoster.PaintPresets[i];
+                    bool on = c.r == GameSession.Paint.r && c.g == GameSession.Paint.g && c.b == GameSession.Paint.b;
+                    if (on) GameUi.Fill(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), GameUi.Ink, 8);
+                    GameUi.Fill(r, c, 6);
+                    if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); }
+                }
+            }
+            else GameUi.Text(new Rect(px, yc, pw, 26), "차체 색은 기본 카트에서 바꿀 수 있습니다", 13, GameUi.Muted);
+
+            // Course cards.
+            float yk = yc + 36;
+            GameUi.Text(new Rect(px, yk, 200, 28), "코스", 20, GameUi.Ink, true);
+            var courses = CourseCatalog.Courses;
+            for (int i = 0; i < courses.Length; i++)
+            {
+                var r = new Rect(px + i * (pw / 2), yk + 32, pw / 2 - 8, 64);
+                bool on = GameSession.Course == courses[i].id;
+                GameUi.Fill(r, on ? GameUi.Ink : GameUi.Card, 12);
+                if (coursePreview && i == 0) GUI.DrawTexture(new Rect(r.x + 6, r.y + 6, 78, 52), coursePreview, ScaleMode.ScaleAndCrop);
+                GameUi.Text(new Rect(r.x + 94, r.y + 6, r.width - 100, 26), courses[i].name, 17, on ? Color.white : GameUi.Ink, true);
+                GameUi.Text(new Rect(r.x + 94, r.y + 32, r.width - 100, 24), $"{courses[i].lengthMetres:0} m  ·  {courses[i].subtitle}", 11, on ? new Color(.8f, .9f, .95f) : GameUi.Muted);
+                if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); }
+            }
+            if (courses.Length < 2)
+            {
+                var r = new Rect(px + pw / 2, yk + 32, pw / 2 - 8, 64);
+                GameUi.Fill(r, new Color(.95f, .96f, .97f), 12);
+                GameUi.Text(r, "다음 코스 준비 중", 14, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            }
+
+            // Options for the selected mode.
+            float yo = yk + 110;
+            if (GameSession.Mode != GameMode.Online)
+            {
+                GameUi.Text(new Rect(px, yo, 90, 30), "바퀴 수", 15, GameUi.Ink, true);
+                int[] lapChoices = { 1, 3, 5 };
+                for (int i = 0; i < lapChoices.Length; i++)
+                {
+                    bool on = GameSession.Laps == lapChoices[i];
+                    if (GameUi.Button(new Rect(px + 80 + i * 52, yo + 1, 46, 28), lapChoices[i].ToString(), on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 15)) { GameSession.Laps = lapChoices[i]; GameSession.Save(); }
+                }
+                if (GameSession.Mode == GameMode.Solo)
+                {
+                    GameUi.Text(new Rect(px + 260, yo, 90, 30), "CPU", 15, GameUi.Ink, true);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        bool on = GameSession.CpuLevel == i;
+                        if (GameUi.Button(new Rect(px + 310 + i * 84, yo + 1, 78, 28), CpuNames[i], on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 14)) { GameSession.CpuLevel = i; GameSession.Save(); }
+                    }
+                }
+                else
+                {
+                    float best = GameSession.BestRace(GameSession.Course, GameSession.Laps), lap = GameSession.BestLap(GameSession.Course);
+                    GameUi.Text(new Rect(px + 260, yo, pw - 260, 30), $"최고 기록 {GameUi.Time(best)}   ·   최고 랩 {GameUi.Time(lap)}", 14, GameUi.Ink, true);
+                }
+            }
+            else GameUi.Text(new Rect(px, yo, pw, 30), "다음 화면에서 방을 만들거나 참가 코드로 들어갑니다", 14, GameUi.Muted);
+
+            if (GameUi.Button(new Rect(px, panel.yMax - 66, pw, 50), $"출발   ›   {ModeNames[(int)GameSession.Mode]}", GameUi.Sun, GameUi.Ink, 22)) StartRace();
+            GameUi.Text(new Rect(36, H - 26, 560, 22), $"{ModeNotes[(int)GameSession.Mode]}   ·   A / D 회전   ·   Tab 모드   ·   F1 조작법", 13, GameUi.Muted);
+            if (showControls) DrawControls();
+        }
+
+        void DrawControls()
+        {
+            var r = new Rect(240, 120, 800, 480);
+            GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), new Color(0, 0, 0, .35f));
+            GameUi.Fill(r, Color.white, 22);
+            GameUi.Text(new Rect(r.x + 30, r.y + 20, 400, 40), "조작법", 26, GameUi.Ink, true);
+            string[,] rows =
+            {
+                { "가속 / 브레이크·후진", "W, ↑ / S, ↓", "A / B, X (RT / LT)", "가속 페달 / 브레이크 페달" },
+                { "조향", "A, D, ←, →", "왼쪽 스틱", "기울이기, 핸들 드래그, ◀ ▶" },
+                { "드리프트", "Space, Shift", "RB", "드리프트 버튼" },
+                { "아이템", "E, Ctrl", "LB", "아이템 버튼" },
+                { "뒤 보기", "C, Q", "Y", "뒤 보기 버튼" },
+                { "일시정지 · 메뉴", "Esc", "Start", "—" },
+            };
+            string[] head = { "", "키보드", "게임패드", "휴대폰 (화면의 QR)" };
+            float[] cols = { 30, 230, 400, 560 };
+            for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 76, 220, 26), head[c], 14, GameUi.Muted, true);
+            for (int i = 0; i < rows.GetLength(0); i++)
+                for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 110 + i * 46, 230, 30), rows[i, c], 15, GameUi.Ink, c == 0);
+            GameUi.Text(new Rect(r.x + 30, r.yMax - 66, 740, 40), "드리프트: 달리면서 드리프트를 누른 채 방향을 넣으면 미끄러지며 불꽃이 파랑 → 주황 → 분홍으로 차오르고, 떼면 미니 부스트.", 13, GameUi.Muted);
+            if (GameUi.Button(new Rect(r.xMax - 130, r.y + 22, 100, 34), "닫기", GameUi.Ink, Color.white, 15)) showControls = false;
+        }
+    }
+}

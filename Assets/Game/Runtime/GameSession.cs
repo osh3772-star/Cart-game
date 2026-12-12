@@ -1,0 +1,75 @@
+using UnityEngine;
+
+namespace KartUnity.Game
+{
+    public enum GameMode { Solo, TimeAttack, Online }
+
+    // What the player picked in the menu, carried into the race scene and remembered between launches.
+    public static class GameSession
+    {
+        public static bool FromMenu;            // the race scene was opened from the menu
+        public static GameMode Mode = GameMode.Solo;
+        public static int Driver;               // 0-3: Original 1-4
+        public static int Vehicle;              // 0-7: garage vehicles
+        public static Color32 Paint = new Color32(240, 140, 120, 255);   // colour of the basic kart (vehicle 0)
+        public static string Course = "course03";
+        public static int Laps = 3;
+        public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
+        const string Key = "kart.session.";
+
+        public static void Load()
+        {
+            Mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt(Key + "mode", 0), 0, 2);
+            Driver = Mathf.Clamp(PlayerPrefs.GetInt(Key + "driver", 0), 0, 3);
+            Vehicle = Mathf.Clamp(PlayerPrefs.GetInt(Key + "vehicle", 0), 0, KartRoster.VehicleNames.Length - 1);
+            int rgb = PlayerPrefs.GetInt(Key + "paint", 0xF08C78);
+            Paint = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+            Course = PlayerPrefs.GetString(Key + "course", "course03");
+            if (CourseCatalog.Find(Course) == null) Course = CourseCatalog.Courses[0].id;
+            Laps = Mathf.Clamp(PlayerPrefs.GetInt(Key + "laps", 3), 1, 9);
+            CpuLevel = Mathf.Clamp(PlayerPrefs.GetInt(Key + "cpu", 1), 0, 2);
+        }
+
+        public static void Save()
+        {
+            PlayerPrefs.SetInt(Key + "mode", (int)Mode);
+            PlayerPrefs.SetInt(Key + "driver", Driver);
+            PlayerPrefs.SetInt(Key + "vehicle", Vehicle);
+            PlayerPrefs.SetInt(Key + "paint", Paint.r << 16 | Paint.g << 8 | Paint.b);
+            PlayerPrefs.SetString(Key + "course", Course);
+            PlayerPrefs.SetInt(Key + "laps", Laps);
+            PlayerPrefs.SetInt(Key + "cpu", CpuLevel);
+            PlayerPrefs.Save();
+        }
+
+        // Best times per course and lap count, for time attack.
+        public static float BestRace(string course, int laps) => PlayerPrefs.GetFloat($"kart.best.{course}.{laps}", 0f);
+        public static float BestLap(string course) => PlayerPrefs.GetFloat($"kart.bestlap.{course}", 0f);
+
+        public static bool Record(string course, int laps, float race, float lap)
+        {
+            bool record = false;
+            if (race > 0f && (BestRace(course, laps) <= 0f || race < BestRace(course, laps))) { PlayerPrefs.SetFloat($"kart.best.{course}.{laps}", race); record = true; }
+            if (lap > 0f && (BestLap(course) <= 0f || lap < BestLap(course))) { PlayerPrefs.SetFloat($"kart.bestlap.{course}", lap); record = true; }
+            PlayerPrefs.Save();
+            return record;
+        }
+    }
+
+    // Courses that can be raced. A course is a scene with an OnlineRace in it; add new ones here.
+    public static class CourseCatalog
+    {
+        public class Course
+        {
+            public string id, name, subtitle, scene;
+            public float lengthMetres;
+        }
+
+        public static readonly Course[] Courses =
+        {
+            new Course { id = "course03", name = "시냇가 언덕", subtitle = "헤어핀 · 나무다리", scene = "online-course03", lengthMetres = 610f },
+        };
+
+        public static Course Find(string id) => System.Array.Find(Courses, c => c.id == id);
+    }
+}

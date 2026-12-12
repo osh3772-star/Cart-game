@@ -1,0 +1,102 @@
+# Cart Game
+
+오리지널 1~4가 달리는 카트 레이싱 게임입니다. Unity 6000.3.29f1, Built-in 렌더 파이프라인, Windows 기준.
+
+![course03 overview](docs/images/course03-overview.png)
+
+## 들어 있는 것
+
+| 영역 | 내용 |
+| --- | --- |
+| 메인 메뉴 (차고) | 모드 선택(혼자 달리기 · 타임 어택 · 온라인), 캐릭터 4종, 탈것 8종, 기본 카트 차체 색 8가지, 코스 카드, 바퀴 수, CPU 난이도, 조작법 창. 돌아가는 3D 미리보기와 성능 막대. 고른 값은 다음 실행에도 남습니다. |
+| 코스 | course03 「시냇가 언덕」: 610 m, S자 오르막, 지그재그 헤어핀, 나무다리, 부스트 패드 두 줄, 아이템 상자 세 줄. 레이아웃은 새로 설계했고 Blender 파이프라인(`Tools/course03`)으로 만듭니다. |
+| 카트 | 캐릭터 × 탈것 조합 32가지. 탈것은 카트 5종, 스포츠 바이크, 스쿠터, 픽업트럭이고 바이크는 코너에서 기울어집니다. |
+| 주행 | 3·2·1 출발, 드리프트 3단 충전과 미니 부스트(파랑 → 주황 → 분홍), 부스트 패드, 아이템(대시 · 버블 방어막 · 꿀 함정), 뒤 보기, 길 밖 감속, 리셋. |
+| 레이스 | 순위표, 일시정지(혼자 모드에서는 시간이 멈춤, 처음부터 다시), 결과 화면, 코스·바퀴 수별 최고 기록과 최고 랩 저장, 신기록 표시. |
+| CPU | 빈자리는 아무도 고르지 않은 캐릭터가 무작위 탈것으로 채웁니다. 난이도 3단계. |
+| 휴대폰 컨트롤러 | 화면의 QR을 찍으면 휴대폰이 핸들이 됩니다(기울이기 또는 핸들 드래그, 페달, 드리프트 · 아이템 · 뒤 보기 버튼). 2P까지. |
+| 온라인 | Unity Relay 참가 코드로 인터넷 대전, 또는 같은 와이파이에서 IP로 참가. 최대 4명이고 각자 고른 캐릭터 · 탈것 · 색이 모두에게 보입니다. 나간 사람 자리는 CPU가 이어 달립니다. |
+
+### 캐릭터와 탈것 성능
+
+캐릭터가 성격을 정하고, 탈것은 값을 조금 더하거나 뺍니다. 값은 [`KartRoster.cs`](Assets/Game/Runtime/KartRoster.cs) 한 곳에 있습니다.
+
+| 캐릭터 | 성격 | 최고 속도 | 가속 | 핸들링 | 드리프트 유지 |
+| --- | --- | --- | --- | --- | --- |
+| 오리지널 1 | 균형형 | 83 km/h | 보통 | 보통 | 보통 |
+| 오리지널 2 | 균형 + 약간 빠름 | 87 km/h | 보통 | 보통 | 보통 |
+| 오리지널 3 | 최고속 · 고위험 | 92 km/h | 빠름 | 예민함 | 어려움 |
+| 오리지널 4 | 가속 최고 · 코너형 | 78 km/h | 가장 빠름 | 날카로움 | 쉬움 |
+
+## 여는 법
+
+1. Unity Hub에서 이 폴더를 **6000.3.29f1**로 엽니다. 첫 실행 때 패키지를 받느라 시간이 걸립니다.
+2. `Assets/Game/Scenes/menu.unity`를 열고 Play.
+3. 실행 파일: 상단 메뉴 **Kart > Build game (Windows)** → `Builds/CartGame/CartGame.exe`.
+
+씬이 깨졌거나 코스를 고친 뒤에는 **Kart > Rebuild all scenes**로 메뉴 · 레이스 · course03 시험 씬을 다시 만듭니다.
+
+## 조작
+
+| 동작 | 키보드 | 게임패드 | 휴대폰 |
+| --- | --- | --- | --- |
+| 가속 / 브레이크 · 후진 | W, ↑ / S, ↓ | A / B, X (RT / LT) | 가속 페달 / 브레이크 페달 |
+| 조향 | A, D, ←, → | 왼쪽 스틱 | 기울이기, 핸들 드래그, ◀ ▶ |
+| 드리프트 | Space, Shift | RB | 드리프트 버튼 |
+| 아이템 | E, Ctrl | LB | 아이템 버튼 |
+| 뒤 보기 | C, Q | Y | 뒤 보기 버튼 |
+| 리셋 | R | | 리셋 버튼 |
+| 일시정지 | Esc | Start | |
+
+메뉴: Tab 모드, Q / E 캐릭터, 1~8 또는 ← → 탈것, A / D 미리보기 회전, Enter 출발, F1 조작법.
+
+## 휴대폰 컨트롤러
+
+- PC와 휴대폰이 **같은 와이파이**에 있어야 합니다.
+- 휴대폰은 보안 페이지(https)에서만 기울기 값을 주기 때문에 게임이 자체 서명 인증서로 https를 엽니다. 인증서는 프로젝트를 처음 열 때나 빌드할 때 자동으로 만들어집니다(`Assets/StreamingAssets/course03-controller/phonepad-cert.pfx`, 개인 키라서 git에는 올리지 않습니다).
+- 첫 접속 때 나오는 경고 화면에서 **고급 > 계속**을 누르면 됩니다.
+- Windows 방화벽이 물으면 개인 네트워크를 허용합니다.
+
+## 온라인 대전
+
+- **같은 와이파이**: 메뉴에서 온라인 → 「LAN 방 열기」. 다른 PC는 그 PC의 IP를 넣고 「IP로 참가」(포트 7777).
+- **인터넷 (참가 코드)**: Unity Relay를 씁니다. 공개 저장소라 클라우드 프로젝트 ID는 넣지 않았으니, 한 번만 설정하면 됩니다.
+  1. Unity 에디터 **Edit > Project Settings > Services**에서 자기 Unity Cloud 프로젝트에 연결.
+  2. [Unity Cloud 대시보드](https://cloud.unity.com)에서 그 프로젝트의 **Relay**를 켭니다.
+  3. 다시 빌드하면 「방 만들기」가 참가 코드를 보여 줍니다. 친구는 코드를 넣고 「코드로 참가」.
+- 각 PC가 자기 카트를 계산하고, 방장(호스트)이 출발 시각 · 순위 · 아이템 · CPU를 정합니다. 설계는 [docs/online-multiplayer-design.md](docs/online-multiplayer-design.md).
+
+## 폴더
+
+| 경로 | 내용 |
+| --- | --- |
+| `Assets/Game` | 메인 메뉴, 선택 저장(`GameSession`), 코스 목록(`CourseCatalog`), 성능표(`KartRoster`), 공용 UI |
+| `Assets/Course03` | course03 메시 · 셰이더 · 씬, 주행(`Course03Drive`), 아이템, 휴대폰 컨트롤러 서버 |
+| `Assets/KartOnline` | 레이스 진행(`OnlineRace`: 혼자 · 타임 어택 · LAN · Relay 공통), 원격 카트 보간, 레이스 씬 |
+| `Assets/KartGarage` | 캐릭터 4종과 탈것 8종 모델(`GarageCatalog`, `GarageRig`) |
+| `Assets/KartGarageDemo/Icons` | 메뉴 아이콘 |
+| `Assets/KartCore` | 대체용 카트, 휴대폰용 인증서 생성, 씬 일괄 생성 |
+| `Tools/course03` | 코스 생성 파이프라인: 중심선 → 지형 → Blender → Unity, 플레이 모드 합격 시험 |
+| `Tools/tests` | 봇끼리 달리는 자동 레이스 시험 |
+| `docs` | 온라인 설계 문서, 코스 렌더 |
+
+## 맵과 카트 합치기
+
+- **새 코스**: 레이스 씬은 `Course03Track`과 같은 형식(중심선, 체크포인트, 자식 `Grid`의 출발 칸 4개)의 트랙이면 그대로 돌아갑니다. 코스 씬을 만든 뒤 [`CourseCatalog`](Assets/Game/Runtime/GameSession.cs)에 한 줄을 넣고 빌드 씬 목록(`KartCoreSetup`)에 추가하면 메뉴에 카드가 생깁니다.
+- **새 카트**: `GarageCatalog`에 탈것을 추가하고 `KartRoster`에 이름 · 종류 · 성능 보정을, `MenuAuthor`에 아이콘을 넣습니다.
+- 큰 원본 파일(`.fbx`, `.blend`, `.psd`, 소리 등)은 Git LFS로 올라가도록 `.gitattributes`에 적어 두었습니다. 처음 한 번 `git lfs install`을 해 두세요.
+
+## 자동 시험
+
+```powershell
+.\Tools\tests\race_test.ps1 -Scenario solo     # 혼자 + CPU 3대
+.\Tools\tests\race_test.ps1 -Scenario full     # LAN 3명, 각자 다른 캐릭터 · 탈것
+.\Tools\tests\race_test.ps1 -Scenario drop     # 한 명이 도중에 꺼져도 CPU가 이어받아 완주
+.\Tools\tests\race_test.ps1 -Scenario freeze   # 한 명이 멈춰도 10초 뒤 CPU가 이어받음
+.\Tools\online\relay_test.ps1                  # 인터넷(Relay) 방 만들기 → 코드로 참가 (Cloud 연결 필요)
+.\Tools\course03\build_course03.ps1 -Acceptance   # 코스 재생성 + 주행 · 아이템 · 휴대폰 합격 시험
+```
+
+## 넣지 않은 것
+
+- course01 · 02 · 04~10은 기존 게임의 맵을 바탕으로 만든 코스라서 이 공개 저장소에는 넣지 않았습니다. 같은 파이프라인으로 레이아웃을 새로 설계하면 위 「새 코스」 방법으로 붙습니다.

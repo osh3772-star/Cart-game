@@ -1,0 +1,64 @@
+using UnityEngine;
+using KartUnity.Courses;
+
+namespace KartUnity.Game
+{
+    // Characters, vehicles and their handling (PROMPT_unity_rebuild.md section 2):
+    //   Original 1 balanced; Original 2 a little faster; Original 3 fastest and quick to accelerate but twitchy,
+    //   harder to hold a drift; Original 4 slowest top speed, best acceleration, sharp steering.
+    // Vehicles shift those numbers a little; the character decides most of the feel.
+    public static class KartRoster
+    {
+        public static readonly string[] DriverNames = { "오리지널 1", "오리지널 2", "오리지널 3", "오리지널 4" };
+        public static readonly string[] DriverNotes = { "균형형", "균형 + 약간 빠름", "최고속 · 고위험", "가속 최고 · 코너형" };
+        public static readonly string[] VehicleNames = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건" };
+        public static readonly string[] VehicleKinds = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트" };
+
+        public struct Stats { public float topSpeed, acceleration, steering, driftGrip; }
+
+        static readonly Stats[] Drivers =
+        {
+            new Stats { topSpeed = 23.0f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f },
+            new Stats { topSpeed = 24.2f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f },
+            new Stats { topSpeed = 25.5f, acceleration = 10.6f, steering = 1.18f, driftGrip = 0.80f },
+            new Stats { topSpeed = 21.8f, acceleration = 12.0f, steering = 1.12f, driftGrip = 1.08f },
+        };
+
+        static readonly Stats[] VehicleDelta =
+        {
+            new Stats(),                                                                                   // basic kart
+            new Stats { topSpeed = .6f, acceleration = -.3f },                                             // Citrus Comet
+            new Stats { topSpeed = -.3f, acceleration = .6f, driftGrip = .04f },                           // Berry Mallow
+            new Stats { topSpeed = .4f, steering = .08f, driftGrip = -.10f },                              // Volt Fin (bike)
+            new Stats { topSpeed = -.8f, acceleration = 1.0f, steering = .10f },                           // Honey Bun (scooter)
+            new Stats { topSpeed = -.6f, acceleration = -.6f, steering = -.08f, driftGrip = .10f },        // Carrot Cab (pickup)
+            new Stats { topSpeed = .8f, acceleration = -.4f, steering = -.04f },                           // Moon Glider
+            new Stats { topSpeed = -.2f, acceleration = .3f, driftGrip = .05f },                           // Pudding Wagon
+        };
+
+        public static Stats For(int driver, int vehicle)
+        {
+            var d = Drivers[Mathf.Clamp(driver, 0, 3)]; var v = VehicleDelta[Mathf.Clamp(vehicle, 0, VehicleDelta.Length - 1)];
+            return new Stats { topSpeed = d.topSpeed + v.topSpeed, acceleration = d.acceleration + v.acceleration, steering = d.steering + v.steering, driftGrip = d.driftGrip + v.driftGrip };
+        }
+
+        public static void Apply(Course03Drive kart, int driver, int vehicle)
+        {
+            var s = For(driver, vehicle);
+            kart.topSpeed = s.topSpeed; kart.acceleration = s.acceleration; kart.steering = s.steering; kart.driftGrip = s.driftGrip;
+        }
+
+        // 0..1 for the menu bars.
+        public static float SpeedBar(Stats s) => Mathf.InverseLerp(20.5f, 26.5f, s.topSpeed);
+        public static float AccelBar(Stats s) => Mathf.InverseLerp(8.5f, 13.2f, s.acceleration);
+        public static float HandlingBar(Stats s) => Mathf.InverseLerp(.88f, 1.30f, s.steering);
+        public static float DriftBar(Stats s) => Mathf.InverseLerp(.65f, 1.20f, s.driftGrip);
+
+        public static readonly Color[] SlotColors = { new Color(.94f, .55f, .47f), new Color(.45f, .68f, .95f), new Color(.52f, .82f, .55f), new Color(.98f, .82f, .38f) };
+        public static readonly Color32[] PaintPresets =
+        {
+            new Color32(240, 140, 120, 255), new Color32(244, 182, 200, 255), new Color32(124, 196, 240, 255), new Color32(130, 210, 160, 255),
+            new Color32(250, 210, 100, 255), new Color32(152, 47, 225, 255), new Color32(90, 100, 120, 255), new Color32(250, 246, 236, 255),
+        };
+    }
+}
