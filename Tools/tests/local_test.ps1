@@ -24,6 +24,6 @@ if (-not $game.HasExited) { Stop-Process -Id $game.Id; "game killed (timeout)" }
 if (-not $fake.HasExited) { Stop-Process -Id $fake.Id -ErrorAction SilentlyContinue }
 "== phones"; Get-Content "$W\phones.txt"; Get-Content "$W\phones.err" -ErrorAction SilentlyContinue | Select-Object -Last 5
 "== results"; if (Test-Path "$W\local.json") { Get-Content "$W\local.json" } else { "no results file" }
-"== log"; Select-String -Path "$W\game.log" -Pattern '\[Local\]|\[Phone\]|\[Online\] race|Exception' | Select-Object -First 30 | ForEach-Object { $_.Line }
+"== log"; Select-String -Path "$W\game.log" -Pattern '\[Local\]|\[Phone\]|\[Online\] race|\[Online\] fun|Exception' | Select-Object -First 30 | ForEach-Object { $_.Line }
 "== screenshot: $W\split.bmp $(Test-Path "$W\split.bmp")"
 

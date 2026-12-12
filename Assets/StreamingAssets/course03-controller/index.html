@@ -33,21 +33,22 @@
   .imgbtn.held img { filter: drop-shadow(0 1px 2px rgba(60, 40, 30, .35)); }
   .label { position: absolute; left: 50%; bottom: -.4em; transform: translateX(-50%); font-size: 12px; font-weight: 700; padding: 2px 8px;
     border-radius: 9px; background: rgba(255, 246, 230, .92); white-space: nowrap; pointer-events: none; }
-  /* Layout for a phone held sideways; vh is the short side. */
+  /* Layout for a phone held sideways; vh is the short side. Left thumb: item above drift, look-back below;
+     right thumb: pedals. On a 390 px tall phone the item top sits ~66 px down, clear of #bar (~54 px). */
   #wheelBox { position: fixed; z-index: 1; left: 50%; bottom: 1vh; width: 60vh; height: 60vh; margin-left: -30vh; touch-action: none; }
   #wheel { width: 100%; height: 100%; will-change: transform; pointer-events: none; filter: drop-shadow(0 6px 8px rgba(60, 40, 30, .28)); }
   #wheelHint { position: absolute; left: 50%; top: 80%; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: 9px; background: rgba(255, 246, 230, .9); font-size: 11px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; }
-  #drift { left: max(3vw, env(safe-area-inset-left)); bottom: 27vh; width: 31vh; height: 31vh; }
+  #drift { left: max(3vw, env(safe-area-inset-left)); bottom: 25vh; width: 30vh; height: 30vh; }
   #drift.t1 img { filter: drop-shadow(0 0 10px #73bfff) drop-shadow(0 0 4px #73bfff); }
   #drift.t2 img { filter: drop-shadow(0 0 10px #ffa54a) drop-shadow(0 0 4px #ffa54a); }
   #drift.t3 img { filter: drop-shadow(0 0 12px #ff74d4) drop-shadow(0 0 5px #ff74d4); }
   #lookback { left: max(3vw, env(safe-area-inset-left)); bottom: 4vh; width: 18vh; height: 18vh; }
-  #center { left: calc(max(3vw, env(safe-area-inset-left)) + 20vh); bottom: 5vh; width: 14vh; height: 14vh; }
+  #center { left: calc(50% - 30vh - 14vh); bottom: 25vh; width: 12vh; height: 12vh; }   /* above ▶, clear of ◀ and the drift button */
   #left { left: calc(50% - 30vh - 37vh); bottom: 6vh; width: 17vh; height: 17vh; }
   #right { left: calc(50% - 30vh - 19vh); bottom: 6vh; width: 17vh; height: 17vh; }
   #brake { right: calc(max(2vw, env(safe-area-inset-right)) + 27vh); bottom: 2vh; width: 38vh; height: 27vh; }
   #accel { right: max(2vw, env(safe-area-inset-right)); bottom: 1vh; width: 30vh; height: 56vh; }
-  #item { right: calc(max(3vw, env(safe-area-inset-right)) + 9vh); bottom: 56vh; width: 25vh; height: 25vh; }
+  #item { left: calc(max(3vw, env(safe-area-inset-left)) + 3vh); bottom: 59vh; width: 24vh; height: 24vh; }
   #item.ready img { animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { transform: scale(1.06); } }
   #turn { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; text-align: center;
@@ -79,6 +80,7 @@
 // Spec: tilt full lock at ±22°, dead zone 0.07, hold buttons, 30 Hz input, centre reset, steering invert,
 // on-screen ◀ ▶ fallback. Added: drag the wheel to steer when the phone has no usable tilt sensor.
 const FULL_LOCK = 22, DEAD = 0.07, WHEEL_SHOW = 80, SEND_HZ = 30;
+const ITEM_NAMES = { dash: '대시', bubble: '버블', honey: '꿀', balloon: '물풍선', rocket: '로켓 사탕', cloud: '먹구름', tripledash: '트리플 대시' };
 const $ = id => document.getElementById(id);
 const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
@@ -159,7 +161,7 @@ function connect() {
       itemReady = ready;
       $('itemImg').src = ready ? 'assets/btn_item.png' : 'assets/btn_item_disabled.png';
       $('item').classList.toggle('ready', ready);
-      $('itemLabel').textContent = m.item === 'rolling' ? '뽑는 중…' : ready ? ({ dash: '대시', bubble: '방울', honey: '꿀' }[m.item] || '아이템') : '아이템';
+      $('itemLabel').textContent = m.item === 'rolling' ? '뽑는 중…' : ready ? (ITEM_NAMES[m.item] || '아이템') : '아이템';
       $('drift').className = 'imgbtn' + (held.drift ? ' held' : '') + (m.drift ? ' t' + m.drift : '');
     }
   };

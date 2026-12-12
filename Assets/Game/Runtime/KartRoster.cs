@@ -7,6 +7,7 @@ namespace KartUnity.Game
     //   Original 1 balanced; Original 2 a little faster; Original 3 fastest and quick to accelerate but twitchy,
     //   harder to hold a drift; Original 4 slowest top speed, best acceleration, sharp steering.
     // Vehicles shift those numbers a little; the character decides most of the feel.
+    // Weight (kart-kart bumps: the heavier kart pushes the lighter one) = driver weight x vehicle multiplier.
     public static class KartRoster
     {
         public static readonly string[] DriverNames = { "오리지널 1", "오리지널 2", "오리지널 3", "오리지널 4" };
@@ -14,14 +15,14 @@ namespace KartUnity.Game
         public static readonly string[] VehicleNames = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건" };
         public static readonly string[] VehicleKinds = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트" };
 
-        public struct Stats { public float topSpeed, acceleration, steering, driftGrip; }
+        public struct Stats { public float topSpeed, acceleration, steering, driftGrip, weight; }
 
         static readonly Stats[] Drivers =
         {
-            new Stats { topSpeed = 23.0f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f },
-            new Stats { topSpeed = 24.2f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f },
-            new Stats { topSpeed = 25.5f, acceleration = 10.6f, steering = 1.18f, driftGrip = 0.80f },
-            new Stats { topSpeed = 21.8f, acceleration = 12.0f, steering = 1.12f, driftGrip = 1.08f },
+            new Stats { topSpeed = 23.0f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f, weight = 1.00f },
+            new Stats { topSpeed = 24.2f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f, weight = 1.00f },
+            new Stats { topSpeed = 25.5f, acceleration = 10.6f, steering = 1.18f, driftGrip = 0.80f, weight = 1.05f },
+            new Stats { topSpeed = 21.8f, acceleration = 12.0f, steering = 1.12f, driftGrip = 1.08f, weight = 0.92f },
         };
 
         static readonly Stats[] VehicleDelta =
@@ -36,16 +37,21 @@ namespace KartUnity.Game
             new Stats { topSpeed = -.2f, acceleration = .3f, driftGrip = .05f },                           // Pudding Wagon
         };
 
+        // Weight multiplier per vehicle (same order as VehicleNames): bike and scooter light, pickup heavy.
+        static readonly float[] VehicleWeight = { 1.00f, 1.00f, .95f, .75f, .70f, 1.45f, 1.05f, 1.20f };
+
         public static Stats For(int driver, int vehicle)
         {
-            var d = Drivers[Mathf.Clamp(driver, 0, 3)]; var v = VehicleDelta[Mathf.Clamp(vehicle, 0, VehicleDelta.Length - 1)];
-            return new Stats { topSpeed = d.topSpeed + v.topSpeed, acceleration = d.acceleration + v.acceleration, steering = d.steering + v.steering, driftGrip = d.driftGrip + v.driftGrip };
+            int vi = Mathf.Clamp(vehicle, 0, VehicleDelta.Length - 1);
+            var d = Drivers[Mathf.Clamp(driver, 0, 3)]; var v = VehicleDelta[vi];
+            return new Stats { topSpeed = d.topSpeed + v.topSpeed, acceleration = d.acceleration + v.acceleration, steering = d.steering + v.steering, driftGrip = d.driftGrip + v.driftGrip,
+                               weight = d.weight * VehicleWeight[vi] };
         }
 
         public static void Apply(Course03Drive kart, int driver, int vehicle)
         {
             var s = For(driver, vehicle);
-            kart.topSpeed = s.topSpeed; kart.acceleration = s.acceleration; kart.steering = s.steering; kart.driftGrip = s.driftGrip;
+            kart.topSpeed = s.topSpeed; kart.acceleration = s.acceleration; kart.steering = s.steering; kart.driftGrip = s.driftGrip; kart.weight = s.weight;
         }
 
         // 0..1 for the menu bars.
@@ -53,6 +59,7 @@ namespace KartUnity.Game
         public static float AccelBar(Stats s) => Mathf.InverseLerp(8.5f, 13.2f, s.acceleration);
         public static float HandlingBar(Stats s) => Mathf.InverseLerp(.88f, 1.30f, s.steering);
         public static float DriftBar(Stats s) => Mathf.InverseLerp(.65f, 1.20f, s.driftGrip);
+        public static float WeightBar(Stats s) => Mathf.InverseLerp(.6f, 1.6f, s.weight);
 
         public static readonly Color[] SlotColors = { new Color(.94f, .55f, .47f), new Color(.45f, .68f, .95f), new Color(.52f, .82f, .55f), new Color(.98f, .82f, .38f) };
         public static readonly Color32[] PaintPresets =

@@ -3,7 +3,13 @@ using UnityEngine;
 
 namespace KartUnity.Courses
 {
-    public enum Course03Item { None, Dash, Bubble, Honey }
+    // Dash: speed burst. Bubble: shield against one hit. Honey: sticky puddle dropped behind.
+    // Balloon: water balloon that chases the kart just ahead. Rocket: 4 s of speed that rams karts aside, immune to hits.
+    // Cloud: a rain cloud over every kart ahead (3 s slow). TripleDash: three dashes.
+    public enum Course03Item { None, Dash, Bubble, Honey, Balloon, Rocket, Cloud, TripleDash }
+
+    // What hit a kart (Course03Drive.TakeHit). A bubble shield blocks one hit; a rocket is immune to all of them.
+    public enum Course03Hit { Honey, Balloon, Rocket, Cloud }
 
     // Online races route item decisions through the host (KartUnity.Online.OnlineRace implements this).
     public interface ICourse03ItemNet
@@ -11,6 +17,9 @@ namespace KartUnity.Courses
         void ClaimPod(Course03Drive kart, int pod);                                // a kart touched a visible pod
         void RequestHoney(Course03Drive kart, float station, float lateral);       // a kart used Honey
         void ReportHoneyHit(Course03Drive kart, int puddle, bool blocked);         // a kart drove into a puddle
+        void RequestBalloon(Course03Drive kart, float station, float lateral);     // a kart threw a water balloon
+        void ReportBalloonHit(Course03Drive kart, int balloon);                    // a balloon burst on a kart
+        void RequestCloud(Course03Drive kart);                                     // a kart sent a rain cloud ahead
     }
 
     // Item pods (star candies) across the road, honey puddles dropped on it, and the pick-up / hit rules.
@@ -37,8 +46,51 @@ namespace KartUnity.Courses
         public int PuddleCount => puddles.Count;
         public IEnumerable<Puddle> Puddles => puddles;
 
+        // Water balloons: they fly along the road faster than any kart, drift to the target's lane and home in on it
+        // for the last few metres. Every peer flies them from the same start (host clock); the kart that gets hit
+        // decides the hit on its own PC.
+        public class Balloon { public int id, shooter, target; public float station, lateral, launchedAt; public Vector3 position; public bool homing; public Transform visual; }
+        readonly List<Balloon> balloons = new List<Balloon>();
+        int nextBalloon = 1;
+        public Mesh balloonMesh;
+        public Material balloonMaterial;
+        public const float BalloonSpeed = 38f, BalloonLife = 9f, BalloonReach = 1.35f;
+        public int BalloonCount => balloons.Count;
+        public IEnumerable<Vector3> BalloonPositions { get { foreach (var b in balloons) yield return b.position; } }
+
+        // Item odds by race position: f = 0 leader .. 1 last. Leaders get defence and traps, the back gets catch-up items.
+        static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket };
+        static readonly float[,] Odds =
+        {   // leader, middle, last
+            { 20, 18, 10 },   // Dash
+            { 28, 12,  4 },   // Bubble
+            { 34, 14,  4 },   // Honey
+            { 18, 24, 16 },   // Balloon
+            {  0, 16, 22 },   // TripleDash
+            {  0,  8, 20 },   // Cloud
+            {  0,  8, 24 },   // Rocket
+        };
+
+        public static float Weight(Course03Item item, float f)
+        {
+            int i = System.Array.IndexOf(Pool, item);
+            if (i < 0) return 0f;
+            f = Mathf.Clamp01(f);
+            return f < .5f ? Mathf.Lerp(Odds[i, 0], Odds[i, 1], f * 2f) : Mathf.Lerp(Odds[i, 1], Odds[i, 2], f * 2f - 1f);
+        }
+
+        public static Course03Item Roll(float f, System.Random dice)
+        {
+            float total = 0f;
+            foreach (var item in Pool) total += Weight(item, f);
+            double pick = dice.NextDouble() * total;
+            foreach (var item in Pool) { pick -= Weight(item, f); if (pick < 0) return item; }
+            return Course03Item.Dash;
+        }
+
         void Update()
         {
+            FlyBalloons();
             float t = Time.time;
             foreach (var pod in pods)
             {
@@ -140,8 +192,101 @@ namespace KartUnity.Courses
 
         public bool HitHoney(float station, float lateral, float time) => HitHoneyId(station, lateral, time) >= 0;
 
+        // ------------------------------------------------------------------ water balloons
+        public int LaunchBalloon(int shooter, int target, float station, float lateral, float time)
+        {
+            int id = nextBalloon++;
+            SpawnBalloon(id, shooter, target, station, lateral, time);
+            return id;
+        }
+
+        public void SpawnBalloon(int id, int shooter, int target, float station, float lateral, float launchedAt)
+        {
+            if (balloons.Exists(b => b.id == id)) return;
+            nextBalloon = Mathf.Max(nextBalloon, id + 1);
+            var b = new Balloon { id = id, shooter = shooter, target = target, station = station, lateral = lateral, launchedAt = launchedAt };
+            b.position = BalloonTrackPoint(station, lateral, 0f);
+            if (balloonMesh && balloonMaterial)
+            {
+                var go = new GameObject("Water balloon " + id, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(transform, false);
+                go.GetComponent<MeshFilter>().sharedMesh = balloonMesh;
+                var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = balloonMaterial; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                go.transform.localScale = Vector3.one * .48f;
+                go.transform.position = b.position;
+                b.visual = go.transform;
+            }
+            balloons.Add(b);
+        }
+
+        Vector3 BalloonTrackPoint(float station, float lateral, float age)
+        {
+            Vector3 right = Vector3.Cross(Vector3.up, course.Forward(station)).normalized;
+            Vector3 p = course.Sample(station) + right * lateral;
+            p.y = course.SurfaceHeight(station, lateral) + .75f + .12f * Mathf.Sin(age * 9f);
+            return p;
+        }
+
+        void FlyBalloons()
+        {
+            float dt = Time.deltaTime;
+            for (int i = balloons.Count - 1; i >= 0; i--)
+            {
+                var b = balloons[i];
+                float age = now - b.launchedAt;
+                if (age > BalloonLife) { Pop(b, false); balloons.RemoveAt(i); continue; }
+                if (age < 0f) continue;
+                var target = b.target >= 0 ? KartField.Slot(b.target) : null;
+                if (target != null && !b.homing)
+                {
+                    float gap = Mathf.DeltaAngle((b.station + BalloonSpeed * age) * 360f / course.Length, target.Station * 360f / course.Length) * course.Length / 360f;
+                    if (gap < 8f && gap > -4f) b.homing = true;
+                    else b.lateral = Mathf.MoveTowards(b.lateral, Mathf.Clamp(target.Side, -6f, 6f), 3.5f * dt);
+                }
+                if (b.homing && target != null) b.position = Vector3.MoveTowards(b.position, target.Position + Vector3.up * .6f, (BalloonSpeed + 6f) * dt);
+                else b.position = BalloonTrackPoint(b.station + BalloonSpeed * age, b.lateral, age);
+                if (b.visual)
+                {
+                    b.visual.position = b.position;
+                    float wobble = 1f + .08f * Mathf.Sin(age * 14f);
+                    b.visual.localScale = new Vector3(.48f * wobble, .48f / wobble, .48f * wobble);
+                }
+                if (dt > 0f && Random.value < .5f) Course03Fx.Emit(b.position + Random.insideUnitSphere * .2f, Vector3.up * .4f, new Color(.55f, .8f, 1f), .22f, .3f, 2f);
+            }
+        }
+
+        void Pop(Balloon b, bool hit)
+        {
+            if (b.visual) Destroy(b.visual.gameObject);
+            Course03Fx.Burst(b.position, new Color(.5f, .78f, 1f), hit ? 22 : 10, hit ? 6f : 3.5f, .42f, .55f, 2.5f, 9f);
+        }
+
+        // Id of a balloon (not thrown by `slot`) that reached the kart at `position`, removed here, or -1.
+        public int HitBalloon(int slot, Vector3 position)
+        {
+            for (int i = 0; i < balloons.Count; i++)
+            {
+                var b = balloons[i];
+                if (b.shooter == slot && now - b.launchedAt < 3f) continue;   // never your own throw, unless it came round again
+                if (now < b.launchedAt) continue;
+                if ((b.position - (position + Vector3.up * .6f)).sqrMagnitude > BalloonReach * BalloonReach) continue;
+                Pop(b, true); balloons.RemoveAt(i);
+                return b.id;
+            }
+            return -1;
+        }
+
+        public void RemoveBalloon(int id)
+        {
+            int i = balloons.FindIndex(b => b.id == id);
+            if (i < 0) return;
+            Pop(balloons[i], true); balloons.RemoveAt(i);
+        }
+
         public void ClearHazards()
         {
+            foreach (var b in balloons) if (b.visual) Destroy(b.visual.gameObject);
+            balloons.Clear();
             foreach (var p in puddles) if (p.visual) Destroy(p.visual.gameObject);
             puddles.Clear();
             foreach (var pod in pods) { pod.hiddenUntil = 0f; pod.claimLock = 0f; }

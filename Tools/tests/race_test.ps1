@@ -13,7 +13,7 @@ if (Test-Path $W) { Remove-Item -Recurse -Force $W }
 New-Item -ItemType Directory $W | Out-Null
 function Start-Peer($name, [string[]]$extra) {
   $a = @('-batchmode', '-nographics', '-kart-port', "$Port", '-kart-bot', '-kart-laps', "$Laps", '-kart-name', $name,
-         '-kart-results', "`"$W\$name.json`"", '-kart-quit', '-logFile', "`"$W\$name.log`"") + $extra
+         '-kart-results', "`"$W\$name.json`"", '-kart-quit', '-kart-trace', '-logFile', "`"$W\$name.log`"") + $extra
   Start-Process -FilePath $Exe -ArgumentList $a -PassThru
 }
 if ($Scenario -eq 'solo') {
@@ -35,4 +35,4 @@ $deadline = (Get-Date).AddSeconds(240)
 foreach ($p in $all) { while (-not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 } }
 foreach ($p in @($all + $c2 | Where-Object { $_ })) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; "killed $($p.Id) (timeout)" } }
 Get-ChildItem $W -Filter *.json | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName }
-Get-ChildItem $W -Filter *.log | ForEach-Object { $hits = Select-String -Path $_.FullName -Pattern 'Exception|\[Online\] race|error' | Select-Object -First 6; if ($hits) { "-- $($_.Name)"; $hits | ForEach-Object { $_.Line } } }
+Get-ChildItem $W -Filter *.log | ForEach-Object { $hits = Select-String -Path $_.FullName -Pattern 'Exception|\[Online\] race|\[Online\] fun|error' | Select-Object -First 6; if ($hits) { "-- $($_.Name)"; $hits | ForEach-Object { $_.Line } } }

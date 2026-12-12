@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using KartUnity.Courses;
 
 namespace KartUnity.Online
 {
@@ -12,21 +13,29 @@ namespace KartUnity.Online
         public float heading, speed, distance, lateral, slide;
         public byte laps, nextCheckpoint, flags;
         public sbyte steer;
+        public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
         public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
+        public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4;
         public int DriftTier => (flags >> 2) & 3;
         public bool Has(byte flag) => (flags & flag) != 0;
+        public bool HasFx(byte f) => (fx & f) != 0;
     }
 
-    // A kart driven on another PC: shows the received states 100 ms late, interpolated, so it moves smoothly.
-    // Late packets are bridged by extrapolating up to 0.2 s; large errors snap.
-    public class RemoteKart : MonoBehaviour
+    // A kart driven on another PC: interpolates the received states 100 ms late so it moves smoothly, then draws that pose
+    // moved ahead by the delay so it sits where its own PC has it now (bumps and slipstream use it).
+    // Late packets are bridged by extrapolating up to 0.2 s more; large errors snap.
+    // It is also a body in KartField, so local karts bump into it, draft behind it and aim balloons at it.
+    public class RemoteKart : MonoBehaviour, IKartBody
     {
         public Transform body;
         public Transform bubble;
         public Transform[] wheels;
         public TextMesh nameTag;
-        public KartUnity.Courses.Course03Track course;
+        public Course03Track course;
         public KartUnity.Garage.GarageRig rig;
+        public int raceSlot = -1;
+        public float weight = 1f;
+        public Material propMaterial;                     // pastel vertex-colour material (Course03Items.material); null = no props
         public const double Delay = .1, MaxExtrapolation = .2;
         readonly List<KartNetState> buffer = new List<KartNetState>();
         Quaternion[] wheelRest;
@@ -36,11 +45,48 @@ namespace KartUnity.Online
         public int Received { get; private set; }
         public double LargestGap { get; private set; }
 
+        // Shown heading and speed (Velocity), item props and particle debts.
+        float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt;
+        bool wasSpinning;
+        Transform rocketProp, cloudProp;
+        static readonly Color[] TierColor = { Color.white, new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
+
+        // IKartBody: position as drawn here, race order from the newest state.
+        public int RaceSlot => raceSlot;
+        public Vector3 Position => transform.position;
+        public Vector3 Velocity => Quaternion.Euler(0, shownHeading, 0) * Vector3.forward * shownSpeed;
+        public float Weight => weight;
+        public float Progress => Received == 0 ? -1e4f : !course ? Latest.distance
+            : Latest.Has(KartNetState.LapStarted) ? Latest.laps * course.Length + Latest.distance : Latest.distance - course.Length;
+        public float Station => Latest.distance;
+        public float Side => Latest.lateral;
+        public bool Rocket => Latest.HasFx(KartNetState.FxRocket);
+
         void Awake()
         {
             wheelRest = new Quaternion[wheels?.Length ?? 0];
             for (int i = 0; i < wheelRest.Length; i++) wheelRest[i] = wheels[i].localRotation;
             if (body) bodyRest = body.localRotation;
+            shownHeading = transform.eulerAngles.y;
+            if (nameTag) tagY = nameTag.transform.localPosition.y;
+            if (propMaterial)
+            {
+                rocketProp = Prop("Rocket candy", KartProps.Rocket(), new Vector3(0, .5f, -1.25f));   // same spots as Course03Drive
+                cloudProp = Prop("Rain cloud", KartProps.Cloud(), new Vector3(0, 2.7f, 0));
+            }
+        }
+
+        void OnEnable() { if (!KartField.All.Contains(this)) KartField.All.Add(this); }
+        void OnDisable() => KartField.All.Remove(this);
+
+        Transform Prop(string name, Mesh mesh, Vector3 at)
+        {
+            var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(transform, false); go.transform.localPosition = at;
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.GetComponent<MeshRenderer>(); r.sharedMaterial = propMaterial; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            go.SetActive(false);
+            return go.transform;
         }
 
         public void Push(KartNetState s)
@@ -66,8 +112,7 @@ namespace KartUnity.Online
             {
                 a = b = buffer[buffer.Count - 1];
                 float ahead = (float)System.Math.Min(t - a.time, MaxExtrapolation);
-                var p = a.position + Quaternion.Euler(0, a.heading, 0) * Vector3.forward * (a.speed * ahead);
-                Apply(p, a.heading, a, Time.deltaTime);
+                Apply(Present(a.position, a.heading, a.speed, a.distance, a.lateral, ahead), a.heading, a, Time.deltaTime);
                 return;
             }
             else
@@ -75,24 +120,95 @@ namespace KartUnity.Online
                 for (int i = 1; i < buffer.Count; i++)
                     if (buffer[i].time >= t) { a = buffer[i - 1]; b = buffer[i]; k = (float)((t - a.time) / (b.time - a.time)); break; }
             }
-            Apply(Vector3.Lerp(a.position, b.position, k), Mathf.LerpAngle(a.heading, b.heading, k), k < .5f ? a : b, Time.deltaTime);
+            float heading = Mathf.LerpAngle(a.heading, b.heading, k), speed = Mathf.Lerp(a.speed, b.speed, k);
+            Apply(Present(Vector3.Lerp(a.position, b.position, k), heading, speed, Mathf.Lerp(a.distance, b.distance, Mathf.Abs(b.distance - a.distance) < 50f ? k : 0f), Mathf.Lerp(a.lateral, b.lateral, k), 0f),
+                heading, k < .5f ? a : b, Time.deltaTime);
+        }
+
+        // The smooth pose is 100 ms old; move it ahead along its heading by that delay (plus any extrapolation) so the kart is
+        // drawn, bumped and drafted where its own PC has it now. Height follows the road at the new spot.
+        Vector3 Present(Vector3 position, float heading, float speed, float distance, float lateral, float extra)
+        {
+            float lead = (float)Delay + extra;
+            Vector3 p = position + Quaternion.Euler(0, heading, 0) * Vector3.forward * (speed * lead);
+            if (course) p.y = course.SurfaceHeight(distance + speed * lead, lateral) + .015f;
+            return p;
         }
 
         void Apply(Vector3 target, float heading, KartNetState s, float dt)
         {
             Vector3 now = transform.position;
             float error = Vector3.Distance(now, target);
-            Vector3 p = error > 3f ? target : Vector3.Lerp(now, target, 1f - Mathf.Exp(-dt / .05f));
+            Vector3 p = error > 3f ? target : Vector3.Lerp(now, target, 1f - Mathf.Exp(-dt / .035f));
             Vector3 forward = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             Vector3 normal = course ? course.SurfaceNormal(s.distance, s.lateral) : Vector3.up;   // pitch and roll follow the hill road
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal));
+            shownHeading = heading; shownSpeed = s.speed;
             roll += s.speed * dt / .247f * Mathf.Rad2Deg;
             for (int i = 0; i < wheelRest.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);
             if (rig) rig.Tick(s.speed, s.steer / 100f, dt);
             float spin = s.Has(KartNetState.Spinning) ? Time.time * 720f : 0f;
             if (body) body.localRotation = Quaternion.Euler(0, s.slide + spin, 0) * bodyRest;
             if (bubble && bubble.gameObject.activeSelf != s.Has(KartNetState.Shield)) bubble.gameObject.SetActive(s.Has(KartNetState.Shield));
+            Effects(s, dt);
             if (nameTag && Camera.main) nameTag.transform.rotation = Quaternion.LookRotation(nameTag.transform.position - Camera.main.transform.position);
+        }
+
+        // Props and particles from the shown state: rocket candy + flame, rain cloud + rain, drift sparks by tier,
+        // boost puffs, slipstream wind and a splash of stars when a spin starts.
+        void Effects(KartNetState s, float dt)
+        {
+            bool rocket = s.HasFx(KartNetState.FxRocket), cloud = s.HasFx(KartNetState.FxCloud), spinning = s.Has(KartNetState.Spinning);
+            if (rocketProp && rocketProp.gameObject.activeSelf != rocket) rocketProp.gameObject.SetActive(rocket);
+            if (cloudProp)
+            {
+                if (cloudProp.gameObject.activeSelf != cloud) cloudProp.gameObject.SetActive(cloud);
+                if (cloud) cloudProp.localPosition = new Vector3(0, 2.7f + .1f * Mathf.Sin(Time.time * 3f), 0);
+                if (nameTag) { var t = nameTag.transform.localPosition; t.y = tagY + (cloud ? 1.1f : 0f); nameTag.transform.localPosition = t; }   // keep the tag above the cloud
+            }
+            if (spinning && !wasSpinning)
+            {
+                Vector3 at = transform.position + Vector3.up * .8f;
+                Course03Fx.Burst(at, new Color(1f, .88f, .3f), 9, 4f, .3f, .55f);
+                Course03Fx.Burst(at, new Color(.5f, .78f, 1f), 10, 3.5f, .36f, .5f, 2.5f, 9f);
+            }
+            wasSpinning = spinning;
+            if (dt <= 0f || !Course03Fx.material) return;
+
+            Vector3 fwd = transform.forward, right = transform.right, vel = Velocity;
+            bool drifting = s.Has(KartNetState.Drifting);
+            int tier = drifting ? s.DriftTier : 0;
+            for (int n = Due(ref driftDebt, drifting ? (tier > 0 ? 90f : 30f) : 0f, dt); n > 0; n--)
+            {
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
+                    -fwd * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + right * side * Random.Range(.2f, 1.2f),
+                    TierColor[tier], tier > 0 ? .34f + .06f * tier : .16f, tier > 0 ? .3f : .2f);
+            }
+            for (int n = Due(ref boostDebt, s.Has(KartNetState.Boosting) && !drifting && !rocket ? 40f : 0f, dt); n > 0; n--)
+            {
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
+                    -fwd * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + right * side * Random.Range(.2f, 1.2f),
+                    new Color(1f, .78f, .35f), .5f, .32f);
+            }
+            for (int n = Due(ref flameDebt, rocket ? 55f : 0f, dt); n > 0; n--)   // short flame: the dots keep most of the kart's speed
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(Random.Range(-.1f, .1f), .5f, -1.85f)), vel * .65f - fwd * Random.Range(2f, 4f) + Random.insideUnitSphere * .6f,
+                    Random.value < .5f ? new Color(1f, .45f, .66f) : new Color(1f, .7f, .3f), Random.Range(.28f, .42f), .24f, -1f);
+            for (int n = Due(ref windDebt, s.HasFx(KartNetState.FxDraft) ? 25f : 0f, dt); n > 0; n--)
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(Random.Range(-1f, 1f), Random.Range(.3f, 1.3f), 2.2f)), vel - fwd * Random.Range(14f, 20f),
+                    new Color(.8f, .9f, 1f, .6f), .12f, .25f, 0f);
+            for (int n = Due(ref rainDebt, cloud ? 40f : 0f, dt); n > 0; n--)   // drops keep up with the kart so the rain stays under the cloud
+                Course03Fx.Emit(transform.position + new Vector3(Random.Range(-.8f, .8f), 2.45f, Random.Range(-.6f, .6f)), vel + Vector3.down * 5f, new Color(.55f, .7f, 1f), .14f, .4f, 4f);
+        }
+
+        // Whole particles due this frame at `rate` per second; the fraction carries over.
+        static int Due(ref float debt, float rate, float dt)
+        {
+            if (rate <= 0f) { debt = 0f; return 0; }
+            debt += rate * dt;
+            int n = (int)debt; debt -= n;
+            return Mathf.Min(n, 6);
         }
     }
 }

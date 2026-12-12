@@ -51,6 +51,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
+        const int WireRevision = 2;              // bump when messages, state fields or item ids change
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -79,12 +80,13 @@ namespace KartUnity.Online
         System.Random dice = new System.Random();
         UnityTransport transport;
         ISession session;
-        int nextPuddle = 1;
+        int nextPuddle = 1, nextBalloon = 1;
+        readonly HashSet<int> burstBalloons = new HashSet<int>();   // host: balloon hits already relayed
         string playerName = "Player";
         bool handlersRegistered;
 
         // Host statistics for tests and the results file.
-        int claims, grants, honeySpawned, honeyHits, takeovers;
+        int claims, grants, honeySpawned, honeyHits, takeovers, balloonsThrown, balloonHits, clouds;
 
         NetworkManager Net => NetworkManager.Singleton;
         bool IsHost => Net && Net.IsServer;
@@ -99,6 +101,10 @@ namespace KartUnity.Online
             playerName = Arg("-kart-name") ?? PlayerPrefs.GetString("kart.name", "Player" + UnityEngine.Random.Range(10, 99));
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             if (ushort.TryParse(Arg("-kart-port"), out ushort port)) lanPort = port;
+            trace = Flag("-kart-trace");
+            // Shared effect dots and the water balloon look (not set in the scenes).
+            if (sparkMaterial) Course03Fx.material = sparkMaterial;
+            if (items) { if (!items.balloonMesh) items.balloonMesh = bubbleMesh; if (!items.balloonMaterial) items.balloonMaterial = bubbleMaterial; }
             if (!GameSession.FromMenu)
             {
                 GameSession.Load();
@@ -108,7 +114,7 @@ namespace KartUnity.Online
         }
 
         GameMode mode = GameMode.Online;
-        bool fromMenu, autostartLocal, paused;
+        bool fromMenu, autostartLocal, paused, trace;
         double pausedAt;
 
         void Start()
@@ -139,15 +145,15 @@ namespace KartUnity.Online
             var manager = go.AddComponent<NetworkManager>();
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
                 // Scene management is disabled. Refuse peers on a different track before streaming transforms.
-                ProtocolVersion = course.CourseId switch
+                // Course number + wire revision: peers on another track or an older build (no bumps, balloons, clouds) are refused.
+                ProtocolVersion = (ushort)(WireRevision * 100 + course.CourseId switch
                 {
-                    "course01" => (ushort)1, "course02" => (ushort)2,
-                    "course04" => (ushort)4, "course05" => (ushort)5,
-                    "course06" => (ushort)6, "course07" => (ushort)7,
-                    "course08" => (ushort)8, "course09" => (ushort)9,
-                    "course10" => (ushort)10,
-                    _ => (ushort)0 // Keep the original course03 handshake.
-                },
+                    "course01" => 1, "course02" => 2, "course03" => 3,
+                    "course04" => 4, "course05" => 5,
+                    "course06" => 6, "course07" => 7,
+                    "course08" => 8, "course09" => 9, "course10" => 10,
+                    _ => 0
+                }),
                 EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };
         }
 
@@ -356,6 +362,9 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("c", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
             m.RegisterNamedMessageHandler("h", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostHoney(station, lateral); });
             m.RegisterNamedMessageHandler("x", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(puddle); });
+            m.RegisterNamedMessageHandler("b", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostBalloon(slot, station, lateral); });
+            m.RegisterNamedMessageHandler("bx", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int id); if (Owns(sender, slot)) HostBalloonHit(id); });
+            m.RegisterNamedMessageHandler("k", (sender, r) => { r.ReadValueSafe(out byte slot); if (Owns(sender, slot)) HostCloud(slot); });
             // Both: kart states (client -> host -> other clients)
             m.RegisterNamedMessageHandler("s", (sender, r) => { Heard(sender); ReceiveState(sender, ReadState(ref r)); });
             // Client side
@@ -367,6 +376,14 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("ph", (sender, r) => { r.ReadValueSafe(out short pod); r.ReadValueSafe(out float until); items.HidePod(pod, until); });
             m.RegisterNamedMessageHandler("hs", (sender, r) => { r.ReadValueSafe(out int id); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float armed); items.SpawnHoney(id, station, lateral, armed); });
             m.RegisterNamedMessageHandler("hr", (sender, r) => { r.ReadValueSafe(out int id); items.RemoveHoney(id); });
+            m.RegisterNamedMessageHandler("bs", (sender, r) =>
+            {
+                r.ReadValueSafe(out int id); r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out int target);
+                r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float t0);
+                if (State == Phase.Countdown || State == Phase.Racing || State == Phase.Results) items.SpawnBalloon(id, shooter, target, station, lateral, t0);
+            });
+            m.RegisterNamedMessageHandler("br", (sender, r) => { r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
+            m.RegisterNamedMessageHandler("ks", (sender, r) => { r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out byte mask); ApplyCloud(shooter, mask); });
             m.RegisterNamedMessageHandler("st", (sender, r) => standings = ReadStandings(ref r));
             m.RegisterNamedMessageHandler("end", (sender, r) => { standings = ReadStandings(ref r); EndRace(); });
             m.RegisterNamedMessageHandler("lob", (sender, r) => BackToLobbyLocal());
@@ -382,6 +399,7 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.slot); w.WriteValueSafe(s.time); w.WriteValueSafe(s.position);
             w.WriteValueSafe(s.heading); w.WriteValueSafe(s.speed); w.WriteValueSafe(s.distance); w.WriteValueSafe(s.lateral); w.WriteValueSafe(s.slide);
             w.WriteValueSafe(s.laps); w.WriteValueSafe(s.nextCheckpoint); w.WriteValueSafe(s.flags); w.WriteValueSafe(s.steer);
+            w.WriteValueSafe(s.fx);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -390,6 +408,7 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.slot); r.ReadValueSafe(out s.time); r.ReadValueSafe(out s.position);
             r.ReadValueSafe(out s.heading); r.ReadValueSafe(out s.speed); r.ReadValueSafe(out s.distance); r.ReadValueSafe(out s.lateral); r.ReadValueSafe(out s.slide);
             r.ReadValueSafe(out s.laps); r.ReadValueSafe(out s.nextCheckpoint); r.ReadValueSafe(out s.flags); r.ReadValueSafe(out s.steer);
+            if (r.TryBeginRead(1)) r.ReadValue(out s.fx);   // last: a peer without effects sends none
             return s;
         }
 
@@ -501,6 +520,13 @@ namespace KartUnity.Online
                 var k = slots[localSlot].kart;
                 newRecord = GameSession.Record(CourseId, laps, slots[localSlot].finishTime, k ? k.BestLap : 0f);
             }
+            if (IsHost)
+            {
+                // Summary over the karts this PC simulated (headless tests grep this line).
+                var mine = slots.Where(s => s.kart).Select(s => s.kart).ToList();
+                Debug.Log($"[Online] fun: bumps={mine.Sum(x => x.Bumps)} balloons={balloonsThrown} clouds={clouds} slip={mine.Sum(x => x.SlipBoosts)} starts={mine.Sum(x => x.StartBoosts)}" +
+                          $" stalls={mine.Sum(x => x.StartStalls)} balloonHits={balloonHits} rocketRams={mine.Sum(x => x.RocketRams)}");
+            }
             WriteResults();
         }
 
@@ -517,6 +543,7 @@ namespace KartUnity.Online
         void BackToLobbyLocal()
         {
             ClearKarts();
+            items.ClearHazards();   // balloons only fly during a race; none may wait in the lobby
             for (int i = 0; i < maxSlots; i++) if (slots[i].cpu && slots[i].owner == NoOwner) { slots[i].cpu = false; slots[i].name = ""; }
             if (mode == GameMode.Local) for (int i = 1; i < maxSlots; i++) if (slots[i].local) { slots[i] = new Slot(); }
             State = Phase.Lobby;
@@ -535,9 +562,18 @@ namespace KartUnity.Online
             if (chaseCamera) chaseCamera.rect = new Rect(0, 0, 1, 1);
         }
 
-        double lastFrame;
+        double lastFrame, lastTrace;
         void Update()
         {
+            if (trace && (State == Phase.Racing) && LocalNow - lastTrace > 5.0)
+            {
+                lastTrace = LocalNow;   // -kart-trace: where every kart this PC simulates is, for headless tests
+                Debug.Log("[Trace] t=" + (HostNow - startHostTime).ToString("0.0") + " " + string.Join(" | ", Enumerable.Range(0, maxSlots).Where(i => slots[i].kart).Select(i =>
+                {
+                    var k = slots[i].kart;
+                    return $"P{i + 1} lap {k.CompletedLaps} d {k.Distance:0} v {k.Speed:0.0} lat {k.Lateral:0.0} bumps {k.Bumps}{(k.Spinning ? " spin" : "")}{(k.Stalled ? " stall" : "")}{(k.Clouded ? " cloud" : "")}";
+                })));
+            }
             if (lastFrame > 0 && LocalNow - lastFrame > 1.0) Debug.Log($"[Online] frame stall {LocalNow - lastFrame:0.00}s at t={HostNow - startHostTime:0.00}");
             lastFrame = LocalNow;
             if (Net && Net.IsListening && !IsHost && LocalNow - lastPing > (State == Phase.Lobby || State == Phase.Results ? .4 : 1.0)) Ping();
@@ -566,7 +602,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                if (s.kart) s.kart.frozen = clock < 0f;
+                if (s.kart) { s.kart.frozen = clock < 0f; s.kart.raceClock = clock; }
                 if (s.remote) s.remote.Show(now);
             }
             for (int i = 0; i < maxSlots; i++)
@@ -597,11 +633,15 @@ namespace KartUnity.Online
             if (k.Boosting) flags |= KartNetState.Boosting;
             if (k.Spinning) flags |= KartNetState.Spinning;
             if (k.ShieldTime > 0f) flags |= KartNetState.Shield;
+            byte fx = 0;
+            if (k.Rocket) fx |= KartNetState.FxRocket;
+            if (k.Clouded) fx |= KartNetState.FxCloud;
+            if (k.Drafting) fx |= KartNetState.FxDraft;
             return new KartNetState
             {
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,
                 distance = k.Distance, lateral = k.Lateral, slide = k.SlideAngle, laps = (byte)k.CompletedLaps, nextCheckpoint = (byte)k.NextCheckpoint, flags = flags,
-                steer = (sbyte)Mathf.RoundToInt(Mathf.Clamp(k.SteerInput, -1f, 1f) * 100f),
+                steer = (sbyte)Mathf.RoundToInt(Mathf.Clamp(k.SteerInput, -1f, 1f) * 100f), fx = fx,
             };
         }
 
@@ -697,6 +737,41 @@ namespace KartUnity.Online
             else ToHost("x", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe(puddle); w.WriteValueSafe(blocked); });
         }
 
+        public void RequestBalloon(Course03Drive kart, float station, float lateral)
+        {
+            int slot = SlotOf(kart);
+            if (slot < 0) return;
+            if (IsHost) HostBalloon(slot, station, lateral);
+            else ToHost("b", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe(station); w.WriteValueSafe(lateral); });
+        }
+
+        public void ReportBalloonHit(Course03Drive kart, int balloon)
+        {
+            int slot = SlotOf(kart);
+            if (slot < 0) return;
+            if (IsHost) HostBalloonHit(balloon);
+            else ToHost("bx", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe(balloon); });
+        }
+
+        public void RequestCloud(Course03Drive kart)
+        {
+            int slot = SlotOf(kart);
+            if (slot < 0) return;
+            if (IsHost) HostCloud(slot);
+            else ToHost("k", (ref FastBufferWriter w) => w.WriteValueSafe((byte)slot));
+        }
+
+        // 0 = leading .. 1 = last, from the standings (progress order before the first standings update).
+        float RankFraction(int slot)
+        {
+            var active = Enumerable.Range(0, maxSlots).Where(i => slots[i].Active).ToList();
+            int n = active.Count;
+            if (n <= 1) return 0f;
+            int p = standings.FindIndex(e => e.Item1 == slot) + 1;
+            if (p <= 0) { float mine = Progress(slots[slot]); p = 1 + active.Count(i => i != slot && Progress(slots[i]) > mine); }
+            return Mathf.Clamp01((p - 1f) / (n - 1f));
+        }
+
         void HostClaim(int slot, int pod)
         {
             claims++;
@@ -705,7 +780,7 @@ namespace KartUnity.Online
             float until = now + items.respawnSeconds;
             items.HidePod(pod, until);
             ToClients("ph", (ref FastBufferWriter w) => { w.WriteValueSafe((short)pod); w.WriteValueSafe(until); });
-            var item = (Course03Item)(1 + dice.Next(3));
+            var item = Course03Items.Roll(RankFraction(slot), dice);   // leaders get defence, the back gets catch-up items
             grants++;
             var s = slots[slot];
             if (s.kart) s.kart.GrantItem(item);
@@ -726,6 +801,55 @@ namespace KartUnity.Online
             ToClients("hr", (ref FastBufferWriter w) => w.WriteValueSafe(puddle));
         }
 
+        // A water balloon flies at the nearest racer ahead of the thrower (none when leading); every peer flies it from t0.
+        void HostBalloon(int slot, float station, float lateral)
+        {
+            float mine = Progress(slots[slot]), best = float.PositiveInfinity;
+            int target = -1;
+            for (int i = 0; i < maxSlots; i++)
+            {
+                if (i == slot || !slots[i].Active || slots[i].finished) continue;
+                float p = Progress(slots[i]);
+                if (p > mine && p < best) { best = p; target = i; }
+            }
+            int id = nextBalloon++; float t0 = items.now; balloonsThrown++;
+            items.SpawnBalloon(id, slot, target, station, lateral, t0);
+            ToClients("bs", (ref FastBufferWriter w) =>
+            {
+                w.WriteValueSafe(id); w.WriteValueSafe((byte)slot); w.WriteValueSafe(target);
+                w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(t0);
+            });
+        }
+
+        // The PC of the kart that got hit decides it; everyone else just pops the balloon.
+        void HostBalloonHit(int id)
+        {
+            if (!burstBalloons.Add(id)) return;          // two karts reported the same balloon
+            balloonHits++;
+            items.RemoveBalloon(id);
+            ToClients("br", (ref FastBufferWriter w) => w.WriteValueSafe(id));
+        }
+
+        // A rain cloud over every racer ahead of the shooter; each PC rains on the karts it simulates.
+        void HostCloud(int shooter)
+        {
+            float mine = Progress(slots[shooter]);
+            byte mask = 0;
+            for (int i = 0; i < maxSlots && i < 8; i++)
+                if (i != shooter && slots[i].Active && !slots[i].finished && Progress(slots[i]) > mine) mask |= (byte)(1 << i);
+            clouds++;
+            ToClients("ks", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)shooter); w.WriteValueSafe(mask); });
+            ApplyCloud(shooter, mask);
+        }
+
+        void ApplyCloud(int shooter, byte mask)
+        {
+            for (int i = 0; i < maxSlots && i < 8; i++)
+                if ((mask & (1 << i)) != 0 && slots[i].kart) slots[i].kart.TakeHit(Course03Hit.Cloud);
+            var k = shooter >= 0 && shooter < maxSlots ? slots[shooter].kart : null;
+            if (k && k.humanInput) k.Flash(mask == 0 ? "먹구름: 앞에 아무도 없음" : "먹구름 발사!", new Color(.55f, .6f, .72f));
+        }
+
         // ------------------------------------------------------------------ karts
         Course03Drive SpawnDrive(int slot, bool human)
         {
@@ -740,6 +864,7 @@ namespace KartUnity.Online
             var drive = root.AddComponent<Course03Drive>();
             drive.course = course; drive.items = items; drive.spawn = spawn; drive.cameraFloor = cameraFloor;
             drive.body = visual.transform; drive.bubble = MakeBubble(root.transform);
+            drive.raceSlot = slot;
             KartRoster.Apply(drive, s.driver, s.vehicle);
             if (rig) drive.visualTick = rig.Tick;
             bool bot = human && Flag("-kart-bot");
@@ -759,6 +884,8 @@ namespace KartUnity.Online
             float[] cpuPace = { 16.0f, 18.2f, 20.6f };
             float pace = bot ? 17f : (mode == GameMode.Solo || mode == GameMode.Local ? cpuPace[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : 18.5f) + slot * .4f;
             if (!human || bot) drive.autopilot = Autopilot(slot, Mathf.Min(pace, drive.topSpeed - .5f));
+            float[] startChance = { .3f, .5f, .7f };   // CPU start dash odds by level; online CPUs and test bots .5
+            drive.cpuStartChance = !bot && (mode == GameMode.Solo || mode == GameMode.Local) ? startChance[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : .5f;
             if (rig) { drive.wheels = new Transform[0]; drive.frontSteering = new Transform[0]; drive.steeringWheel = null; }
             else
             {
@@ -783,6 +910,7 @@ namespace KartUnity.Online
             if (rig) rig.SetBodyColor(PaintColor(s.paint)); else Tint(visual, slot);
             var remote = root.AddComponent<RemoteKart>();
             remote.course = course; remote.body = visual.transform; remote.bubble = MakeBubble(root.transform); remote.rig = rig;
+            remote.raceSlot = slot; remote.weight = KartRoster.For(s.driver, s.vehicle).weight; remote.propMaterial = items ? items.material : null;
             remote.wheels = rig ? new Transform[0] : visual.GetComponentsInChildren<Transform>(true).Where(x => x.name.Contains("Wheel_") && !x.name.Contains("Mesh") && !x.GetComponent<MeshFilter>()).ToArray();
             var tag = new GameObject("Name tag").AddComponent<TextMesh>();
             tag.transform.SetParent(root.transform, false); tag.transform.localPosition = new Vector3(0, 2.3f, 0);
@@ -820,22 +948,41 @@ namespace KartUnity.Online
         }
 
         // CPU driving: follow a lane of the centreline, slow for corners, use items after a short wait.
+        // Lanes are 1.6 m or more apart so CPUs side by side do not rub; a kart in the way is passed on the roomier side.
         Func<Course03Drive, KartSlotInput> Autopilot(int slot, float pace)
         {
-            float lane = new[] { -1.4f, 1.4f, -.3f, .6f }[slot % 4];
-            float holding = 0f;
+            float lane = new[] { 2.4f, -2.4f, .8f, -.8f }[slot % 4];   // same side as the grid box (P1 and P3 start on the right)
+            float holding = 0f, dodge = 0f;
             return k =>
             {
                 float look = Mathf.Lerp(4.2f, 8.8f, Mathf.Clamp01(k.Speed / 20));
                 float ahead = k.Distance + look;
-                Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * lane;
+                Vector3 fwd = Vector3.ProjectOnPlane(k.transform.forward, Vector3.up).normalized, side = Vector3.Cross(Vector3.up, fwd);
+                float want = 0f;
+                foreach (var other in KartField.All)
+                {
+                    if (ReferenceEquals(other, k)) continue;
+                    Vector3 rel = other.Position - k.transform.position;
+                    if (Mathf.Abs(rel.y) > 2f) continue;
+                    float along = Vector3.Dot(rel, fwd), across = Vector3.Dot(rel, side);
+                    if (along < .5f || along > 9f || Mathf.Abs(across) > 1.7f) continue;
+                    want = across > .2f ? -2.2f : across < -.2f ? 2.2f : lane > 0f ? -2.2f : 2.2f;
+                    break;
+                }
+                dodge = Mathf.MoveTowards(dodge, want, 3f * Time.deltaTime);
+                float offset = Mathf.Clamp(lane + dodge, -4.6f, 4.6f);
+                Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * offset;
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
                 float corner = Vector3.Angle(course.Forward(k.Distance + 3), course.Forward(k.Distance + 19));
                 float target = Mathf.Lerp(pace, 8.5f, Mathf.Clamp01(corner / 61f));
                 bool ready = k.CurrentItem != Course03Item.None && !k.Rolling;
                 holding = ready ? holding + Time.deltaTime : 0f;
-                return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, item = ready && holding > 1.5f && Time.frameCount % 2 == 0 };
+                bool use = ready && holding > 1.5f && Time.frameCount % 2 == 0;
+                if (use && k.CurrentItem == Course03Item.Balloon && holding <= 4f && KartField.Ahead(k) == null) use = false;   // nobody to aim at yet
+                if (use && k.CurrentItem == Course03Item.Rocket && corner >= 25f) use = false;                                  // rockets on gentle road only
+                if (use) holding = 0f;   // one press, then wait again: a triple dash keeps the item for its next charge
+                return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, item = use };
             };
         }
 
@@ -853,7 +1000,9 @@ namespace KartUnity.Online
                 sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].remote).Select(i => $"{{\"slot\":{i},\"received\":{slots[i].remote.Received},\"largestGap\":{slots[i].remote.LargestGap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
                 var k = localSlot >= 0 ? slots[localSlot].kart : null;
                 sb.Append($"],\"itemsGranted\":{(k ? k.ItemsGranted : 0)},\"itemsUsed\":{(k ? k.ItemsUsed : 0)},\"honeyHits\":{(k ? k.HoneyHits : 0)},\"laps\":{(k ? k.CompletedLaps : 0)}");
-                if (IsHost) sb.Append($",\"host\":{{\"claims\":{claims},\"grants\":{grants},\"honeySpawned\":{honeySpawned},\"honeyHits\":{honeyHits},\"takeovers\":{takeovers}}}");
+                sb.Append($",\"bumps\":{(k ? k.Bumps : 0)},\"startBoosts\":{(k ? k.StartBoosts : 0)},\"startStalls\":{(k ? k.StartStalls : 0)},\"slipBoosts\":{(k ? k.SlipBoosts : 0)}");
+                sb.Append($",\"balloonHits\":{(k ? k.BalloonHits : 0)},\"cloudHits\":{(k ? k.CloudHits : 0)},\"rocketRams\":{(k ? k.RocketRams : 0)}");
+                if (IsHost) sb.Append($",\"host\":{{\"claims\":{claims},\"grants\":{grants},\"honeySpawned\":{honeySpawned},\"honeyHits\":{honeyHits},\"takeovers\":{takeovers},\"balloons\":{balloonsThrown},\"balloonHits\":{balloonHits},\"clouds\":{clouds}}}");
                 if (mode == GameMode.Local)
                 {
                     sb.Append(",\"local\":{\"takeovers\":").Append(localTakeovers).Append(",\"phonesAtEnd\":").Append(phone ? phone.ConnectedCount : 0).Append(",\"slots\":[");
@@ -861,7 +1010,7 @@ namespace KartUnity.Online
                     {
                         var kk = slots[i].kart; var cam = kk.chaseCamera;
                         string rect = cam ? $"[{cam.rect.x:0.##},{cam.rect.y:0.##},{cam.rect.width:0.##},{cam.rect.height:0.##}]".Replace(',', ';') : "null";
-                        return $"{{\"slot\":{i + 1},\"person\":{(kk.humanInput || slots[i].phoneSeen ? "true" : "false")},\"phoneMessages\":{(phone ? phone.Messages(i + 1) : 0)},\"keys\":\"{slots[i].keys}\",\"view\":\"{rect}\",\"finished\":{(slots[i].finished ? "true" : "false")},\"time\":{slots[i].finishTime.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}";
+                        return $"{{\"slot\":{i + 1},\"bumps\":{kk.Bumps},\"person\":{(kk.humanInput || slots[i].phoneSeen ? "true" : "false")},\"phoneMessages\":{(phone ? phone.Messages(i + 1) : 0)},\"keys\":\"{slots[i].keys}\",\"view\":\"{rect}\",\"finished\":{(slots[i].finished ? "true" : "false")},\"time\":{slots[i].finishTime.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}";
                     })));
                     sb.Append("]}");
                 }
@@ -1046,10 +1195,11 @@ namespace KartUnity.Online
             bool local = LocalPause;
             paused = on;
             if (!local) return;
-            foreach (var s in slots) if (s.kart) s.kart.frozen = on;
-            if (on) { pausedAt = LocalNow; Time.timeScale = 0f; AudioListener.pause = true; return; }
+            if (on) { foreach (var s in slots) if (s.kart) s.kart.frozen = true; pausedAt = LocalNow; Time.timeScale = 0f; AudioListener.pause = true; return; }
             double away = LocalNow - pausedAt;
             startHostTime += away;
+            bool beforeGo = HostNow - startHostTime < 0;   // resumed during the countdown: stay on the grid
+            foreach (var s in slots) if (s.kart) s.kart.frozen = beforeGo;
             if (firstFinish > 0) firstFinish += away;
             foreach (var s in slots) { if (s.hasState) s.last.time += away; if (s.crossAt >= 0) s.crossAt += away; }
             Time.timeScale = 1f; AudioListener.pause = false;
@@ -1225,7 +1375,7 @@ namespace KartUnity.Online
             if (mine)
             {
                 float best = GameSession.BestRace(CourseId, laps), bestLap = GameSession.BestLap(CourseId);
-                GameUi.Text(new Rect(x, ry + 4, w, 26), $"이번 최고 랩 {GameUi.Time(mine.BestLap)}   ·   드리프트 부스트 {mine.MiniBoostCount}회   ·   아이템 {mine.ItemsUsed}회", 14, GameUi.Ink);
+                GameUi.Text(new Rect(x, ry + 4, w, 26), $"이번 최고 랩 {GameUi.Time(mine.BestLap)}   ·   드리프트 부스트 {mine.MiniBoostCount}회   ·   아이템 {mine.ItemsUsed}회   ·   충돌 {mine.Bumps}회", 14, GameUi.Ink);
                 GameUi.Text(new Rect(x, ry + 30, w, 26), $"{laps}바퀴 최고 기록 {GameUi.Time(best)}   ·   코스 최고 랩 {GameUi.Time(bestLap)}", 14, GameUi.Muted);
             }
             if (mode != GameMode.Online)

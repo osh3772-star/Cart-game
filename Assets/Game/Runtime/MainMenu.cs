@@ -147,13 +147,14 @@ namespace KartUnity.Game
             GameUi.Text(new Rect(38, 190, 560, 28), $"{KartRoster.DriverNames[GameSession.Driver]}  ·  {KartRoster.DriverNotes[GameSession.Driver]}", 17, GameUi.Muted);
             GUI.DrawTexture(new Rect(110, 510, 420, 70), shadow);
             if (view) GUI.DrawTexture(new Rect(60, 200, 520, 434), view, ScaleMode.ScaleToFit, true);
-            string[] labels = { "최고 속도", "가속", "핸들링", "드리프트" };
-            float[] values = { KartRoster.SpeedBar(stats), KartRoster.AccelBar(stats), KartRoster.HandlingBar(stats), KartRoster.DriftBar(stats) };
-            for (int i = 0; i < 4; i++)
+            // 3 x 2 grid; weight is a trait rather than "more is better", so its bar is yellow.
+            string[] labels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
+            float[] values = { KartRoster.SpeedBar(stats), KartRoster.AccelBar(stats), KartRoster.HandlingBar(stats), KartRoster.DriftBar(stats), KartRoster.WeightBar(stats) };
+            for (int i = 0; i < labels.Length; i++)
             {
-                float x = 40 + (i % 2) * 280, y = 626 + (i / 2) * 28;
-                GameUi.Text(new Rect(x, y, 90, 22), labels[i], 14, GameUi.Ink, true);
-                GameUi.Bar(new Rect(x + 92, y + 6, 160, 10), values[i], GameUi.Mint);
+                float x = 40 + (i % 3) * 185, y = 626 + (i / 3) * 28;
+                GameUi.Text(new Rect(x, y, 70, 22), labels[i], 14, GameUi.Ink, true);
+                GameUi.Bar(new Rect(x + 72, y + 6, 100, 10), values[i], i == 4 ? GameUi.Sun : GameUi.Mint);
             }
 
             // Selection panel.
@@ -255,7 +256,7 @@ namespace KartUnity.Game
 
         void DrawControls()
         {
-            var r = new Rect(240, 120, 800, 480);
+            var r = new Rect(240, 110, 800, 500);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), new Color(0, 0, 0, .35f));
             GameUi.Fill(r, Color.white, 22);
             GameUi.Text(new Rect(r.x + 30, r.y + 20, 400, 40), "조작법", 26, GameUi.Ink, true);
@@ -273,7 +274,8 @@ namespace KartUnity.Game
             for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 76, 220, 26), head[c], 14, GameUi.Muted, true);
             for (int i = 0; i < rows.GetLength(0); i++)
                 for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 110 + i * 46, 230, 30), rows[i, c], 15, GameUi.Ink, c == 0);
-            GameUi.Text(new Rect(r.x + 30, r.yMax - 66, 740, 40), "드리프트: 달리면서 드리프트를 누른 채 방향을 넣으면 미끄러지며 불꽃이 파랑 → 주황 → 분홍으로 차오르고, 떼면 미니 부스트.", 13, GameUi.Muted);
+            GameUi.Text(new Rect(r.x + 30, r.yMax - 80, 740, 24), "드리프트: 꺾으며 누르다 떼면 부스트 · 출발 대시: GO 직전에 가속 (너무 이르면 헛바퀴) · 슬립스트림: 앞 카트 뒤 1초", 13, GameUi.Muted);
+            GameUi.Text(new Rect(r.x + 30, r.yMax - 52, 740, 24), "아이템: 대시 · 버블 · 꿀 · 물풍선 · 로켓 사탕 · 먹구름 · 트리플 대시 — 뒤처질수록 강한 아이템", 13, GameUi.Muted);
             if (GameUi.Button(new Rect(r.xMax - 130, r.y + 22, 100, 34), "닫기", GameUi.Ink, Color.white, 15)) showControls = false;
         }
     }
