@@ -21,8 +21,8 @@ namespace KartUnity.Game
     public class MainMenu : MonoBehaviour
     {
         public GarageCatalog catalog;
-        public Texture2D[] driverIcons = new Texture2D[4];
-        public Texture2D[] vehicleIcons = new Texture2D[8];
+        public Texture2D[] driverIcons = new Texture2D[KartRoster.DriverNames.Length];
+        public Texture2D[] vehicleIcons = new Texture2D[KartRoster.VehicleNames.Length];
         public Texture2D[] coursePreviews;
 
         const float W = 1280f, H = 720f;

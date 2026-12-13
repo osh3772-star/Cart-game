@@ -565,7 +565,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1;
-                if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, 3);
+                if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
                 if (i == localSlot || s.local) s.kart = SpawnDrive(i, true);
                 else if (IsHost && s.cpu) s.kart = SpawnDrive(i, false);

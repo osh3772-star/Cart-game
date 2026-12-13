@@ -649,7 +649,7 @@ namespace KartUnity.Game
             if (tex)
             {
                 float inset = Mathf.Max(1.5f, r.width * 0.06f);
-                GUI.DrawTextureWithTexCoords(new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f), tex, DriverPortraitUVs[idx], true);
+                GUI.DrawTextureWithTexCoords(new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f), tex, idx < DriverPortraitUVs.Length ? DriverPortraitUVs[idx] : new Rect(0, 0, 1, 1), true);
             }
             Outline(r, ringCol ?? Cocoa, r.width >= 48f ? 2.4f : r.width >= 26f ? 1.8f : 1.5f, rad);
         }

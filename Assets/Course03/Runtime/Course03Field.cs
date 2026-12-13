@@ -371,7 +371,7 @@ namespace KartUnity.Courses
                 if (kart == me) continue;
                 var pt = ToGui(kart.Position);
                 int rs = Mathf.Max(0, kart.RaceSlot);
-                int drv = rs < KartField.SlotDrivers.Length ? KartField.SlotDrivers[rs] : rs % 4;
+                int drv = rs < KartField.SlotDrivers.Length ? KartField.SlotDrivers[rs] : rs % KartUnity.Game.KartRoster.DriverNames.Length;
                 Color ring = KartUnity.Game.KartRoster.SlotColors[rs % 4];
                 KartUnity.Game.GameUi.DrawDriverPortrait(new Rect(pt.x - rivalSz * 0.5f, pt.y - rivalSz * 0.5f, rivalSz, rivalSz), drv, ring, false);
             }
@@ -379,7 +379,7 @@ namespace KartUnity.Courses
             {
                 var p = ToGui(me.Position);
                 int ms = Mathf.Max(0, me.RaceSlot);
-                int myDrv = ms < KartField.SlotDrivers.Length ? KartField.SlotDrivers[ms] : ms % 4;
+                int myDrv = ms < KartField.SlotDrivers.Length ? KartField.SlotDrivers[ms] : ms % KartUnity.Game.KartRoster.DriverNames.Length;
                 float pulse = 1f + 0.08f * Mathf.Sin(Time.unscaledTime * 7f);
                 float sz = mySz * pulse;
                 Disc(p, sz * 0.60f, new Color(.992f, .855f, .445f, .78f));
