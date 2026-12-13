@@ -318,15 +318,13 @@ namespace KartUnity.Courses
         {
             if (!course) return;
             if (cached != course || !texture) Build(course);
-            // Warm storybook parchment frame with cocoa outline matching the rest of the HUD
+            // Hand-painted stitched-parchment minimap scroll matching the rest of the studio HUD!
             var was = GUI.color;
-            GUI.DrawTexture(new Rect(r.x + 1f, r.y + 3f, r.width, r.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.42f, .29f, .23f, .22f), 0, 18f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(1f, .976f, .929f, .86f), 0, 18f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.42f, .29f, .23f, .88f), 2.2f, 18f);
+            KartUnity.Game.GameUi.CardBox(r, null, 20f, null, 4f);
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), texture, ScaleMode.StretchToFill, true);
-            float k = (r.width - 8f) / N;
-            Vector2 ToGui(Vector3 w) { var p = ToPixel(w); return new Vector2(r.x + 4f + p.x * k, r.yMax - 4f - p.y * k); }
+            GUI.DrawTexture(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), texture, ScaleMode.StretchToFill, true);
+            float k = (r.width - 20f) / N;
+            Vector2 ToGui(Vector3 w) { var p = ToPixel(w); return new Vector2(r.x + 10f + p.x * k, r.yMax - 10f - p.y * k); }
             if (balloons != null)
                 foreach (var b in balloons) { var p = ToGui(b); Disc(p, 3.2f, new Color(.97f, .66f, .72f)); }
             foreach (var kart in KartField.All)

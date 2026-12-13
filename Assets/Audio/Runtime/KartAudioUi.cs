@@ -105,24 +105,23 @@ namespace KartUnity.Audio
             return (curY + 38f) - y;
         }
 
-        // Storybook Settings modal dialog for Title / Garage / Lobby ("사운드 · 설정"). Returns false when closed.
+        // Storybook Settings modal dialog for Title / Garage / Lobby. Returns false when closed.
         public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
         {
-            var r = new Rect((uiW - 540f) * 0.5f, (uiH - 436f) * 0.5f, 540f, 436f);
+            var r = new Rect((uiW - 556f) * 0.5f, (uiH - 446f) * 0.5f, 556f, 446f);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
-            GameUi.CardBox(r, GameUi.Cream, 26f, GameUi.Cocoa, 8f);
-            GameUi.DrawBunting(new Rect(r.x + 24f, r.y + 4f, r.width - 48f, 11f), 11, Time.unscaledTime, 0.85f);
-            GameUi.Text(new Rect(r.x + 30, r.y + 24, 340, 38), "♪  사운드 · 화면 설정", 24, GameUi.Ink, true);
+            GameUi.CardBox(r, null, 28f, null, 8f);
+            GameUi.DrawRibbon(new Rect(r.center.x - 190f, r.y - 16f, 380f, 54f), "♪  사운드 · 화면 설정", 21);
 
-            float used = DrawSliders(r.x + 32, r.y + 82, r.width - 64, 38f, true);
-            float by = r.y + 82 + used + 14f;
+            float used = DrawSliders(r.x + 36, r.y + 66, r.width - 72, 39f, true);
+            float by = r.y + 66 + used + 14f;
 
-            if (GameUi.Button(new Rect(r.x + 32, by, 192, 40), "♪  효과음 테스트", GameUi.Mint, GameUi.Ink, 15, true, 14f))
+            if (GameUi.Button(new Rect(r.x + 36, by, 200, 44), "♪  효과음 테스트", GameUi.Mint, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.raceLap, 0.85f, 1f, 0f, 0f);
                 KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 1, 0f);
             }
-            if (GameUi.Button(new Rect(r.xMax - 142, r.y + 24, 110, 36), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 14f))
+            if (GameUi.Button(new Rect(r.xMax - 156, by, 120, 44), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlayUiBack();
                 return false;

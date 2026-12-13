@@ -211,19 +211,28 @@ namespace KartUnity.Online
             else
                 GameUi.Fill(r, GameUi.Sky, 18f);
 
+            // Soft rotating golden sunburst behind 1st-place champion!
+            GameUi.DrawRotatingSunburst(new Vector2(r.center.x, r.y + r.height * 0.44f), r.height * 0.72f, GameUi.WithAlpha(GameUi.SunSoft, 0.72f), 12f);
+
             // Soft cream glow along horizon so karts pop cleanly
             GameUi.Fill(new Rect(r.x, r.yMax - 36f, r.width, 36f), new Color(GameUi.Meadow.r, GameUi.Meadow.g, GameUi.Meadow.b, .65f), 12f);
 
-            // Fluttering festival bunting along top of podium window!
-            GameUi.DrawBunting(new Rect(r.x + 12f, r.y + 2f, r.width - 24f, 13f), 14, Time.unscaledTime, 0.90f);
+            // Natural Catenary Curved Festival Bunting swags across podium ceremony sky!
+            GameUi.DrawCatenaryBunting(new Vector2(r.x - 10f, r.y + 4f), new Vector2(r.center.x - 36f, r.y - 4f), 26f, 8, 16f, Time.unscaledTime, 0.92f);
+            GameUi.DrawCatenaryBunting(new Vector2(r.center.x + 36f, r.y - 4f), new Vector2(r.xMax + 10f, r.y + 4f), 26f, 8, 16f, Time.unscaledTime + 1.1f, 0.92f);
 
             GUI.DrawTexture(r, picture, ScaleMode.ScaleToFit, true);
 
-            // Rank crown & pedestal numbers overlaid cleanly
+            // Rank crown & waving checkered flags + pedestal numbers
             float cx = r.center.x;
             float bob = Mathf.Sin(Time.unscaledTime * 4.5f) * 3f;
             if (GameUi.CrownGold)
-                GUI.DrawTexture(new Rect(cx - 24f, r.y + 12f + bob, 48f, 38f), GameUi.CrownGold, ScaleMode.ScaleToFit, true);
+                GameUi.DrawRotated(GameUi.CrownGold, new Rect(cx - 26f, r.y + 8f + bob, 52f, 42f), -8f + Mathf.Sin(Time.unscaledTime * 3f) * 4f);
+            if (GameUi.FlagCheckered)
+            {
+                GameUi.DrawRotated(GameUi.FlagCheckered, new Rect(r.x + 14f, r.yMax - 70f, 54f, 54f), -12f + Mathf.Sin(Time.unscaledTime * 3.5f) * 4f);
+                GameUi.DrawRotated(GameUi.FlagCheckered, new Rect(r.xMax - 68f, r.yMax - 70f, 54f, 54f), 12f - Mathf.Sin(Time.unscaledTime * 3.5f) * 4f);
+            }
 
             // Pedestal number medallions ("1", "2", "3")
             DrawPedestalNum(new Rect(cx - 18f, r.yMax - 36f, 36f, 28f), "1", GameUi.Gold);
