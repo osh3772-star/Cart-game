@@ -297,8 +297,8 @@ namespace KartUnity.Online
         // ------------------------------------------------------------------ screens (Storybook Pastel Waiting Rooms)
         void DrawLobbyHeader(string modeLabel, string subline)
         {
-            var cInfo = CourseCatalog.Find(CourseId);
-            if (!lobbyCourseSymbol) lobbyCourseSymbol = Resources.Load<Texture2D>("Symbols/" + CourseId);
+            var cInfo = CourseCatalog.Find(LobbyCourse);
+            if (!lobbyCourseSymbol) lobbyCourseSymbol = Resources.Load<Texture2D>("Symbols/" + LobbyCourse);
 
             // Sunlit Sky-to-Cream Storybook Header + Festive Catenary Bunting in the open middle gap (zero text overlap!)
             GameUi.DrawHeaderBar(UiW, 74f, withBunting: false);
@@ -314,7 +314,12 @@ namespace KartUnity.Online
             GameUi.Text(new Rect(78, 10, 340, 32), $"대기방  ·  {modeLabel}", 24, GameUi.Ink, true);
             GameUi.BodyText(new Rect(78, 42, 660, 22), subline, 13, GameUi.Muted, true);
 
-            if (cInfo != null)
+            if (mode == GameMode.Online && IsHost && cInfo != null)
+            {
+                if (Stepper(new Rect(746, 14, 350, 46), "맵  ·  " + cInfo.DisplayName, out int step) && !showLobbySound)
+                    ChangeRoomCourse(step);
+            }
+            else if (cInfo != null)
             {
                 var badge = new Rect(780, 15, 258, 44);
                 GameUi.HudBox(badge, 22f, GameUi.Sun);
@@ -334,7 +339,7 @@ namespace KartUnity.Online
         {
             GameUi.CardBox(card, null, 26f, null, 7f);
             var view = new Rect(card.x + 12, card.y + 12, card.width - 24, (card.width - 24) / LobbyStage.Aspect);
-            if (!lobbyScenery) lobbyScenery = Resources.Load<Texture2D>("Scenery/" + CourseId);
+            if (!lobbyScenery) lobbyScenery = Resources.Load<Texture2D>("Scenery/" + LobbyCourse);
             if (lobbyScenery) GUI.DrawTexture(view, lobbyScenery, ScaleMode.ScaleAndCrop, false, 0, Color.white, Vector4.zero, new Vector4(16, 16, 10, 10));
             else GameUi.Fill(view, GameUi.Sky, 16);
             GameUi.DrawCatenaryBunting(new Vector2(view.x + 10, view.y + 2), new Vector2(view.xMax - 10, view.y + 2), 20f, 16, 15f, Time.unscaledTime, 0.88f);
@@ -567,7 +572,7 @@ namespace KartUnity.Online
         void DrawLobby()
         {
             GameUi.DrawBackdrop(UiW, UiH);
-            string sub = IsHost ? "참가한 플레이어가 나란히 섭니다 · 아래에서 카트를 바꿀 수 있고 휴대폰으로 리액션할 수 있어요"
+            string sub = IsHost ? "오른쪽 화살표로 맵 변경  ·  맵을 바꾸면 참가자의 준비 상태가 초기화됩니다"
                        : localSlot >= 0 ? $"{laps}바퀴  ·  카트를 고르고 준비 완료를 눌러 호스트의 시작을 기다리세요" : "레이스 진행 중 · 끝나면 다음 판부터 자리에 들어갑니다";
             DrawLobbyHeader("온라인", sub);
 
