@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 6;              // 5: lobby seats, 6: new course layouts and fork geometry
+        const int WireRevision = 7;              // bump when messages, state fields or item ids change (5: lobby seats, 6: new course layouts and fork geometry, 7: jump trick fx bits)
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -555,7 +555,8 @@ namespace KartUnity.Online
                 // Summary over the karts this PC simulated (headless tests grep this line).
                 var mine = slots.Where(s => s.kart).Select(s => s.kart).ToList();
                 Debug.Log($"[Online] fun: bumps={mine.Sum(x => x.Bumps)} balloons={balloonsThrown} clouds={clouds} slip={mine.Sum(x => x.SlipBoosts)} starts={mine.Sum(x => x.StartBoosts)}" +
-                          $" stalls={mine.Sum(x => x.StartStalls)} balloonHits={balloonHits} rocketRams={mine.Sum(x => x.RocketRams)}");
+                          $" stalls={mine.Sum(x => x.StartStalls)} balloonHits={balloonHits} rocketRams={mine.Sum(x => x.RocketRams)}" +
+                          $" tricks={mine.Sum(x => x.Tricks)} trickLandings={mine.Sum(x => x.CleanLandings)}");
             }
             WriteResults();
         }
@@ -719,6 +720,7 @@ namespace KartUnity.Online
             if (k.Drafting) fx |= KartNetState.FxDraft;
             if (k.Gliding) fx |= KartNetState.FxGlide;
             if (k.Submerged) fx |= KartNetState.FxDive;
+            if (k.TrickKind != 0) fx |= (byte)(KartNetState.FxTrick | (k.TrickKind == 2 ? KartNetState.FxTrickRoll : 0) | (k.TrickSign > 0 ? KartNetState.FxTrickRight : 0));
             return new KartNetState
             {
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,

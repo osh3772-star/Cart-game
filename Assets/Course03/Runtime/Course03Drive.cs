@@ -150,7 +150,7 @@ namespace KartUnity.Courses
             wheelRest = Capture(wheels);
             steeringRest = Capture(frontSteering);
             helmRest = steeringWheel ? steeringWheel.localRotation : Quaternion.identity;
-            if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; }
+            if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; bodyRestScale = body.localScale; }
             if (!phone) phone = FindFirstObjectByType<Course03PhonePad>();
             if (sparkMaterial && !Course03Fx.material) Course03Fx.material = sparkMaterial;
             if (humanInput && !GetComponent<KartDriveAudio>())
@@ -211,6 +211,9 @@ namespace KartUnity.Courses
                 input = KartSlotInput.Merge(input, fromPhone);
                 input.drift |= phone.ConsumeDriftTap(slot);
                 phonePresses = phone.ConsumeItemPresses(slot);
+                // A shake (strong enough) or a swipe up on the phone is a trick input; taken even while frozen so it
+                // cannot fire later.
+                if (phone.TakeTrickGesture(slot, shakeThreshold, out var flick) && !frozen) TriggerJumpTrick(flick);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
             if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
@@ -227,7 +230,7 @@ namespace KartUnity.Courses
             if (humanInput && phone && Time.unscaledTime - stateSent > .2f)
             {
                 stateSent = Time.unscaledTime;
-                phone.SetState(slot, Rolling ? "rolling" : CurrentItem == Course03Item.None ? "" : CurrentItem.ToString().ToLowerInvariant(), CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting);
+                phone.SetState(slot, Rolling ? "rolling" : CurrentItem == Course03Item.None ? "" : CurrentItem.ToString().ToLowerInvariant(), CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, Tricks);
             }
         }
 
@@ -414,9 +417,9 @@ namespace KartUnity.Courses
             {
                 Arc(previousDistance, dt, ref position);
                 UpdateTravel(previousDistance, dt, ref position);
-                Challenge(previousDistance,itemNow,press,wasFlying);
-                Trick(wasFlying, press, dt);
+                Challenge(previousDistance,itemNow,press,wasFlying);   // before Trick(): it reads `trick` on the landing step
             }
+            Trick(wasFlying, press, steer);   // jump trick window (Course03Drive.Trick.cs)
             Vector3 normal = course.SurfaceNormal(Distance, lateral);
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(Vector3.ProjectOnPlane(direction, normal), normal));
 
@@ -753,8 +756,8 @@ namespace KartUnity.Courses
             BeginCircuit();
             furthest=lapStarted?distance:0;
             passedGates=0;
-            flight=launchHeight=trickTime=0;
-            trick=false;
+            flight=launchHeight=0;
+            StopTrick();
             Lateral=Vector3.Dot(position-course.Sample(distance),Vector3.Cross(Vector3.up,course.Forward(distance)).normalized);
             var route = course.Tour ? course.Tour.Travel : default;
             if (route.InAirspace(distance))
@@ -786,11 +789,15 @@ namespace KartUnity.Courses
             hop = Mathf.Max(0f, hop - dt);
             wobbleTime += dt;
             float shake = wobble * Mathf.Exp(-wobbleTime * 6f) * Mathf.Sin(wobbleTime * 38f);
+            AdvanceTrickPose(dt);
             if (body)
             {
-                float bank = trick ? Mathf.Sin(Mathf.Min(1f,trickTime/.56f)*Mathf.PI)*28 : 0;
-                body.localRotation = Quaternion.Euler(0, slide + spinAngle + shake, bank) * bodyRest;
-                body.localPosition = bodyRestPos + Vector3.up * (Mathf.Sin(hop / .2f * Mathf.PI) * .22f + (Rocket ? .04f * Mathf.Sin(SimTime * 60f) : 0f));
+                // The trick turns and scales the visual pivot only (Course03Drive.Trick.cs); at rest TrickTurn is identity
+                // and TrickScale one, so the pose is exactly the one without it.
+                body.localRotation = TrickTurn * Quaternion.Euler(0, slide + spinAngle + shake, 0) * bodyRest;
+                Vector3 at = bodyRestPos + Vector3.up * (Mathf.Sin(hop / .2f * Mathf.PI) * .22f + (Rocket ? .04f * Mathf.Sin(SimTime * 60f) : 0f));
+                body.localPosition = at + KartTrickPose.PivotOffset(TrickTurn, at);
+                body.localScale = Vector3.Scale(bodyRestScale, TrickScale);
             }
             if (bubble)
             {
@@ -1195,7 +1202,7 @@ namespace KartUnity.Courses
             Slowed ? "바위 감속" :
             Gliding ? (trick ? "활공 · 착지 가속 준비!" : "활공 중") :
             Submerged ? "잠수 추진기 작동 중" :
-            Airborne ? (trick ? "점프 액션!" : "드리프트 키 · 점프 액션") :
+            Airborne ? (trick ? "점프 액션!" : PhoneDriving ? "흔들기 · 점프 액션" : "드리프트 키 · 점프 액션") :
             Boosting ? "부스트" :
             Drifting ? "드리프트  " + new string('★', DriftTier + 1) :
             LookingBack ? "뒤 보는 중" :

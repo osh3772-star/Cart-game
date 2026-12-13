@@ -27,8 +27,11 @@ namespace KartUnity.Courses
     //   {"type":"hello", "role":"controller"}                 -> {"type":"welcome","slot":1,"course":"course03"}
     //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "seq":n}
     //   "accel"/"brake" booleans are accepted instead of "throttle", and 0/1 instead of booleans.
+    //   Jump-trick gestures ride along: "shk" shake id, "shkG" its peak so far (G, gravity removed), "shkX"/"shkY" the
+    //   direction it started in (screen axes), "flick" swipe-up count, "flickX" the last swipe's sideways lean.
     //   {"type":"emote", "key":0..5}   waiting-room interaction key (see OnlineRace.Lobby.cs), queued per slot
-    // Game -> phone, about 5 Hz: {"type":"state","slot":1,"item":"dash","itemReady":true,"drift":0..3,"boost":bool}
+    // Game -> phone, about 5 Hz: {"type":"state","slot":1,"item":"dash","itemReady":true,"drift":0..3,"boost":bool,"trick":n}
+    //   ("trick" counts the tricks landed in a jump's window; the phone buzzes when it goes up)
     // or, while the game's waiting room is open, {"type":"lobby","slot":1,"seat":1,"driver":0..3 or -1,"cool":seconds}
     public class Course03PhonePad : MonoBehaviour
     {
@@ -56,6 +59,12 @@ namespace KartUnity.Courses
             public int itemPresses;
             public bool driftTap;
             public bool itemHeld;
+            // Jump-trick gestures: the phone's shake id with its peak (G) and start direction, and its swipe-up count.
+            public int shakeId, shakeTaken, flicks, flicksPending;
+            public bool flicksSeen;
+            public float shakePeak, flickX;
+            public Vector2 shakeDir;
+            public int tricks;
             public string state = "";
             public int messages;
             public readonly Queue<int> emotes = new Queue<int>();
@@ -194,10 +203,35 @@ namespace KartUnity.Courses
             lock (gate) { int n = slots[slot].itemPresses; slots[slot].itemPresses = 0; return n; }
         }
 
-        public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost)
+        public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost, int tricks = 0)
         {
-            string json = $"{{\"type\":\"state\",\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")}}}";
+            string json = $"{{\"type\":\"state\",\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")},\"trick\":{tricks}}}";
             lock (gate) slots[slot].state = json;
+        }
+
+        // A jump-trick gesture from the phone, each one once: a shake whose peak reaches `shakeThreshold` G (direction it
+        // was thrown in, screen axes: +x right, +y up) or a swipe up (+y, leaning by its sideways part).
+        // Shake ids are compared for change, not size, so a phone that reloads and starts counting again still works.
+        public bool TakeTrickGesture(int slot, float shakeThreshold, out Vector2 direction)
+        {
+            lock (gate)
+            {
+                var s = slots[slot];
+                if (s.flicksPending > 0)
+                {
+                    s.flicksPending = 0;
+                    direction = new Vector2(s.flickX, 1f);
+                    return true;
+                }
+                if (s.shakeId != s.shakeTaken && s.shakePeak >= shakeThreshold)
+                {
+                    s.shakeTaken = s.shakeId;
+                    direction = s.shakeDir;
+                    return true;
+                }
+                direction = default;
+                return false;
+            }
         }
 
         // Any other state message for the phone, already JSON (the waiting room's lobby state).
@@ -409,6 +443,25 @@ namespace KartUnity.Courses
                     input.drift = held;
                 }
                 if (f.TryGetValue("lookback", out v) || f.TryGetValue("lookBack", out v) || f.TryGetValue("look_back", out v)) input.lookback = Num(v) > .5f;
+                if (f.TryGetValue("shk", out v))
+                {
+                    int id = Mathf.RoundToInt(Num(v));
+                    if (id != s.shakeId) { s.shakeId = id; s.shakePeak = 0f; }
+                    if (f.TryGetValue("shkG", out v)) s.shakePeak = Mathf.Max(s.shakePeak, Num(v));
+                    if (f.TryGetValue("shkX", out v)) s.shakeDir.x = Mathf.Clamp(Num(v), -1f, 1f);
+                    if (f.TryGetValue("shkY", out v)) s.shakeDir.y = Mathf.Clamp(Num(v), -1f, 1f);
+                }
+                if (f.TryGetValue("flick", out v))
+                {
+                    // Only a rise counts. The first count heard from a phone, or a drop (the page reloaded), is a new baseline.
+                    int n = Mathf.RoundToInt(Num(v));
+                    if (s.flicksSeen && n > s.flicks)
+                    {
+                        s.flicksPending += n - s.flicks;
+                        if (f.TryGetValue("flickX", out var fx)) s.flickX = Mathf.Clamp(Num(fx), -1f, 1f);
+                    }
+                    s.flicks = n; s.flicksSeen = true;
+                }
                 if (f.TryGetValue("item", out v))
                 {
                     bool held = Num(v) > .5f;

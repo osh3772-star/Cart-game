@@ -16,6 +16,7 @@ namespace KartUnity.Online
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
         public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
         public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;
+        public const byte FxTrick = 32, FxTrickRoll = 64, FxTrickRight = 128;   // a jump trick is playing: roll or flat spin, which way
         public int DriftTier => (flags >> 2) & 3;
         public bool Has(byte flag) => (flags & flag) != 0;
         public bool HasFx(byte f) => (fx & f) != 0;
@@ -40,7 +41,9 @@ namespace KartUnity.Online
         readonly List<KartNetState> buffer = new List<KartNetState>();
         Quaternion[] wheelRest;
         Quaternion bodyRest;
-        float roll;
+        Vector3 bodyRestPos, bodyRestScale = Vector3.one;
+        float roll, trickPlay = -1f;
+        bool wasTricking;
         public KartNetState Latest { get; private set; }
         public int Received { get; private set; }
         public int GlidePackets { get; private set; }
@@ -70,7 +73,7 @@ namespace KartUnity.Online
         {
             wheelRest = new Quaternion[wheels?.Length ?? 0];
             for (int i = 0; i < wheelRest.Length; i++) wheelRest[i] = wheels[i].localRotation;
-            if (body) bodyRest = body.localRotation;
+            if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; bodyRestScale = body.localScale; }
             shownHeading = transform.eulerAngles.y;
             if (nameTag) tagY = nameTag.transform.localPosition.y;
             if (propMaterial)
@@ -169,7 +172,24 @@ namespace KartUnity.Online
                 gear.Tick(s.HasFx(KartNetState.FxGlide),s.HasFx(KartNetState.FxDive),s.speed,s.steer/100f,dt);
             }
             float spin = s.Has(KartNetState.Spinning) ? Time.time * 720f : 0f;
-            if (body) body.localRotation = Quaternion.Euler(0, s.slide + spin, 0) * bodyRest;
+            // A jump trick starts here when its bit turns on and plays the same curve as on its own PC (visual pivot only).
+            bool tricking = s.HasFx(KartNetState.FxTrick);
+            if (tricking && !wasTricking) trickPlay = 0f;
+            wasTricking = tricking;
+            Quaternion turn = Quaternion.identity;
+            Vector3 scale = Vector3.one;
+            if (trickPlay >= 0f)
+            {
+                trickPlay += dt;
+                if (trickPlay >= KartTrickPose.SpinSeconds) trickPlay = -1f;
+                else KartTrickPose.Spin(s.HasFx(KartNetState.FxTrickRoll) ? 2 : 1, s.HasFx(KartNetState.FxTrickRight) ? 1 : -1, trickPlay / KartTrickPose.SpinSeconds, out turn, out scale);
+            }
+            if (body)
+            {
+                body.localRotation = turn * Quaternion.Euler(0, s.slide + spin, 0) * bodyRest;
+                body.localPosition = bodyRestPos + KartTrickPose.PivotOffset(turn, bodyRestPos);
+                body.localScale = Vector3.Scale(bodyRestScale, scale);
+            }
             if (bubble && bubble.gameObject.activeSelf != s.Has(KartNetState.Shield)) bubble.gameObject.SetActive(s.Has(KartNetState.Shield));
             Effects(s, dt);
             if (nameTag && Camera.main) nameTag.transform.rotation = Quaternion.LookRotation(nameTag.transform.position - Camera.main.transform.position);

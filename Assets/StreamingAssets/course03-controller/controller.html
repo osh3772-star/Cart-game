@@ -89,7 +89,7 @@ const FULL_LOCK = 22, DEAD = 0.07, WHEEL_SHOW = 80, SEND_HZ = 30;
 const $ = id => document.getElementById(id);
 const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
-let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', status = [false, 'connecting'];
+let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', status = [false, 'connecting'], tricksSeen = null;
 $('invert').classList.toggle('on', invert);
 
 function bindHold(id, key, onPress) {
@@ -115,14 +115,74 @@ function onOrientation(e) {
   const a = screenAngle() * Math.PI / 180;
   const sx = ux * Math.cos(a) - uy * Math.sin(a), sy = ux * Math.sin(a) + uy * Math.cos(a);
   if (Math.hypot(sx, sy) < 0.25) return;                               // phone lying flat: keep the last angle
+  upDev = { x: ux, y: uy };
   tiltAngle = Math.atan2(-sx, sy) * 180 / Math.PI;
   if (!tiltOk) { tiltOk = true; $('sensor').hidden = true; $('wheelHint').style.opacity = 0; }   // zero stays absolute (0 = wheel held level); only the centre button re-zeros
 }
+
+// Jump trick input (Course03Drive.TriggerJumpTrick): shake/flick the phone, or swipe up quickly on the pedals or the
+// background. The phone only reports; the game compares the strength with its shakeThreshold (Inspector) and checks its
+// trick window at a jump, so shaking on flat road does nothing.
+// Shake: linear acceleration with gravity removed (the browser's `acceleration`, else a high-pass of
+// accelerationIncludingGravity), in G, turned into screen axes like the tilt. One gesture runs from the first sample over
+// SHAKE_FLOOR until the phone is calm again; it is sent as an id, its peak so far and the direction it started in
+// (the start of a flick points where the phone was thrown; the stop at its end points back).
+const SHAKE_FLOOR = 1.2, SHAKE_CALM = 0.6, GRAVITY = 9.81;
+const shake = { id: 0, peak: 0, x: 0, y: 0, on: false, start: 0, calm: 0 };
+let upDev = null, motionSign = 1, grav = null, flicks = 0, flickX = 0;
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity, a = e.acceleration;
+  const hasG = g && g.x != null;
+  if (hasG) {
+    if (!grav) grav = { x: g.x, y: g.y, z: g.z };
+    const k = 0.92;   // low-pass = gravity; the rest is the high-pass part
+    grav.x = k * grav.x + (1 - k) * g.x; grav.y = k * grav.y + (1 - k) * g.y; grav.z = k * grav.z + (1 - k) * g.z;
+    // Some browsers (older iOS) report the opposite sign. At rest the reading points to world up, which the tilt knows.
+    if (upDev && Math.hypot(grav.x, grav.y) > 3) motionSign = grav.x * upDev.x + grav.y * upDev.y >= 0 ? 1 : -1;
+  }
+  let x, y, z;
+  if (a && a.x != null) { x = a.x; y = a.y; z = a.z; }
+  else if (hasG) { x = g.x - grav.x; y = g.y - grav.y; z = g.z - grav.z; }
+  else return;
+  const m = Math.hypot(x, y, z || 0) / GRAVITY, now = performance.now();
+  if (!shake.on) {
+    if (m < SHAKE_FLOOR) return;
+    const r = screenAngle() * Math.PI / 180, dx = x * motionSign, dy = y * motionSign;
+    const sx = dx * Math.cos(r) - dy * Math.sin(r), sy = dx * Math.sin(r) + dy * Math.cos(r), n = Math.hypot(sx, sy) || 1;
+    Object.assign(shake, { id: shake.id + 1, peak: m, x: sx / n, y: sy / n, on: true, start: now, calm: 0 });
+    return;
+  }
+  shake.peak = Math.max(shake.peak, m);
+  if (m >= SHAKE_CALM) shake.calm = 0;
+  else if (!shake.calm) shake.calm = now;
+  if ((shake.calm && now - shake.calm > 150) || now - shake.start > 700) shake.on = false;
+}
+// Swipe up: >= 40 px up within 0.35 s, mostly vertical, starting on a pedal or the empty background (the right thumb can
+// flick up off the gas without letting go: the pedal keeps its pointer). Not from the wheel (drag steering), the other
+// buttons (the drift button is a trick press by itself) or the top bar.
+const swipes = new Map();
+document.addEventListener('pointerdown', e => {
+  const t = e.target;
+  if (!t.closest || (!t.closest('#accel, #brake') && t.closest('button, #wheelBox, #bar, #turn'))) return;
+  swipes.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+}, true);
+document.addEventListener('pointermove', e => {
+  const s = swipes.get(e.pointerId);
+  if (!s) return;
+  if (e.timeStamp - s.t > 350) { swipes.delete(e.pointerId); return; }
+  const up = s.y - e.clientY, side = e.clientX - s.x;
+  if (up >= 40 && up > Math.abs(side) * 1.5) { swipes.delete(e.pointerId); flicks++; flickX = Math.max(-1, Math.min(1, side / up)); }
+}, true);
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => swipes.delete(e.pointerId), true));
+
 function startSensor() {
-  const D = window.DeviceOrientationEvent;
+  const D = window.DeviceOrientationEvent, M = window.DeviceMotionEvent;
   if (D && typeof D.requestPermission === 'function') {
     D.requestPermission().then(s => { if (s === 'granted') window.addEventListener('deviceorientation', onOrientation); }).catch(() => {});
   } else window.addEventListener('deviceorientation', onOrientation);
+  if (M && typeof M.requestPermission === 'function') {
+    M.requestPermission().then(s => { if (s === 'granted') window.addEventListener('devicemotion', onMotion); }).catch(() => {});
+  } else window.addEventListener('devicemotion', onMotion);
 }
 if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
   $('sensor').hidden = false;
@@ -172,6 +232,10 @@ function connect() {
       itemName = m.item === 'rolling' ? 'rolling' : ready ? m.item : '';
       showItemName();
       $('drift').className = 'imgbtn' + (held.drift ? ' held' : '') + (m.drift ? ' t' + m.drift : '');
+      if (m.trick != null) {   // tricks landed in a jump's window: one short buzz each
+        if (tricksSeen != null && m.trick > tricksSeen) navigator.vibrate?.(35);
+        tricksSeen = m.trick;
+      }
     }
   };
   ws.onclose = () => { slot = 0; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
@@ -188,7 +252,9 @@ setInterval(() => {
   $('needle').style.left = (50 + s * 50) + '%';
   if (!ws || ws.readyState !== 1) { driftTap = false; return; }
   ws.send(JSON.stringify({ type: 'input', steer: +s.toFixed(3), throttle: (held.accel ? 1 : 0) - (held.brake ? 1 : 0),
-    accel: held.accel, brake: held.brake, drift: held.drift || driftTap, item: held.item, lookback: held.lookback, seq: ++seq }));
+    accel: held.accel, brake: held.brake, drift: held.drift || driftTap, item: held.item, lookback: held.lookback,
+    shk: shake.id, shkG: +shake.peak.toFixed(2), shkX: +shake.x.toFixed(2), shkY: +shake.y.toFixed(2), flick: flicks, flickX: +flickX.toFixed(2),
+    seq: ++seq }));
   driftTap = false;
 }, 1000 / SEND_HZ);
 

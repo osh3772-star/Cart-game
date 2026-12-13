@@ -7,19 +7,17 @@ namespace KartUnity.Courses
 {
     public partial class Course03Drive
     {
-        public int CleanLandings { get; private set; }
         public int StarGates { get; private set; }
         public int CourseHits { get; private set; }
         public bool Slowed => dragTime>0;
-        float flight, launchHeight, trickTime, dragTime, immunity;
-        bool trick;
+        float flight, launchHeight, dragTime, immunity;
         int passedGates;
 
         void ClearCourseEffects()
         {
-            flight=launchHeight=trickTime=dragTime=immunity=0;
-            trick=false;
-            CleanLandings=StarGates=CourseHits=passedGates=0;
+            flight=launchHeight=dragTime=immunity=0;
+            ClearTrick();
+            StarGates=CourseHits=passedGates=0;
         }
 
         float AdjustForTerrain(float limit,ref float acceleration,float dt)
@@ -113,33 +111,5 @@ namespace KartUnity.Courses
             position.y+=h;
         }
 
-        void Trick(bool wasFlying,bool press,float dt)
-        {
-            if(Airborne)
-            {
-                trickTime+=dt;
-                if(press && trickTime<=.23f && !Spinning && !trick)
-                {
-                    trick=true;
-                    if(humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartTrick, 0.80f, 1.04f, 0.04f);
-                }
-                return;
-            }
-            if(!wasFlying) return;
-            bool clean=trick && !Spinning && Speed>0;
-            if(clean)
-            {
-                CleanLandings++;
-                Boost(.4f,topSpeed*.2f,4f);
-                fovKick=Max(fovKick,4);
-                if(humanInput)
-                {
-                    if(forestChain!=3 && flashUntil<=Time.time) Flash("착지 부스트!",StarColor,.65f);
-                    KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
-                }
-            }
-            trick=false;
-            trickTime=0;
-        }
     }
 }
