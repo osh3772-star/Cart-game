@@ -14,7 +14,7 @@ public static class GameBuild
     {
         var scenes = KartCoreSetup.ScenePaths;
         string previousName = PlayerSettings.productName; bool previousBackground = PlayerSettings.runInBackground;
-        PlayerSettings.productName = "Cart Game"; PlayerSettings.runInBackground = true;   // online peers keep running when the window loses focus
+        PlayerSettings.productName = "ちいカート"; PlayerSettings.runInBackground = true;   // online peers keep running when the window loses focus
         try
         {
             // -kart-build-out <path.exe>: a test build somewhere else, leaving Builds/CartGame (the release source) alone.

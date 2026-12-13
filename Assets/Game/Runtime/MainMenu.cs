@@ -12,7 +12,7 @@ namespace KartUnity.Game
     public class MainMenu : MonoBehaviour
     {
         public GarageCatalog catalog;
-        public Texture2D[] driverIcons = new Texture2D[4];
+        public Texture2D[] driverIcons = new Texture2D[KartRoster.DriverNames.Length];
         public Texture2D[] vehicleIcons = new Texture2D[KartRoster.VehicleNames.Length];
         public Texture2D[] coursePreviews;
 
@@ -99,7 +99,8 @@ namespace KartUnity.Game
 
         void Choose(int driver, int vehicle)
         {
-            int nextDriver = (driver + 4) % 4;
+            int driverCount = KartRoster.DriverNames.Length;
+            int nextDriver = ((driver % driverCount) + driverCount) % driverCount;
             bool driverChanged = nextDriver != GameSession.Driver;
             GameSession.Driver = nextDriver;
             GameSession.Vehicle = (vehicle + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length;
@@ -173,7 +174,7 @@ namespace KartUnity.Game
 
             // Header: title and modes.
             GameUi.Fill(new Rect(0, 0, W, 76), GameUi.Ink);
-            GameUi.Text(new Rect(36, 12, 360, 52), "CART  GAME", 30, Color.white, true);
+            GameUi.Text(new Rect(36, 12, 360, 52), "ちいカート", 30, Color.white, true);
             for (int i = 0; i < 3; i++)
             {
                 var r = new Rect(430 + i * 164, 16, 152, 44);
@@ -223,13 +224,16 @@ namespace KartUnity.Game
             float px = panel.x + 26, pw = panel.width - 52, y0 = panel.y + 14;
             GameUi.Text(new Rect(px, y0, 200, 30), "캐릭터", 20, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 120, y0, 120, 30), "Q / E", 13, GameUi.Muted, true, TextAnchor.MiddleRight);
-            for (int i = 0; i < 4; i++)
+            int driverCount = KartRoster.DriverNames.Length;
+            float dw = pw / driverCount;
+            for (int i = 0; i < driverCount; i++)
             {
-                var r = new Rect(px + i * (pw / 4), y0 + 34, pw / 4 - 8, 84);
+                var r = new Rect(px + i * dw, y0 + 34, dw - 6, 84);
                 bool on = GameSession.Driver == i;
                 GameUi.Fill(r, on ? GameUi.Mint : GameUi.Card, 12);
-                if (driverIcons != null && i < driverIcons.Length && driverIcons[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 4, r.width - 12, r.height - 8), driverIcons[i], ScaleMode.ScaleToFit);
-                GameUi.Text(new Rect(r.x + 8, r.y + 2, 30, 18), $"0{i + 1}", 12, GameUi.Ink, true);
+                if (driverIcons != null && i < driverIcons.Length && driverIcons[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 2, r.width - 12, r.height - 22), driverIcons[i], ScaleMode.ScaleToFit);
+                GameUi.Text(new Rect(r.x, r.y + r.height - 21, r.width, 19), KartRoster.DriverNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(r.x + 6, r.y + 2, 26, 16), $"0{i + 1}", 11, GameUi.Ink, true);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
             float yv = y0 + 130;

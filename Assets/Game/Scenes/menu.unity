@@ -154,6 +154,7 @@ MonoBehaviour:
   - {fileID: 2800000, guid: 7b802dfe3f9f4a742b44ba116c5ec9b3, type: 3}
   - {fileID: 2800000, guid: 01af7c7c04c8d3f4c88ad965bd1e8127, type: 3}
   - {fileID: 2800000, guid: c1bcf41e2999a4148b3e59d58dc8dd37, type: 3}
+  - {fileID: 2800000, guid: a515a0081c0449089a515a0081c04008, type: 3}
   vehicleIcons:
   - {fileID: 2800000, guid: fe0f1b00fa770ea40bd431e0bc16c7c8, type: 3}
   - {fileID: 2800000, guid: 2e5a50ed777a2164ca1877897dc30838, type: 3}
