@@ -62,10 +62,11 @@ namespace KartUnity.Game
         public static readonly Color HudRim = new Color(.420f, .290f, .227f, .92f);   // warm cocoa border
         public static readonly Color Scrim = new Color(.24f, .18f, .15f, .46f);       // warm cocoa dim
 
-        // Placement Medal Colors
+        // Placement Medal Colors (high-contrast arcade hierarchy)
         public static readonly Color Gold = new Color(.992f, .820f, .290f);
         public static readonly Color Silver = new Color(.780f, .886f, .953f);
         public static readonly Color Bronze = new Color(.945f, .667f, .475f);
+        public static readonly Color RankFourth = new Color(.565f, .475f, .890f); // vivid periwinkle-violet for instant 4th-place peripheral legibility
 
         public static readonly Color[] BuntingPalette = { Berry, Sun, SkyTop, Meadow, Lavender, Apricot, Cream };
         public static readonly Color[] DriverPastels = { Berry, SkyTop, Sun, Lavender };
@@ -627,6 +628,15 @@ namespace KartUnity.Game
             GUI.color = prevC;
         }
 
+        // Per-driver tight square UV crops (trims empty transparent border around driver_0..3.png so faces render 1.35x larger & sharper!)
+        static readonly Rect[] DriverPortraitUVs =
+        {
+            new Rect(0.14f, 0.14f, 0.72f, 0.72f), // driver_0
+            new Rect(0.12f, 0.12f, 0.76f, 0.76f), // driver_1
+            new Rect(0.08f, 0.16f, 0.80f, 0.80f), // driver_2 (keeps tall bunny ears up to top 0.04!)
+            new Rect(0.12f, 0.12f, 0.78f, 0.78f), // driver_3 (keeps fluffy tail!)
+        };
+
         // Expressive Circular Character Face Portrait Medallion!
         public static void DrawDriverPortrait(Rect r, int driverIdx, Color? ringCol = null, bool showShadow = true)
         {
@@ -636,8 +646,12 @@ namespace KartUnity.Game
                 Fill(new Rect(r.x + 1f, r.y + 2.5f, r.width, r.height), new Color(Cocoa.r, Cocoa.g, Cocoa.b, .24f), rad);
             Fill(r, Color.Lerp(DriverPastels[idx], Color.white, 0.45f), rad);
             var tex = DriverPortrait(idx);
-            if (tex) GUI.DrawTexture(new Rect(r.x + 2f, r.y + 2f, r.width - 4f, r.height - 4f), tex, ScaleMode.ScaleToFit, true);
-            Outline(r, ringCol ?? Cocoa, r.width >= 48f ? 2.4f : 1.7f, rad);
+            if (tex)
+            {
+                float inset = Mathf.Max(1.5f, r.width * 0.06f);
+                GUI.DrawTextureWithTexCoords(new Rect(r.x + inset, r.y + inset, r.width - inset * 2f, r.height - inset * 2f), tex, DriverPortraitUVs[idx], true);
+            }
+            Outline(r, ringCol ?? Cocoa, r.width >= 48f ? 2.4f : r.width >= 26f ? 1.8f : 1.5f, rad);
         }
 
         // Analog Speedometer Watchmaker Coral Needle with Glossy Hub Cap
@@ -670,49 +684,72 @@ namespace KartUnity.Game
             Text(new Rect(r.x, r.y - 1f, r.width, r.height), label, fontSize, Ink, true, TextAnchor.MiddleCenter);
         }
 
-        // ------------------------------------------------------------------ Text Helpers
+        // ------------------------------------------------------------------ Native-DPI Crisp Korean Text Engine
+        // Extracts the exact active GUI.matrix scale (e.g., 1.5x at 1080p, 2.0x at 1440p, 0.75x at 540p),
+        // rasterizes FreeType glyphs at TRUE native screen pixel size, and snaps unrotated rects to the pixel grid.
+        // Eliminates 100% of bilinear text blur & fractional-scale Hangul jaggedness ("자글자글 / 깨짐")!
+        public static float ActiveMatrixScale()
+        {
+            var m = GUI.matrix;
+            float s = new Vector2(m.m01, m.m11).magnitude;
+            return Mathf.Clamp(s > 0.01f ? s : 1f, 0.5f, 4.0f);
+        }
+
+        static void DrawLabelNative(Rect r, string text, int size, GUIStyle style, Color color, bool bold, TextAnchor anchor)
+        {
+            float s = ActiveMatrixScale();
+            int nativePx = Mathf.Max(11, Mathf.RoundToInt(size * s));
+            style.fontSize = nativePx;
+            style.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            style.alignment = anchor;
+            style.normal.textColor = color;
+
+            if (Mathf.Abs(s - 1f) <= 0.02f)
+            {
+                GUI.Label(new Rect(Mathf.Round(r.x), Mathf.Round(r.y), r.width, r.height), text, style);
+                return;
+            }
+
+            var prevM = GUI.matrix;
+            bool unrotated = Mathf.Abs(prevM.m01) < 0.001f && Mathf.Abs(prevM.m10) < 0.001f;
+            float inv = 1f / s;
+            GUI.matrix = prevM * Matrix4x4.Scale(new Vector3(inv, inv, 1f));
+            var nr = new Rect(r.x * s, r.y * s, r.width * s, r.height * s);
+            if (unrotated) { nr.x = Mathf.Round(nr.x); nr.y = Mathf.Round(nr.y); }
+            GUI.Label(nr, text, style);
+            GUI.matrix = prevM;
+        }
+
         public static void Text(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft)
         {
             if (labelStyle == null) labelStyle = new GUIStyle(GUI.skin.label) { font = Font, wordWrap = false, clipping = TextClipping.Overflow };
             labelStyle.font = Font;
-            labelStyle.fontSize = size;
-            labelStyle.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            labelStyle.alignment = anchor;
-            labelStyle.normal.textColor = color;
-            GUI.Label(r, text, labelStyle);
+            DrawLabelNative(r, text, size, labelStyle, color, bold, anchor);
         }
 
         public static void BodyText(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft)
         {
             if (bodyStyle == null) bodyStyle = new GUIStyle(GUI.skin.label) { font = BodyFont, wordWrap = false, clipping = TextClipping.Overflow };
             bodyStyle.font = BodyFont;
-            bodyStyle.fontSize = size;
-            bodyStyle.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            bodyStyle.alignment = anchor;
-            bodyStyle.normal.textColor = color;
-            GUI.Label(r, text, bodyStyle);
+            DrawLabelNative(r, text, size, bodyStyle, color, bold, anchor);
         }
 
         public static void WrappedText(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.UpperLeft)
         {
             if (wrapStyle == null) wrapStyle = new GUIStyle(GUI.skin.label) { font = BodyFont, wordWrap = true, clipping = TextClipping.Clip };
             wrapStyle.font = BodyFont;
-            wrapStyle.fontSize = size;
-            wrapStyle.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            wrapStyle.alignment = anchor;
-            wrapStyle.normal.textColor = color;
-            GUI.Label(r, text, wrapStyle);
+            DrawLabelNative(r, text, size, wrapStyle, color, bold, anchor);
         }
 
         public static void OutlinedText(Rect r, string text, int size, Color fill, Color? outlineColor = null, TextAnchor anchor = TextAnchor.MiddleCenter, float stroke = 2.2f)
         {
             var oc = outlineColor ?? new Color(Cocoa.r, Cocoa.g, Cocoa.b, fill.a);
             float d = Mathf.Max(1.2f, stroke);
+            float diag = d * 0.72f;
             Text(new Rect(r.x - d, r.y, r.width, r.height), text, size, oc, true, anchor);
             Text(new Rect(r.x + d, r.y, r.width, r.height), text, size, oc, true, anchor);
             Text(new Rect(r.x, r.y - d, r.width, r.height), text, size, oc, true, anchor);
             Text(new Rect(r.x, r.y + d, r.width, r.height), text, size, oc, true, anchor);
-            float diag = d * 0.72f;
             Text(new Rect(r.x - diag, r.y - diag, r.width, r.height), text, size, oc, true, anchor);
             Text(new Rect(r.x + diag, r.y - diag, r.width, r.height), text, size, oc, true, anchor);
             Text(new Rect(r.x - diag, r.y + diag, r.width, r.height), text, size, oc, true, anchor);

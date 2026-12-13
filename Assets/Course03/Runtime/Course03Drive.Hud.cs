@@ -65,8 +65,21 @@ namespace KartUnity.Courses
             var colour = GUI.color;
             int depth = GUI.depth;
             GUI.depth = 2;
+            bool grouped = compactHud;
+            if (grouped)
+            {
+                if (scale >= 1f)
+                {
+                    GUI.matrix = Matrix4x4.TRS(new Vector3(view.x, Screen.height - view.yMax, 0f), Quaternion.identity, Vector3.one);
+                    GUI.BeginGroup(new Rect(0f, 0f, view.width, view.height));
+                }
+                else
+                {
+                    GUI.matrix = Matrix4x4.TRS(new Vector3(view.x, Screen.height - view.yMax, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
+                    GUI.BeginGroup(new Rect(0f, 0f, w, h));
+                }
+            }
             GUI.matrix = Matrix4x4.TRS(new Vector3(view.x, Screen.height - view.yMax, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
-            GUI.BeginGroup(new Rect(0f, 0f, w, h));
             try
             {
                 GUI.color = Color.white;
@@ -112,7 +125,7 @@ namespace KartUnity.Courses
             }
             finally
             {
-                GUI.EndGroup();
+                if (grouped) GUI.EndGroup();
                 GUI.matrix = matrix;
                 GUI.color = colour;
                 GUI.depth = depth;
@@ -159,15 +172,23 @@ namespace KartUnity.Courses
             if (!courseBadge) courseBadge = Resources.Load<Texture2D>("Symbols/" + course.CourseId);
 
             // Unified vertical column: Timer Pill & Minimap share exact clean left/right visual alignment!
-            float map = compactHud ? Mathf.Clamp(h * .33f, 102, 128) : Mathf.Clamp(h * .24f, 152, 178);
-            float pillW = narrow ? Mathf.Max(map, 166f) : map;
-            float pillH = narrow ? 34f : 40f;
+            float map = compactHud ? Mathf.Clamp(h * .33f, 104, 128) : Mathf.Clamp(h * .24f, 156, 180);
+            float pillW = narrow ? Mathf.Max(map, 174f) : map;
+            float pillH = narrow ? 36f : 42f;
             var timerPill = new Rect(x, y, pillW, pillH);
             Ui.HudBox(timerPill, pillH * 0.5f);
-            if (courseBadge) GUI.DrawTexture(new Rect(timerPill.x + 8, timerPill.y + 4, pillH - 8, pillH - 8), courseBadge, ScaleMode.ScaleToFit);
-            Ui.Text(new Rect(timerPill.x + pillH + 5, timerPill.y, 70, pillH), Timer.ToString("0.00") + "초", narrow ? 13 : 15, Ui.Ink, true);
+            if (courseBadge)
+            {
+                // Rounded-square cream sticker medallion cleanly tucked inside the rounded left pill endcap (zero poking square corners!)
+                float bSz = narrow ? 24f : 28f;
+                var bR = new Rect(timerPill.x + 11f, timerPill.center.y - bSz * 0.5f, bSz, bSz);
+                Ui.Fill(bR, Ui.Cream, 7f);
+                GUI.DrawTexture(new Rect(bR.x + 2f, bR.y + 2f, bSz - 4f, bSz - 4f), courseBadge, ScaleMode.ScaleToFit, true);
+                Ui.Outline(bR, Ui.Cocoa, 1.4f, 7f);
+            }
+            Ui.Text(new Rect(timerPill.x + (narrow ? 40f : 45f), timerPill.y, 70f, pillH), Timer.ToString("0.00") + "초", narrow ? 13 : 15, Ui.Ink, true);
             string gateTxt = LapStarted ? $"CP {NextCheckpoint - 1}/{CheckpointCount - 1}" : "READY";
-            Ui.BodyText(new Rect(timerPill.xMax - 68, timerPill.y, 58, pillH), gateTxt, 10, Ui.Muted, true, Right);
+            Ui.BodyText(new Rect(timerPill.xMax - 68f, timerPill.y, 56f, pillH), gateTxt, 12, Ui.Muted, true, Right);
 
             // Stitched Parchment Minimap directly aligned underneath
             Course03Minimap.Draw(new Rect(x, y + pillH + 8, map, map), course, this, items ? items.BalloonPositions : null);
@@ -206,11 +227,11 @@ namespace KartUnity.Courses
 
             // Crisp Cream Odometer Readout Capsule tucked cleanly in the lower arc (perfect for 1..3 digits!)
             int kmh = Mathf.RoundToInt(displayedSpeed * 3.6f);
-            var odoR = new Rect(dialR.center.x - dialSz * 0.24f, dialR.y + dialSz * 0.57f, dialSz * 0.48f, dialSz * 0.20f);
+            var odoR = new Rect(dialR.center.x - dialSz * 0.25f, dialR.y + dialSz * 0.56f, dialSz * 0.50f, dialSz * 0.21f);
             Ui.Fill(odoR, Boosting ? Ui.SunSoft : Ui.Cream, odoR.height * 0.5f);
             Ui.Outline(odoR, Ui.Cocoa, narrow ? 1.4f : 1.7f, odoR.height * 0.5f);
-            Ui.Text(new Rect(odoR.x, odoR.y - 1f, odoR.width, odoR.height), kmh.ToString(), narrow ? 15 : 22, Boosting ? Ui.SunDeep : Ui.Ink, true, Middle);
-            Ui.Text(new Rect(dialR.x, odoR.yMax + 1f, dialSz, 14f), "km/h", narrow ? 8 : 10, Ui.Muted, true, Middle);
+            Ui.Text(new Rect(odoR.x, odoR.y - 1f, odoR.width, odoR.height), kmh.ToString(), narrow ? 16 : 23, Boosting ? Ui.SunDeep : Ui.Ink, true, Middle);
+            Ui.Text(new Rect(dialR.x, odoR.yMax + 1f, dialSz, 14f), "km/h", narrow ? 9 : 11, Ui.Muted, true, Middle);
 
             // Status / Active Shield-Rocket / Slipstream badges docked cleanly beside the dial
             float sideX = dialR.xMax + 10f;
@@ -241,9 +262,9 @@ namespace KartUnity.Courses
         void DrawItemSlots(float w, float h)
         {
             bool narrow = compactHud || w < 1040;
-            float s1 = narrow ? 72f : 98f;
-            float s2 = narrow ? 48f : 66f;
-            float gap = narrow ? 10f : 14f;
+            float s1 = narrow ? 68f : 90f;
+            float s2 = narrow ? 46f : 60f;
+            float gap = narrow ? 9f : 12f;
             float totalW = s1 + gap + s2;
             float startX = w * 0.5f - totalW * 0.5f;
             float topY = 12f;
@@ -260,11 +281,14 @@ namespace KartUnity.Courses
             var mainRect = ScaledRect(new Rect(startX + slideOffsetX, topY, s1, s1), scale1);
 
             bool hasActive = CurrentItem != Course03Item.None && !Rolling;
+            bool slot1Live = hasActive || Rolling || ShieldTime > 0f || Rocket;
             Color mainAccent = Rolling ? Ui.Sun
                              : hasActive ? ItemColors[Mathf.Clamp((int)CurrentItem, 0, ItemColors.Length - 1)]
                              : ShieldTime > 0f ? Ui.SkyTop : Rocket ? Ui.Berry : Ui.Cocoa;
 
-            // Rotating storybook sunburst behind active or rolling Slot 1!
+            // Arcade sightline rule: idle empty slot recedes gently (0.78 alpha) so horizon stays wide open; pops 100% opaque with sunburst when holding/rolling!
+            float mainAlpha = slot1Live ? 1f : 0.78f;
+
             if (hasActive || Rolling || (lockAge1 >= 0f && lockAge1 < 0.65f))
             {
                 float alpha = Rolling ? 0.85f : 0.65f;
@@ -272,18 +296,23 @@ namespace KartUnity.Courses
             }
 
             var innerBg = new Rect(mainRect.x + s1 * 0.08f, mainRect.y + s1 * 0.08f, mainRect.width * 0.84f, mainRect.height * 0.84f);
-            Ui.Fill(new Rect(mainRect.x + 2f, mainRect.y + 5f, mainRect.width - 4f, mainRect.height - 4f), new Color(Ui.Cocoa.r, Ui.Cocoa.g, Ui.Cocoa.b, .26f), 22f);
-            Ui.Fill(innerBg, hasActive || Rolling ? new Color(1f, .988f, .945f, .96f) : new Color(1f, .976f, .925f, .86f), 18f);
+            Ui.Fill(new Rect(mainRect.x + 2f, mainRect.y + 5f, mainRect.width - 4f, mainRect.height - 4f), new Color(Ui.Cocoa.r, Ui.Cocoa.g, Ui.Cocoa.b, .24f * mainAlpha), 20f);
+            Ui.Fill(innerBg, slot1Live ? new Color(1f, .988f, .945f, .96f) : new Color(1f, .976f, .925f, .70f), 16f);
 
             DrawSlotContents(mainRect, CurrentItem, Rolling, rollRemaining, 1);
 
-            if (Ui.SlotFrame) GUI.DrawTexture(mainRect, Ui.SlotFrame, ScaleMode.StretchToFill, true);
-            else Ui.Outline(mainRect, Ui.Cocoa, 3f, 22f);
+            if (Ui.SlotFrame)
+            {
+                GUI.color = new Color(1f, 1f, 1f, mainAlpha);
+                GUI.DrawTexture(mainRect, Ui.SlotFrame, ScaleMode.StretchToFill, true);
+                GUI.color = Color.white;
+            }
+            else Ui.Outline(mainRect, Ui.WithAlpha(Ui.Cocoa, mainAlpha), 3f, 20f);
 
             if (lockAge1 >= 0f && lockAge1 < 0.48f)
             {
                 float u = lockAge1 / 0.48f;
-                if (!GameSession.ReduceFlash) Ui.Fill(innerBg, new Color(1f, 1f, 1f, 0.68f * (1f - u) * (1f - u)), 18f);
+                if (!GameSession.ReduceFlash) Ui.Fill(innerBg, new Color(1f, 1f, 1f, 0.68f * (1f - u) * (1f - u)), 16f);
                 DrawHudSparkRing(mainRect.center, s1 * (0.48f + 0.42f * UiEase.OutCubic(u)), slot1LockColor, 1f - u, 8);
             }
 
@@ -297,13 +326,13 @@ namespace KartUnity.Courses
 
             if (hasActive && CurrentItem == Course03Item.TripleDash)
             {
-                float pipW = 14f, pipGap = 5f, rowW = 3 * pipW + 2 * pipGap;
-                float px0 = mainRect.center.x - rowW * 0.5f, py = mainRect.yMax - 15f;
+                float pipW = 13f, pipGap = 4f, rowW = 3 * pipW + 2 * pipGap;
+                float px0 = mainRect.center.x - rowW * 0.5f, py = mainRect.yMax - 14f;
                 for (int p = 0; p < 3; p++)
                 {
                     bool lit = p < dashCharges;
-                    Ui.Fill(new Rect(px0 + p * (pipW + pipGap), py, pipW, 10f), lit ? Ui.Sun : Ui.Card, 5f);
-                    Ui.Outline(new Rect(px0 + p * (pipW + pipGap), py, pipW, 10f), Ui.Cocoa, 1.4f, 5f);
+                    Ui.Fill(new Rect(px0 + p * (pipW + pipGap), py, pipW, 9f), lit ? Ui.Sun : Ui.Card, 4.5f);
+                    Ui.Outline(new Rect(px0 + p * (pipW + pipGap), py, pipW, 9f), Ui.Cocoa, 1.4f, 4.5f);
                 }
             }
             else if (ShieldTime > 0f || Rocket)
@@ -312,12 +341,15 @@ namespace KartUnity.Courses
                 Ui.Bar(new Rect(mainRect.x + 12f, mainRect.yMax - 12f, mainRect.width - 24f, 8f), frac, Rocket ? Ui.Berry : Ui.SkyTop);
             }
 
-            string cap = Rolling ? "룰렛 중…"
-                       : hasActive ? (CurrentItem == Course03Item.TripleDash ? $"트리플 대시 ×{dashCharges}" : ItemNames[(int)CurrentItem])
-                       : ShieldTime > 0f ? $"버블 {ShieldTime:0.0}초"
-                       : Rocket ? $"로켓 {rocketRemaining:0.0}초"
-                       : "아이템";
-            Ui.Chip(new Rect(mainRect.center.x - 54f, mainRect.yMax + 3f, 108f, 24f), cap, hasActive || Rolling ? Ui.SunSoft : Ui.HudGlass, Ui.Ink, narrow ? 11 : 12);
+            // Show crisp item caption ONLY when active / rolling (eliminates empty white pill clutter over the track horizon!)
+            if (slot1Live)
+            {
+                string cap = Rolling ? "룰렛 중…"
+                           : hasActive ? (CurrentItem == Course03Item.TripleDash ? $"트리플 대시 ×{dashCharges}" : ItemNames[(int)CurrentItem])
+                           : ShieldTime > 0f ? $"버블 {ShieldTime:0.0}초"
+                           : $"로켓 {rocketRemaining:0.0}초";
+                Ui.Chip(new Rect(mainRect.center.x - 56f, mainRect.yMax + 3f, 112f, 24f), cap, Ui.SunSoft, Ui.Ink, narrow ? 11 : 12);
+            }
 
             // Reserve Slot (Slot 2)
             float pickAge2 = now - slot2PickupTime, lockAge2 = now - slot2LockTime;
@@ -327,27 +359,31 @@ namespace KartUnity.Courses
 
             var resRect = ScaledRect(new Rect(startX + s1 + gap, topY + (s1 - s2) * 0.5f, s2, s2), scale2);
             bool hasRes = ReserveItem != Course03Item.None && !ReserveRolling;
+            bool slot2Live = hasRes || ReserveRolling;
+            float resAlpha = slot2Live ? 1f : 0.72f;
 
-            Ui.OutlinedText(new Rect(startX + s1 - 2f, topY + s1 * 0.5f - 11f, gap + 4f, 22f), "‹", 18, hasRes || ReserveRolling ? Ui.Sun : Ui.Cream, Ui.Cocoa, Middle, 1.5f);
+            Ui.OutlinedText(new Rect(startX + s1 - 2f, topY + s1 * 0.5f - 11f, gap + 4f, 22f), "‹", 18,
+                slot2Live ? Ui.Sun : Ui.WithAlpha(Ui.Cream, 0.75f), Ui.WithAlpha(Ui.Cocoa, resAlpha), Middle, 1.5f);
 
             var resInner = new Rect(resRect.x + s2 * 0.08f, resRect.y + s2 * 0.08f, resRect.width * 0.84f, resRect.height * 0.84f);
-            Ui.Fill(new Rect(resRect.x + 2f, resRect.y + 4f, resRect.width - 4f, resRect.height - 4f), new Color(Ui.Cocoa.r, Ui.Cocoa.g, Ui.Cocoa.b, .20f), 16f);
-            Ui.Fill(resInner, hasRes || ReserveRolling ? new Color(1f, .988f, .945f, .94f) : new Color(1f, .976f, .925f, .76f), 13f);
+            Ui.Fill(new Rect(resRect.x + 2f, resRect.y + 4f, resRect.width - 4f, resRect.height - 4f), new Color(Ui.Cocoa.r, Ui.Cocoa.g, Ui.Cocoa.b, .18f * resAlpha), 14f);
+            Ui.Fill(resInner, slot2Live ? new Color(1f, .988f, .945f, .94f) : new Color(1f, .976f, .925f, .64f), 12f);
             DrawSlotContents(resRect, ReserveItem, ReserveRolling, reserveRollRemaining, 2);
 
             if (Ui.SlotFrame)
             {
-                GUI.color = hasRes || ReserveRolling ? Color.white : new Color(1f, 1f, 1f, 0.84f);
+                GUI.color = new Color(1f, 1f, 1f, resAlpha);
                 GUI.DrawTexture(resRect, Ui.SlotFrame, ScaleMode.StretchToFill, true);
                 GUI.color = Color.white;
             }
             if (lockAge2 >= 0f && lockAge2 < 0.42f)
             {
                 float u = lockAge2 / 0.42f;
-                if (!GameSession.ReduceFlash) Ui.Fill(resInner, new Color(1f, 1f, 1f, 0.58f * (1f - u) * (1f - u)), 13f);
+                if (!GameSession.ReduceFlash) Ui.Fill(resInner, new Color(1f, 1f, 1f, 0.58f * (1f - u) * (1f - u)), 12f);
                 DrawHudSparkRing(resRect.center, s2 * (0.50f + 0.36f * UiEase.OutCubic(u)), slot2LockColor, 1f - u, 6);
             }
-            Ui.Chip(new Rect(resRect.center.x - 35f, mainRect.yMax + 5f, 70f, 20f), ReserveRolling ? "…" : hasRes ? ItemNames[(int)ReserveItem] : "예비", hasRes ? Ui.MintSoft : Ui.HudGlass, Ui.Ink, 10);
+            if (slot2Live)
+                Ui.Chip(new Rect(resRect.center.x - 36f, mainRect.yMax + 4f, 72f, 22f), ReserveRolling ? "…" : ItemNames[(int)ReserveItem], Ui.MintSoft, Ui.Ink, 11);
         }
 
         static void DrawSlotContents(Rect r, Course03Item held, bool rolling, float remaining, int seed)
@@ -412,7 +448,7 @@ namespace KartUnity.Courses
             int lapNow = Mathf.Min(raceLaps, CompletedLaps + 1);
             bool finalLap = raceLaps > 1 && lapNow == raceLaps && CompletedLaps < raceLaps;
             Color medalTint = racePosition == 1 ? Color.white : racePosition == 2 ? new Color(.84f, .93f, 1f) : racePosition == 3 ? new Color(1f, .82f, .70f) : new Color(.92f, .86f, 1f);
-            Color numCol = racePosition == 1 ? Ui.Gold : racePosition == 2 ? Ui.Silver : racePosition == 3 ? Ui.Bronze : Ui.Lavender;
+            Color numCol = racePosition == 1 ? Ui.Gold : racePosition == 2 ? Ui.Silver : racePosition == 3 ? Ui.Bronze : Ui.RankFourth;
 
             float rankAge = Time.unscaledTime - rankPopTime;
             float rankScale = (rankAge >= 0f && rankAge < 0.36f) ? Mathf.Lerp(1.34f, 1f, UiEase.OutBack(rankAge / 0.36f)) : 1f;
@@ -439,14 +475,14 @@ namespace KartUnity.Courses
             // Full-screen AAA Sculpted Cluster at Bottom-Right (shifts cleanly up if F1 Help sheet is manually opened)
             float baseY = open ? h - 344f : h - 134f;
 
-            // Waving Checkered Flag + Hand-Painted Lap Pill cleanly tucked beside the Starburst Rank Crest (zero flag-text overlap!)
+            // Waving Checkered Flag + Tight Sculpted Lap Pill cleanly tucked beside the Starburst Rank Crest!
             float lapPulse = finalLap ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f) : 0f;
-            var lapPill = new Rect(w - 296f, baseY + 62f, 174f, 44f);
+            var lapPill = new Rect(w - 282f, baseY + 62f, 160f, 44f);
             Ui.HudBox(lapPill, 22f, finalLap ? Color.Lerp(Ui.Coral, Ui.Sun, lapPulse) : Ui.Sun);
             if (Ui.FlagCheckered)
                 Ui.DrawRotated(Ui.FlagCheckered, new Rect(lapPill.x - 10f, lapPill.y - 10f, 52f, 52f), Mathf.Sin(Time.unscaledTime * 3.5f) * 5f);
-            Ui.Text(new Rect(lapPill.x + 48f, lapPill.y + 2f, 48f, lapPill.height - 4f), finalLap ? "FINAL" : "LAP", 13, finalLap ? Ui.Coral : Ui.Muted, true);
-            Ui.Text(new Rect(lapPill.x + 92f, lapPill.y, 68f, lapPill.height), $"{lapNow} / {raceLaps}", 21, Ui.Ink, true, Right);
+            Ui.Text(new Rect(lapPill.x + 48f, lapPill.y + 2f, 44f, lapPill.height - 4f), finalLap ? "FINAL" : "LAP", 13, finalLap ? Ui.Coral : Ui.Muted, true);
+            Ui.Text(new Rect(lapPill.x + 88f, lapPill.y, 58f, lapPill.height), $"{lapNow} / {raceLaps}", 21, Ui.Ink, true, Right);
 
             // Monumental 8-Pointed Hand-Painted Starburst Placement Emblem!
             var crestR = ScaledRect(new Rect(w - 132f, baseY + 2f, 118f, 118f), rankScale);
@@ -495,8 +531,8 @@ namespace KartUnity.Courses
             GUI.color = new Color(1f, 1f, 1f, fadeOut);
             var cloudR = new Rect(cx - 138f, y - 92f + bob, 276f, 144f);
 
-            // Cute warm cocoa hanging strings starting cleanly below the Dual Item Slot label pills (zero text crossing!)
-            float strTop = compactHud ? 114f : 138f;
+            // Cute warm cocoa hanging strings starting cleanly below the Dual Item Slot frames!
+            float strTop = compactHud ? 94f : 114f;
             float strLen = Mathf.Max(0f, cloudR.y + 28f - strTop);
             if (strLen > 2f)
             {
@@ -665,7 +701,7 @@ namespace KartUnity.Courses
             }
             string hint = open ? "F1 접기" : PhoneDriving ? $"F1 조작법 · P{slot}" : "F1 조작법";
             float btnW = open ? 96f : PhoneDriving ? 156f : 108f;
-            if (Ui.Button(new Rect(168, h - 46, btnW, 32), hint, Ui.Cream, Ui.Ink, 12, true, 16))
+            if (Ui.Button(new Rect(172, h - 46, btnW, 32), hint, Ui.Cream, Ui.Ink, 12, true, 16))
             {
                 if (!manualHelp) { manualHelp = true; showHelp = true; }
                 else showHelp = !open;

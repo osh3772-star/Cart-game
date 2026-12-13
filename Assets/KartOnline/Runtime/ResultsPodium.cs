@@ -42,7 +42,7 @@ namespace KartUnity.Online
             if (!visuals || topThree == null || topThree.Count == 0) return;
 
             transform.position = new Vector3(0f, 1100f, 0f);
-            picture = new RenderTexture(1280, 360, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "ResultsPodium" };
+            picture = new RenderTexture(1600, 440, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "ResultsPodium" };
 
             cam = new GameObject("Podium camera").AddComponent<Camera>();
             cam.transform.SetParent(transform, false);

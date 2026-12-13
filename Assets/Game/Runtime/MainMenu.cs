@@ -783,11 +783,11 @@ namespace KartUnity.Game
                 GameUi.Fill(r, cardCol, 18f);
                 GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 18f);
                 GameUi.DrawDriverPortrait(new Rect(r.center.x - 26f, r.y + 6f, 52f, 52f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
-                GameUi.Text(new Rect(r.x + 2, r.y + 60f, r.width - 4, 18), KartRoster.DriverNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                var pill = new Rect(r.center.x - 34f, r.yMax - 22f, 68f, 17f);
-                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.58f), 8.5f);
-                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 8.5f);
-                GameUi.Text(pill, DriverShortTraits[i], 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(r.x + 2, r.y + 59f, r.width - 4, 19), KartRoster.DriverNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                var pill = new Rect(r.center.x - 36f, r.yMax - 23f, 72f, 18f);
+                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.58f), 9f);
+                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 9f);
+                GameUi.Text(pill, DriverShortTraits[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
 
@@ -809,7 +809,7 @@ namespace KartUnity.Game
                 GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.3f, 16f);
                 if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i])
                     GUI.DrawTexture(new Rect(r.x + 10, r.y + 4, r.width - 20, r.height - 26), vehicleIcons[i], ScaleMode.ScaleToFit);
-                GameUi.Text(new Rect(r.x, r.yMax - 21, r.width, 19), KartRoster.VehicleNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(r.x, r.yMax - 22, r.width, 20), KartRoster.VehicleNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }
 

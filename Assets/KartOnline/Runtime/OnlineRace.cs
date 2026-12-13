@@ -1356,7 +1356,15 @@ namespace KartUnity.Online
             field.normal.background = field.focused.background = field.hover.background = null;
             GameUi.Fill(r, GameUi.Card, 10f);
             GameUi.Outline(r, GameUi.CardBorder, 1.2f, 10f);
-            return GUI.TextField(r, value, max, field);
+            float s = GameUi.ActiveMatrixScale();
+            field.fontSize = Mathf.Max(14, Mathf.RoundToInt(18 * s));
+            field.padding = new RectOffset(Mathf.RoundToInt(12 * s), Mathf.RoundToInt(12 * s), Mathf.RoundToInt(4 * s), Mathf.RoundToInt(4 * s));
+            var prevM = GUI.matrix;
+            float inv = 1f / s;
+            GUI.matrix = prevM * Matrix4x4.Scale(new Vector3(inv, inv, 1f));
+            string res = GUI.TextField(new Rect(Mathf.Round(r.x * s), Mathf.Round(r.y * s), r.width * s, r.height * s), value, max, field);
+            GUI.matrix = prevM;
+            return res;
         }
 
         string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, 3)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
@@ -1647,38 +1655,45 @@ namespace KartUnity.Online
             }
         }
 
-        // Live Character-Portrait Standings Ladder cleanly inset inside Stitched Parchment!
+        // Sleek Arcade Character-Portrait Standings Ladder (compact footprint preserves wide right-horizon sightline!)
         void DrawStandings(float scale)
         {
             if (extraCameras.Count == 2) { DrawFourthView(); return; }
             if (standings.Count == 0 || extraCameras.Count > 0) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-            float right = Screen.width / scale, cardW = 266f, x = right - cardW - 16f, y = 14f;
-            var cardR = new Rect(x, y, cardW, 38f + standings.Count * 36f);
-            GameUi.CardBox(cardR, null, 20f, null, 5f);
+            float right = Screen.width / scale, cardW = 224f, rowStep = 31f, x = right - cardW - 14f, y = 14f;
+            var cardR = new Rect(x, y, cardW, 28f + standings.Count * rowStep);
+            var prevC = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 0.90f);
+            GameUi.CardBox(cardR, null, 18f, null, 4f);
+            GUI.color = Color.white;
+            var sIn = GameUi.CardContentRect(cardR, 0f);
             int pos = 1;
             foreach (var e in standings)
             {
-                float ry = y + 20f + (pos - 1) * 36f;
+                float ry = sIn.y + (pos - 1) * rowStep;
                 bool isMe = e.Item1 == localSlot;
                 if (isMe)
                 {
-                    GameUi.Fill(new Rect(x + 20f, ry, cardW - 40f, 32f), GameUi.MintSoft, 12f);
-                    GameUi.Outline(new Rect(x + 20f, ry, cardW - 40f, 32f), GameUi.Cocoa, 1.4f, 12f);
+                    GameUi.Fill(new Rect(sIn.x, ry, sIn.width, 28f), GameUi.MintSoft, 11f);
+                    GameUi.Outline(new Rect(sIn.x, ry, sIn.width, 28f), GameUi.Cocoa, 1.4f, 11f);
                 }
                 Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.Card;
-                var mR = new Rect(x + 25f, ry + 5f, 22f, 22f);
-                GameUi.Fill(mR, medal, 11f);
-                GameUi.Outline(mR, GameUi.Cocoa, 1.3f, 11f);
-                GameUi.Text(mR, pos.ToString(), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                var mR = new Rect(sIn.x + 4f, ry + 4f, 20f, 20f);
+                GameUi.Fill(mR, medal, 10f);
+                GameUi.Outline(mR, GameUi.Cocoa, 1.3f, 10f);
+                GameUi.Text(mR, pos.ToString(), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
 
-                // Expressive Character Portrait Avatar!
-                GameUi.DrawDriverPortrait(new Rect(x + 52f, ry + 2f, 28f, 28f), slots[e.Item1].driver, KartRoster.SlotColors[e.Item1 % 4], false);
-                GameUi.Text(new Rect(x + 86f, ry, 134f, 32f), slots[e.Item1].name + (e.Item2 ? " · 완주" : ""), 13, GameUi.Ink, isMe);
+                // Tight Face-Cropped Character Portrait Avatar!
+                GameUi.DrawDriverPortrait(new Rect(sIn.x + 29f, ry + 1.5f, 25f, 25f), slots[e.Item1].driver, KartRoster.SlotColors[e.Item1 % 4], false);
+                string disp = slots[e.Item1].name;
+                if (disp.EndsWith(" (CPU)")) disp = disp.Substring(0, disp.Length - 6);
+                GameUi.Text(new Rect(sIn.x + 59f, ry, sIn.width - 82f, 28f), disp + (e.Item2 ? " · 완주" : ""), 13, GameUi.Ink, isMe);
                 if (pos == 1 && GameUi.CrownGold)
-                    GUI.DrawTexture(new Rect(x + cardW - 44f, ry + 6f, 20f, 18f), GameUi.CrownGold, ScaleMode.ScaleToFit, true);
+                    GUI.DrawTexture(new Rect(sIn.xMax - 23f, ry + 4f, 20f, 18f), GameUi.CrownGold, ScaleMode.ScaleToFit, true);
                 pos++;
             }
+            GUI.color = prevC;
             GUI.matrix = Matrix4x4.identity;
         }
     }

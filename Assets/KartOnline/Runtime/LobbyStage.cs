@@ -69,7 +69,7 @@ namespace KartUnity.Online
                 seats[i] = new Seat { mount = mount };
             }
             if (!visuals) return;
-            picture = new RenderTexture(1600, 560, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "Lobby stage" };
+            picture = new RenderTexture(1920, 672, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "Lobby stage" };
             cam = new GameObject("Lobby stage camera").AddComponent<Camera>();
             cam.transform.SetParent(transform, false);
             cam.transform.localPosition = new Vector3(0f, 3.1f, -9.5f);

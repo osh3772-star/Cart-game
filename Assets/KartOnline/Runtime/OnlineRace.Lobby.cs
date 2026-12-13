@@ -316,7 +316,7 @@ namespace KartUnity.Online
                 GameUi.HudBox(badge, 22f, GameUi.Sun);
                 if (lobbyCourseSymbol) GUI.DrawTexture(new Rect(badge.x + 10, badge.y + 7, 30, 30), lobbyCourseSymbol, ScaleMode.ScaleToFit);
                 GameUi.Text(new Rect(badge.x + 44, badge.y + 3, badge.width - 54, 21), cInfo.name, 14, GameUi.Ink, true);
-                GameUi.BodyText(new Rect(badge.x + 44, badge.y + 22, badge.width - 54, 18), $"{cInfo.lengthMetres:0}m  ·  {cInfo.subtitle}", 11, GameUi.Muted, true);
+                GameUi.BodyText(new Rect(badge.x + 44, badge.y + 22, badge.width - 54, 18), $"{cInfo.lengthMetres:0}m  ·  {cInfo.subtitle}", 12, GameUi.Muted, true);
             }
 
             if (GameUi.IconButton(new Rect(UiW - 148, 5, 44, 44), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showLobbySound, KartAudio.Muted))
@@ -521,13 +521,13 @@ namespace KartUnity.Online
                 GameUi.Outline(qrBox, GameUi.Cocoa, 1.8f, 12f);
                 GUI.DrawTexture(new Rect(qrBox.x + 5, qrBox.y + 5, qsz - 10, qsz - 10), phone.Qr);
             }
-            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running ? phone.Address : "휴대폰 서버 꺼짐", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
-            GameUi.BodyText(new Rect(qIn.x, qIn.y + 186f, qIn.width, 17), "같은 와이파이 · 경고 시 고급 > 계속", 10, GameUi.Muted, false, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running ? phone.Address : "휴대폰 서버 꺼짐", 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.BodyText(new Rect(qIn.x, qIn.y + 186f, qIn.width, 18), "같은 와이파이 · 경고 시 고급 > 계속", 11, GameUi.Muted, true, TextAnchor.MiddleCenter);
             float pillW = (qIn.width - 15f) * 0.25f;
             for (int p = 0; p < 4; p++)
             {
                 bool on = PhoneOn(p);
-                GameUi.Chip(new Rect(qIn.x + p * (pillW + 5f), qIn.y + 207f, pillW, 23), on ? $"P{p + 1} ON" : $"P{p + 1}", on ? GameUi.Mint : GameUi.Card, on ? GameUi.Ink : GameUi.Muted, 10);
+                GameUi.Chip(new Rect(qIn.x + p * (pillW + 5f), qIn.y + 207f, pillW, 24), on ? $"P{p + 1} ON" : $"P{p + 1}", on ? GameUi.Mint : GameUi.Card, on ? GameUi.Ink : GameUi.Muted, 12);
             }
             GameUi.Text(new Rect(qIn.x, qIn.yMax - 24f, qIn.width, 24), $"연결된 휴대폰 {(phone ? phone.ConnectedCount : 0)}대", 14, GameUi.Ink, true, TextAnchor.MiddleCenter);
 
