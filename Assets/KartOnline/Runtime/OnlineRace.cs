@@ -540,6 +540,7 @@ namespace KartUnity.Online
             Debug.Log("[Online] race end: " + string.Join(", ", standings.Select(e => $"P{e.Item1 + 1}{(e.Item2 ? " " + e.Item3.ToString("0.00") : " dnf")}")));
             State = Phase.Results;
             resultsShownAt = Time.unscaledTime;
+            BuildPodium();
             foreach (var s in slots) if (s.kart) { if (s.kart.humanInput) s.kart.raceBanner = null; s.kart.showHud = false; }
             if (paused) SetPaused(false);
             newRecord = false;
@@ -577,6 +578,7 @@ namespace KartUnity.Online
 
         void BackToLobbyLocal()
         {
+            DestroyPodium();
             ClearKarts();
             items.ClearHazards();   // balloons only fly during a race; none may wait in the lobby
             for (int i = 0; i < maxSlots; i++) if (slots[i].cpu && slots[i].owner == NoOwner) { slots[i].cpu = false; slots[i].name = ""; }
@@ -1283,7 +1285,7 @@ namespace KartUnity.Online
             Time.timeScale = 1f; AudioListener.pause = false;
         }
 
-        void OnDisable() { Time.timeScale = 1f; AudioListener.pause = false; KartAudio.SetPaused(false); KartAudio.SetUnderwater(false); KartAudio.SetFinalLap(false); }
+        void OnDisable() { DestroyPodium(); Time.timeScale = 1f; AudioListener.pause = false; KartAudio.SetPaused(false); KartAudio.SetUnderwater(false); KartAudio.SetFinalLap(false); }
 
         void Restart()
         {
@@ -1359,6 +1361,27 @@ namespace KartUnity.Online
         string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, 3)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
 
         float resultsShownAt = -99f;
+        ResultsPodium resultsPodium;
+        Texture2D resultsScenery;
+
+        void DestroyPodium()
+        {
+            if (resultsPodium) { Destroy(resultsPodium.gameObject); resultsPodium = null; }
+        }
+
+        void BuildPodium()
+        {
+            DestroyPodium();
+            if (standings == null || standings.Count == 0) return;
+            var top = new List<(int driver, int vehicle, int paint, string name)>();
+            for (int i = 0; i < Mathf.Min(3, standings.Count); i++)
+            {
+                var s = slots[standings[i].slot];
+                top.Add((s.driver, s.vehicle, s.paint, s.name));
+            }
+            resultsPodium = ResultsPodium.Create(catalog, racerPrefab, top);
+            if (!resultsScenery) resultsScenery = Resources.Load<Texture2D>("Scenery/" + CourseId);
+        }
 
         void DrawOnlineMenu()
         {
@@ -1384,7 +1407,7 @@ namespace KartUnity.Online
                 string clip = (GUIUtility.systemCopyBuffer ?? "").Trim().ToUpperInvariant();
                 if (clip.Length > 0) { codeInput = clip.Length > 8 ? clip.Substring(0, 8) : clip; KartAudio.PlayUiClick(); }
             }
-            if (GameUi.Button(new Rect(x + w - 168, y + 230, 168, 44), "코드로 참가", GameUi.Ink, GameUi.Cream, 16, true, 12f)) { KartAudio.PlayUiStart(); JoinOnline(codeInput); }
+            if (GameUi.Button(new Rect(x + w - 168, y + 230, 168, 44), "코드로 참가", GameUi.Mint, GameUi.Ink, 16, true, 12f)) { KartAudio.PlayUiStart(); JoinOnline(codeInput); }
 
             GameUi.Text(new Rect(x, y + 296, w, 24), $"같은 와이파이 (LAN · 내 IP: {Course03PhonePad.LanAddress()})", 14, GameUi.Muted, true);
             if (GameUi.Button(new Rect(x, y + 326, 168, 42), "LAN 방 열기", GameUi.MintSoft, GameUi.Ink, 15, true, 12f)) { KartAudio.PlayUiClick(); HostLan(); }
@@ -1403,19 +1426,20 @@ namespace KartUnity.Online
 
         void DrawPause()
         {
-            var r = Panel(464, LocalPause ? 572 : 530, GameUi.Scrim);
-            float x = r.x + 34, w = r.width - 68, y = r.y + 22;
+            var r = Panel(476, LocalPause ? 586 : 542, GameUi.Scrim);
+            GameUi.DrawBunting(new Rect(r.x + 24f, r.y + 4f, r.width - 48f, 11f), 10, Time.unscaledTime, 0.85f);
+            float x = r.x + 34, w = r.width - 68, y = r.y + 24;
             GameUi.Text(new Rect(x, y, w, 38), "일시정지", 27, GameUi.Ink, true, TextAnchor.MiddleCenter);
-            if (!LocalPause) GameUi.Text(new Rect(x, y + 38, w, 20), "온라인 레이스는 멈추지 않습니다", 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            if (!LocalPause) GameUi.BodyText(new Rect(x, y + 38, w, 20), "온라인 레이스는 멈추지 않습니다", 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
             float by = y + (LocalPause ? 52 : 66);
-            if (GameUi.ButtonEx(new Rect(x, by, w, 44), "계속하기   (Esc)", GameUi.Sun, GameUi.Ink, 18, true, 14f, focused: true)) SetPaused(false);
-            by += 52;
-            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 40), "처음부터 다시", GameUi.Card, GameUi.Ink, 16, true, 12f)) { KartAudio.PlayUiStart(); Restart(); } by += 48; }
-            if (GameUi.Button(new Rect(x, by, w, 40), "메인 메뉴로 나가기", GameUi.Card, GameUi.Ink, 16, true, 12f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
-            by += 52;
-            GameUi.Fill(new Rect(x, by - 4, w, 1.5f), GameUi.CardBorder);
-            GameUi.Text(new Rect(x, by + 4, w, 22), "사운드 · 화면 설정", 14, GameUi.Muted, true);
-            KartAudioUi.DrawSliders(x, by + 28, w, 30f, true);
+            if (GameUi.ButtonEx(new Rect(x, by, w, 46), "계속하기   (Esc)", GameUi.Sun, GameUi.Ink, 18, true, 15f, focused: true)) SetPaused(false);
+            by += 54;
+            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 42), "처음부터 다시", GameUi.MintSoft, GameUi.Ink, 16, true, 13f)) { KartAudio.PlayUiStart(); Restart(); } by += 50; }
+            if (GameUi.Button(new Rect(x, by, w, 42), "메인 메뉴로 나가기", GameUi.Card, GameUi.Ink, 16, true, 13f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            by += 54;
+            GameUi.Fill(new Rect(x, by - 4, w, 1.8f), GameUi.WithAlpha(GameUi.Cocoa, .35f));
+            GameUi.Text(new Rect(x, by + 4, w, 22), "♪  사운드 · 화면 설정", 14, GameUi.Muted, true);
+            KartAudioUi.DrawSliders(x, by + 28, w, 31f, true);
         }
 
         void DrawResults()
@@ -1426,96 +1450,112 @@ namespace KartUnity.Online
 
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
 
-            // Celebratory floating confetti for podium finishers & new records
+            // Celebratory floating pastel confetti for podium finishers & new records
             int mySlot = localSlot >= 0 ? localSlot : 0;
             int myRank = standings.FindIndex(e => e.Item1 == mySlot) + 1;
-            if (newRecord || mode == GameMode.TimeAttack || (myRank > 0 && myRank <= 2))
+            if (newRecord || mode == GameMode.TimeAttack || (myRank > 0 && myRank <= 3))
             {
                 Color[] confCols = { GameUi.Sun, GameUi.Mint, GameUi.Berry, GameUi.SkyTop, GameUi.Lavender };
-                for (int i = 0; i < 28; i++)
+                for (int i = 0; i < 32; i++)
                 {
                     float u = Mathf.Repeat(age * (0.20f + (i % 4) * 0.05f) + i * 0.137f, 1f);
                     float cx = Mathf.Repeat(i * 197.3f + Mathf.Sin(age * 2.2f + i) * 34f, UiW);
                     float cy = -20f + u * (UiH + 40f);
-                    float cw = 8f + (i % 3) * 3f, ch = 5f + ((i + 1) % 3) * 3f;
-                    GameUi.Fill(new Rect(cx, cy, cw, ch), GameUi.WithAlpha(confCols[i % confCols.Length], 0.85f * Mathf.Sin(u * Mathf.PI)), 2f);
+                    float cw = 9f + (i % 3) * 3f, ch = 5f + ((i + 1) % 3) * 3f;
+                    GameUi.Fill(new Rect(cx, cy, cw, ch), GameUi.WithAlpha(confCols[i % confCols.Length], 0.88f * Mathf.Sin(u * Mathf.PI)), 2.5f);
                 }
             }
 
-            float pw = 700f * Mathf.Lerp(0.92f, 1f, pop), ph = 588f * Mathf.Lerp(0.92f, 1f, pop);
+            bool hasPodium = resultsPodium && standings.Count > 0;
+            float baseW = 760f, baseH = hasPodium ? 678f : 588f;
+            float pw = baseW * Mathf.Lerp(0.92f, 1f, pop), ph = baseH * Mathf.Lerp(0.92f, 1f, pop);
             var r = new Rect((UiW - pw) * 0.5f, (UiH - ph) * 0.5f, pw, ph);
-            GameUi.CardBox(r, GameUi.Cream, 26f, GameUi.CardBorder, 8f);
-            float x = r.x + 36, w = r.width - 72, y = r.y + 24;
+            GameUi.CardBox(r, GameUi.Cream, 28f, GameUi.Cocoa, 8f);
+            float x = r.x + 30, w = r.width - 60, y = r.y + 18;
 
             var curCourse = CourseCatalog.Find(CourseId);
-            GameUi.Text(new Rect(x, y, 380, 40), mode == GameMode.TimeAttack ? "타임 어택 완주!" : myRank == 1 ? "★  1위 우승!" : "레이스 결과", 30, GameUi.Ink, true);
-            if (curCourse != null) GameUi.Text(new Rect(x, y + 38, 380, 20), $"{curCourse.name}  ·  {laps}바퀴", 13, GameUi.Muted, true);
-            if (newRecord) GameUi.Chip(new Rect(r.xMax - 172, y + 6, 136, 34), "★ 신기록 달성!", GameUi.Sun, GameUi.Ink, 15);
+            if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(x, y, 42, 42), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
+            string headline = mode == GameMode.TimeAttack ? "타임 어택 완주!" : myRank == 1 ? "★  1위 우승!" : "레이스 결과";
+            GameUi.Text(new Rect(x + 48, y - 2, 390, 34), headline, 28, GameUi.Ink, true);
+            if (curCourse != null) GameUi.BodyText(new Rect(x + 48, y + 30, 390, 20), $"{curCourse.name}  ·  {laps}바퀴", 13, GameUi.Muted, true);
+            if (newRecord) GameUi.Chip(new Rect(r.xMax - 178, y + 6, 146, 34), "★ 신기록 달성!", GameUi.Sun, GameUi.Ink, 15);
+
+            float ry = y + 54;
+            // Live 3D Celebration Podium Panoramic Showcase!
+            if (hasPodium)
+            {
+                var podR = new Rect(x, ry, w, 192f);
+                resultsPodium.Draw(podR, resultsScenery);
+                ry += 202f;
+            }
 
             float firstTime = standings.Count > 0 && standings[0].finished ? standings[0].time : 0f;
-            float ry = y + 68;
+            float rowH = hasPodium ? 48f : 54f, rowStep = hasPodium ? 54f : 62f;
             int pos = 1;
             foreach (var e in standings)
             {
                 var s = slots[e.Item1];
                 bool isMe = e.Item1 == localSlot;
-                var row = new Rect(x, ry, w, 54);
+                var row = new Rect(x, ry, w, rowH);
                 GameUi.Fill(row, isMe ? GameUi.MintSoft : GameUi.Card, 14f);
-                GameUi.Outline(row, isMe ? GameUi.Mint : GameUi.CardBorder, isMe ? 2f : 1f, 14f);
+                GameUi.Outline(row, isMe ? GameUi.Cocoa : GameUi.CardBorder, isMe ? 2.2f : 1.3f, 14f);
 
-                // Medal badge (Gold / Silver / Bronze / Slate)
-                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : new Color(.78f, .82f, .88f);
-                var mR = new Rect(row.x + 12, row.y + 9, 36, 36);
-                GameUi.Fill(mR, medal, 18f);
-                GameUi.Text(mR, pos.ToString(), 20, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.LavenderSoft;
+                var mR = new Rect(row.x + 10, row.y + (rowH - 34f) * 0.5f, 34, 34);
+                GameUi.Fill(mR, medal, 17f);
+                GameUi.Outline(mR, GameUi.Cocoa, 1.8f, 17f);
+                GameUi.Text(mR, pos.ToString(), 18, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                if (pos == 1 && GameUi.CrownGold)
+                    GUI.DrawTexture(new Rect(mR.center.x - 10, mR.y - 10, 20, 16), GameUi.CrownGold, ScaleMode.ScaleToFit, true);
 
-                GameUi.Fill(new Rect(row.x + 58, row.y + 18, 16, 16), KartRoster.SlotColors[e.Item1 % 4], 8f);
-                GameUi.Text(new Rect(row.x + 84, row.y + 5, 310, 24), s.name + (isMe ? "  (나)" : ""), 16, GameUi.Ink, true);
-                GameUi.Text(new Rect(row.x + 84, row.y + 29, 310, 18), KartLabel(s), 12, GameUi.Muted, true);
+                GameUi.Fill(new Rect(row.x + 54, row.center.y - 8, 16, 16), KartRoster.SlotColors[e.Item1 % 4], 8f);
+                GameUi.Outline(new Rect(row.x + 54, row.center.y - 8, 16, 16), GameUi.Cocoa, 1.3f, 8f);
+                GameUi.Text(new Rect(row.x + 78, row.y + 4, 340, 22), s.name + (isMe ? "  (나)" : ""), 15, GameUi.Ink, true);
+                GameUi.BodyText(new Rect(row.x + 78, row.y + 25, 340, 18), KartLabel(s), 12, GameUi.Muted, true);
 
                 if (e.Item2)
                 {
-                    GameUi.Text(new Rect(row.xMax - 184, row.y + 5, 168, 26), GameUi.Time(e.Item3), 19, GameUi.Ink, true, TextAnchor.MiddleRight);
-                    string gapTxt = pos == 1 ? "WINNER" : firstTime > 0f ? $"+{Mathf.Max(0f, e.Item3 - firstTime):0.00}초" : "";
-                    GameUi.Text(new Rect(row.xMax - 184, row.y + 30, 168, 18), gapTxt, 11, pos == 1 ? new Color(.80f, .52f, .06f) : GameUi.Muted, true, TextAnchor.MiddleRight);
+                    GameUi.Text(new Rect(row.xMax - 190, row.y + 4, 174, 24), GameUi.Time(e.Item3), 18, GameUi.Ink, true, TextAnchor.MiddleRight);
+                    string gapTxt = pos == 1 ? "★ WINNER" : firstTime > 0f ? $"+{Mathf.Max(0f, e.Item3 - firstTime):0.00}초" : "";
+                    GameUi.Text(new Rect(row.xMax - 190, row.y + 26, 174, 18), gapTxt, 11, pos == 1 ? GameUi.SunDeep : GameUi.Muted, true, TextAnchor.MiddleRight);
                 }
-                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, 54), "완주 못함", 17, GameUi.Muted, true, TextAnchor.MiddleRight);
+                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, rowH), "완주 못함", 16, GameUi.Muted, true, TextAnchor.MiddleRight);
 
-                ry += 62; pos++;
+                ry += rowStep; pos++;
             }
 
             // Race highlights card
             var mine = localSlot >= 0 ? slots[localSlot].kart : null;
             if (mine)
             {
-                var hi = new Rect(x, ry + 4, w, 66);
-                GameUi.Fill(hi, GameUi.Card, 14f);
-                GameUi.Outline(hi, GameUi.CardBorder, 1f, 14f);
+                var hi = new Rect(x, ry + 2, w, 58);
+                GameUi.Fill(hi, GameUi.SunSoft, 14f);
+                GameUi.Outline(hi, GameUi.WithAlpha(GameUi.Cocoa, .65f), 1.5f, 14f);
                 float best = GameSession.BestRace(CourseId, laps), bestLap = GameSession.BestLap(CourseId);
-                GameUi.Text(new Rect(hi.x + 16, hi.y + 8, hi.width - 32, 24),
-                    $"최고 랩 {GameUi.Time(mine.BestLap)}   ·   미니 부스트 {mine.MiniBoostCount}회   ·   아이템 {mine.ItemsUsed}회   ·   충돌 {mine.Bumps}회", 14, GameUi.Ink, true);
-                GameUi.Text(new Rect(hi.x + 16, hi.y + 35, hi.width - 32, 22),
-                    $"{laps}바퀴 최고 기록 {GameUi.Time(best)}   ·   코스 최고 랩 {GameUi.Time(bestLap)}   ·   코스 챌린지 {mine.RouteRewards}회", 13, GameUi.Muted, true);
+                GameUi.Text(new Rect(hi.x + 16, hi.y + 6, hi.width - 32, 22),
+                    $"최고 랩 {GameUi.Time(mine.BestLap)}   ·   미니 부스트 {mine.MiniBoostCount}회   ·   아이템 {mine.ItemsUsed}회   ·   충돌 {mine.Bumps}회", 13, GameUi.Ink, true);
+                GameUi.BodyText(new Rect(hi.x + 16, hi.y + 30, hi.width - 32, 20),
+                    $"{laps}바퀴 최고 기록 {GameUi.Time(best)}   ·   코스 최고 랩 {GameUi.Time(bestLap)}   ·   코스 챌린지 {mine.RouteRewards}회", 12, GameUi.Muted, true);
             }
 
             // Action bar
             if (mode == GameMode.Solo || mode == GameMode.TimeAttack)
             {
                 float bw = (w - 24f) / 3f;
-                if (GameUi.Button(new Rect(x, r.yMax - 70, bw, 48), "다시 달리기", GameUi.Mint, GameUi.Ink, 18, true, 14f)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
-                if (GameUi.ButtonEx(new Rect(x + bw + 12f, r.yMax - 70, bw, 48), "다음 코스   ›", GameUi.Sun, GameUi.Ink, 18, true, 14f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); NextCourseRace(); }
-                if (GameUi.Button(new Rect(x + (bw + 12f) * 2f, r.yMax - 70, bw, 48), "메뉴로", GameUi.Card, GameUi.Ink, 17, true, 14f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
+                if (GameUi.Button(new Rect(x, r.yMax - 64, bw, 46), "다시 달리기", GameUi.Mint, GameUi.Ink, 17, true, 15f)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
+                if (GameUi.ButtonEx(new Rect(x + bw + 12f, r.yMax - 64, bw, 46), "다음 코스   ›", GameUi.Sun, GameUi.Ink, 18, true, 15f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); NextCourseRace(); }
+                if (GameUi.Button(new Rect(x + (bw + 12f) * 2f, r.yMax - 64, bw, 46), "메뉴로", GameUi.Card, GameUi.Ink, 16, true, 15f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
             }
             else if (mode == GameMode.Local)
             {
-                if (GameUi.ButtonEx(new Rect(x, r.yMax - 70, w - 208, 48), "다시 달리기", GameUi.Sun, GameUi.Ink, 19, true, 14f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
-                if (GameUi.Button(new Rect(r.xMax - 232, r.yMax - 70, 196, 48), "메뉴로", GameUi.Card, GameUi.Ink, 17, true, 14f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
+                if (GameUi.ButtonEx(new Rect(x, r.yMax - 64, w - 208, 46), "다시 달리기", GameUi.Sun, GameUi.Ink, 18, true, 15f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
+                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 64, 196, 46), "메뉴로", GameUi.Card, GameUi.Ink, 16, true, 15f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
             }
             else
             {
-                if (IsHost) { if (GameUi.ButtonEx(new Rect(x, r.yMax - 70, w - 208, 48), "대기방으로 (한 판 더)", GameUi.Sun, GameUi.Ink, 18, true, 14f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiClick(); BackToLobby(); } }
-                else GameUi.Text(new Rect(x, r.yMax - 70, w - 208, 48), "호스트를 기다리는 중...", 16, GameUi.Muted, true);
-                if (GameUi.Button(new Rect(r.xMax - 232, r.yMax - 70, 196, 48), "나가기", GameUi.Card, GameUi.Ink, 17, true, 14f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); Leave(); }
+                if (IsHost) { if (GameUi.ButtonEx(new Rect(x, r.yMax - 64, w - 208, 46), "대기방으로 (한 판 더)", GameUi.Sun, GameUi.Ink, 18, true, 15f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiClick(); BackToLobby(); } }
+                else GameUi.Text(new Rect(x, r.yMax - 64, w - 208, 46), "호스트를 기다리는 중...", 16, GameUi.Muted, true);
+                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 64, 196, 46), "나가기", GameUi.Card, GameUi.Ink, 16, true, 15f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); Leave(); }
             }
         }
 
@@ -1523,39 +1563,56 @@ namespace KartUnity.Online
         {
             GUI.matrix = Matrix4x4.identity;
             var r = new Rect(Screen.width / 2f, Screen.height / 2f, Screen.width / 2f, Screen.height / 2f);
-            GameUi.Fill(r, GameUi.Ink);
+            GameUi.Fill(r, GameUi.Cream);
+            GameUi.Outline(r, GameUi.Cocoa, 3f, 0f);
             float s = Mathf.Max(.7f, r.height / 360f);
-            GameUi.Text(new Rect(r.x + 30 * s, r.y + 20 * s, r.width, 40 * s), $"순위   ·   {laps}바퀴", (int)(24 * s), GameUi.Sun, true);
+            GameUi.DrawBunting(new Rect(r.x, r.y, r.width, 14f * s), 12, Time.unscaledTime, 0.85f);
+            GameUi.Text(new Rect(r.x + 28 * s, r.y + 22 * s, r.width, 38 * s), $"★  실시간 순위   ·   {laps}바퀴", (int)(22 * s), GameUi.Ink, true);
             int pos = 1;
             foreach (var e in standings)
             {
                 float ry = r.y + (76 + (pos - 1) * 58) * s;
-                GameUi.Fill(new Rect(r.x + 30 * s, ry, r.width - 60 * s, 48 * s), new Color(1, 1, 1, slots[e.Item1].kart && slots[e.Item1].kart.humanInput ? .18f : .08f), 12);
-                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.Cream;
-                GameUi.Text(new Rect(r.x + 44 * s, ry, 40 * s, 48 * s), pos.ToString(), (int)(22 * s), medal, true);
-                GameUi.Fill(new Rect(r.x + 84 * s, ry + 17 * s, 14 * s, 14 * s), KartRoster.SlotColors[e.Item1 % 4], 7 * s);
-                GameUi.Text(new Rect(r.x + 110 * s, ry, r.width - 160 * s, 48 * s), slots[e.Item1].name + (e.Item2 ? "  · 완주" : ""), (int)(17 * s), GameUi.Cream, true);
+                bool isHuman = slots[e.Item1].kart && slots[e.Item1].kart.humanInput;
+                var row = new Rect(r.x + 26 * s, ry, r.width - 52 * s, 48 * s);
+                GameUi.Fill(row, isHuman ? GameUi.MintSoft : GameUi.Card, 14 * s);
+                GameUi.Outline(row, GameUi.Cocoa, 1.8f * s, 14 * s);
+                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.LavenderSoft;
+                var mR = new Rect(row.x + 8 * s, row.y + 8 * s, 32 * s, 32 * s);
+                GameUi.Fill(mR, medal, 16 * s);
+                GameUi.Outline(mR, GameUi.Cocoa, 1.4f * s, 16 * s);
+                GameUi.Text(mR, pos.ToString(), (int)(18 * s), GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Fill(new Rect(row.x + 50 * s, row.y + 17 * s, 14 * s, 14 * s), KartRoster.SlotColors[e.Item1 % 4], 7 * s);
+                GameUi.Text(new Rect(row.x + 74 * s, row.y, row.width - 90 * s, 48 * s), slots[e.Item1].name + (e.Item2 ? "  · 완주" : ""), (int)(16 * s), GameUi.Ink, true);
                 pos++;
             }
         }
 
         void DrawStandings(float scale)
         {
-            if (extraCameras.Count == 2) { DrawFourthView(); return; }   // three people: the empty quarter shows the standings
-            if (standings.Count == 0 || extraCameras.Count > 0) return;   // split screen: each view shows its own position
+            if (extraCameras.Count == 2) { DrawFourthView(); return; }
+            if (standings.Count == 0 || extraCameras.Count > 0) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float right = Screen.width / scale, x = right - 266, y = 16;
-            GameUi.HudBox(new Rect(x, y, 250, 16 + standings.Count * 30), 16f);
+            GameUi.HudBox(new Rect(x, y, 250, 18 + standings.Count * 32), 18f);
             int pos = 1;
             foreach (var e in standings)
             {
-                float ry = y + 8 + (pos - 1) * 30;
+                float ry = y + 9 + (pos - 1) * 32;
                 bool isMe = e.Item1 == localSlot;
-                if (isMe) GameUi.Fill(new Rect(x + 6, ry, 238, 28), GameUi.WithAlpha(GameUi.Mint, .26f), 10f);
-                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.Cream;
-                GameUi.Text(new Rect(x + 14, ry, 24, 28), pos.ToString(), 16, medal, true);
+                if (isMe)
+                {
+                    GameUi.Fill(new Rect(x + 7, ry, 236, 28), GameUi.MintSoft, 11f);
+                    GameUi.Outline(new Rect(x + 7, ry, 236, 28), GameUi.Cocoa, 1.4f, 11f);
+                }
+                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.Card;
+                var mR = new Rect(x + 12, ry + 3, 22, 22);
+                GameUi.Fill(mR, medal, 11f);
+                GameUi.Outline(mR, GameUi.Cocoa, 1.2f, 11f);
+                GameUi.Text(mR, pos.ToString(), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 GameUi.Fill(new Rect(x + 40, ry + 9, 10, 10), KartRoster.SlotColors[e.Item1 % 4], 5f);
-                GameUi.Text(new Rect(x + 58, ry, 182, 28), slots[e.Item1].name + (e.Item2 ? " · 완주" : ""), 14, GameUi.Cream, isMe);
+                GameUi.Text(new Rect(x + 56, ry, 182, 28), slots[e.Item1].name + (e.Item2 ? " · 완주" : ""), 14, GameUi.Ink, isMe);
+                if (pos == 1 && GameUi.CrownGold)
+                    GUI.DrawTexture(new Rect(x + 224, ry + 4, 18, 16), GameUi.CrownGold, ScaleMode.ScaleToFit, true);
                 pos++;
             }
             GUI.matrix = Matrix4x4.identity;

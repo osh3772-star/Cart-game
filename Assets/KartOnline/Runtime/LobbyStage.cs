@@ -423,11 +423,12 @@ namespace KartUnity.Online
             float x = Mathf.Clamp(head.x - w / 2, column.x - 30f * s, column.xMax + 30f * s - w);
             var r = new Rect(x, Mathf.Max(column.y + 4f, head.y - h - 26f * s) + rise, w, h);
             var ink = new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, alpha);
-            GameUi.Fill(new Rect(r.x, r.y + 3f * s, r.width, r.height), new Color(GameUi.Cocoa.r, GameUi.Cocoa.g, GameUi.Cocoa.b, .20f * alpha), h / 2);
+            GameUi.Fill(new Rect(r.x, r.y + 3f * s, r.width, r.height), new Color(GameUi.Cocoa.r, GameUi.Cocoa.g, GameUi.Cocoa.b, .24f * alpha), h / 2);
             Rotated(45f, new Vector2(Mathf.Clamp(head.x, r.x + 16f * s, r.xMax - 16f * s), r.yMax), () =>
                 GameUi.Fill(new Rect(Mathf.Clamp(head.x, r.x + 16f * s, r.xMax - 16f * s) - 6f * s, r.yMax - 6f * s, 12f * s, 12f * s), Alpha(GameUi.Cream, alpha)));
             GameUi.Fill(r, Alpha(GameUi.Cream, alpha), h / 2);
-            GameUi.Outline(r, Alpha(accent, alpha * 0.9f), 2f * s, h / 2);
+            GameUi.Outline(r, Alpha(GameUi.Cocoa, alpha * 0.92f), 2.3f * s, h / 2);
+            GameUi.Outline(new Rect(r.x + 2.5f * s, r.y + 2.5f * s, r.width - 5f * s, r.height - 5f * s), Alpha(accent, alpha * 0.72f), 1.5f * s, Mathf.Max(2f, h / 2 - 2.5f * s));
             GameUi.Text(r, text, size, ink, true, TextAnchor.MiddleCenter);
         }
 

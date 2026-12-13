@@ -100,16 +100,22 @@ namespace KartUnity.Courses
         {
             if (!Application.isPlaying || !course || !Course03Fx.material) return;
             Vector3 center = PodPosition(pod);
-            // Multi-layered storybook starburst: colorful candy sparks + expanding horizontal star ring
+            // Multi-layered storybook konpeito starburst: colorful pastel sparks + expanding shockwave ring + rising star fountain
             for (int i = 0; i < 4; i++)
-                Course03Fx.Burst(center, PodBurstColors[i], 4, 5.2f, .44f, .52f, 2.6f, 7.5f);
-            const int ringDots = 12;
+                Course03Fx.Burst(center, PodBurstColors[i], 5, 5.6f, .46f, .54f, 2.8f, 7.5f);
+            const int ringDots = 16;
             for (int i = 0; i < ringDots; i++)
             {
                 float a = i * (Mathf.PI * 2f / ringDots);
                 Vector3 radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Course03Fx.Emit(center + radial * 0.25f, radial * 5.6f + Vector3.up * 1.1f,
-                    PodBurstColors[i % PodBurstColors.Length], .36f, .38f, 1.5f);
+                Course03Fx.Emit(center + radial * 0.25f, radial * 6.2f + Vector3.up * 1.25f,
+                    PodBurstColors[i % PodBurstColors.Length], .40f, .42f, 1.5f);
+            }
+            for (int j = 0; j < 6; j++)
+            {
+                float a = j * (Mathf.PI / 3f);
+                Vector3 off = new Vector3(Mathf.Cos(a) * 0.35f, j * 0.16f, Mathf.Sin(a) * 0.35f);
+                Course03Fx.Emit(center + off, Vector3.up * (3.2f + j * 0.35f), Color.white, .28f, .46f, 0.5f);
             }
         }
 

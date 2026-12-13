@@ -133,20 +133,19 @@ namespace KartUnity.Game
                 float y = 20f + (1f - enter) * -18f;
                 var r = new Rect((1280f - w) * 0.5f, y, w, h);
                 GUI.color = new Color(1f, 1f, 1f, alpha);
-                GameUi.Fill(new Rect(r.x, r.y + 4f, r.width, r.height), new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, 0.24f), 21f);
-                GameUi.Fill(r, GameUi.Ink, 21f);
-                GameUi.Outline(r, toastColor, 2f, 21f);
+                GameUi.HudBox(r, 21f, toastColor);
                 GameUi.Fill(new Rect(r.x + 14f, r.center.y - 5f, 10f, 10f), toastColor, 5f);
-                GameUi.Text(new Rect(r.x + 30f, r.y, r.width - 42f, r.height), toastText, 15, GameUi.Cream, true, TextAnchor.MiddleCenter);
+                GameUi.Outline(new Rect(r.x + 14f, r.center.y - 5f, 10f, 10f), GameUi.Cocoa, 1.3f, 5f);
+                GameUi.Text(new Rect(r.x + 30f, r.y, r.width - 42f, r.height), toastText, 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 GUI.color = Color.white;
                 GUI.matrix = prevMatrix;
             }
 
-            // Fullscreen unscaled palette fade curtain
+            // Fullscreen unscaled warm storybook cream page-turn fade curtain
             if (fadeAlpha > 0.004f)
             {
                 GUI.matrix = Matrix4x4.identity;
-                GameUi.Fill(new Rect(-10, -10, Screen.width + 20, Screen.height + 20), new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, fadeAlpha));
+                GameUi.Fill(new Rect(-10, -10, Screen.width + 20, Screen.height + 20), new Color(GameUi.Cream.r, GameUi.Cream.g, GameUi.Cream.b, fadeAlpha));
             }
 
             GUI.color = prevColor;

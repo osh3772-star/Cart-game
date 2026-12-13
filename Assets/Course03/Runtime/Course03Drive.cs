@@ -119,12 +119,15 @@ namespace KartUnity.Courses
         float reserveRollRemaining;
         float pickupPopTime = -99f, usePopTime = -99f, slot1LockTime = -99f, slot2LockTime = -99f, slotPromoteTime = -99f;
         float slot1PickupTime = -99f, slot2PickupTime = -99f, rankPopTime = -99f, lapBannerTime = -99f;
-        int prevHudRank = -1, prevHudLap = 0;
+        float diegeticLockTime = -99f, wrongWaySeconds;
+        Course03Item diegeticItem;
+        public bool WrongWay => wrongWaySeconds > 0.9f && !frozen && !Spinning;
+        int prevHudRank = -1, prevHudLap = 0, prevEmitDriftTier;
         string lapBannerText;
         Color lapBannerColor = Color.white;
         Color slot1LockColor = Color.white, slot2LockColor = Color.white;
         Vector3 bodyRestScale = Vector3.one;
-        float rouletteSparkDebt;
+        float rouletteSparkDebt, dustDebt;
 
         public const int CheckpointCount = 12;
         const float FallGravity = 18f;
@@ -208,8 +211,9 @@ namespace KartUnity.Courses
             pendingItem = Course03Item.None; pendingReserveItem = Course03Item.None;
             rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
             pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
-            slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = -99f;
-            prevHudRank = -1; prevHudLap = 0; lapBannerText = null; rouletteSparkDebt = 0f;
+            slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = diegeticLockTime = -99f;
+            diegeticItem = Course03Item.None; wrongWaySeconds = 0f;
+            prevHudRank = -1; prevHudLap = 0; prevEmitDriftTier = 0; lapBannerText = null; rouletteSparkDebt = dustDebt = 0f;
             if (body) body.localScale = bodyRestScale;
             LapStarted = false;
             NextCheckpoint = 1;
@@ -465,10 +469,17 @@ namespace KartUnity.Courses
             {
                 Boost(1.1f, 7f, 7.5f);
                 BoostCount++;
+                fovKick = Mathf.Max(fovKick, 4.5f);
+                if (Application.isPlaying && Course03Fx.material)
+                    Course03Fx.Burst(position + Vector3.up * 0.35f, StarColor, 14, 5.2f, .40f, .40f, 1.6f, 4f);
                 if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.90f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "boost", 0, 2.8f); }
                 else KartAudio.PlaySfxWorld(KartAudio.Clips?.boostPad, position, 0.55f);
             }
             lastPad = pad;
+
+            // Wrong-way detector (tracks sustained driving opposite to track tangent)
+            bool facingWrong = !frozen && !Spinning && Speed > 1.8f && Vector3.Dot(direction, tangent) < -0.35f;
+            wrongWaySeconds = facingWrong ? wrongWaySeconds + dt : Mathf.Max(0f, wrongWaySeconds - dt * 3f);
 
             if (items && !Airborne)
             {
@@ -771,8 +782,16 @@ namespace KartUnity.Courses
             if (Application.isPlaying && Course03Fx.material)
             {
                 Vector3 at = transform.position + Vector3.up * 0.9f;
-                Course03Fx.Burst(at, StarColor, 10, 4.2f, .38f, .44f, 2.4f, 5f);
-                Course03Fx.Burst(at, Ui.Mint, 8, 3.8f, .32f, .40f, 2.0f, 4f);
+                Course03Fx.Burst(at, StarColor, 12, 4.4f, .38f, .44f, 2.5f, 5f);
+                Course03Fx.Burst(at, Ui.Mint, 10, 4.0f, .34f, .42f, 2.2f, 4f);
+                // Rising pastel sparkle spiral welcoming the new item into the slot
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * (Mathf.PI * 0.25f);
+                    Vector3 off = new Vector3(Mathf.Cos(a) * 0.72f, 0.3f + i * 0.14f, Mathf.Sin(a) * 0.72f);
+                    Course03Fx.Emit(transform.position + off, stepVelocity * 0.5f + Vector3.up * 2.8f,
+                        i % 2 == 0 ? Ui.Berry : Ui.SkyTop, .28f, .44f, 0.6f);
+                }
             }
         }
 
@@ -781,9 +800,14 @@ namespace KartUnity.Courses
             Color col = ItemColors[Mathf.Clamp((int)item, 0, ItemColors.Length - 1)];
             if (slotNum == 1) { slot1LockTime = Time.unscaledTime; slot1LockColor = col; }
             else { slot2LockTime = Time.unscaledTime; slot2LockColor = col; }
+            diegeticItem = item;
+            diegeticLockTime = Time.unscaledTime;
             pickupPopTime = Time.unscaledTime;
             if (Application.isPlaying && Course03Fx.material)
-                Course03Fx.Burst(transform.position + Vector3.up * 1.45f, col, 12, 3.6f, .36f, .45f, 2.6f, 4f);
+            {
+                Course03Fx.Burst(transform.position + Vector3.up * 1.45f, col, 16, 4.2f, .38f, .48f, 2.8f, 4.5f);
+                Course03Fx.Burst(transform.position + Vector3.up * 1.55f, StarColor, 8, 3.2f, .30f, .40f, 3.0f, 3.5f);
+            }
         }
 
         void PromoteReserveSlot()
@@ -1005,14 +1029,34 @@ namespace KartUnity.Courses
         {
             if (!Course03Fx.material || dt <= 0f) return;
             int tier = DriftTier;
-            sparkDebt += (Drifting ? (tier > 0 ? 90f : 30f) : 0f) * dt;
+            if (Drifting && tier > prevEmitDriftTier && tier > 0)
+            {
+                // Crisp pastel spark pop off both rear wheels whenever drift charge crosses a tier threshold!
+                Course03Fx.Burst(transform.TransformPoint(new Vector3(-.58f, .16f, -.86f)), TierColor[tier], 7, 3.4f, .36f, .32f, 1.5f, 5f);
+                Course03Fx.Burst(transform.TransformPoint(new Vector3(.58f, .16f, -.86f)), TierColor[tier], 7, 3.4f, .36f, .32f, 1.5f, 5f);
+            }
+            prevEmitDriftTier = Drifting ? tier : 0;
+
+            sparkDebt += (Drifting ? (tier > 0 ? 96f : 34f) : 0f) * dt;
             while (sparkDebt >= 1f)
             {
                 sparkDebt -= 1f;
                 float side = Random.value < .5f ? -1f : 1f;
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
                     -transform.forward * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + transform.right * side * Random.Range(.2f, 1.2f),
-                    TierColor[tier], tier > 0 ? .34f + .06f * tier : .16f, tier > 0 ? .3f : .2f);
+                    TierColor[tier], tier > 0 ? .36f + .06f * tier : .18f, tier > 0 ? .32f : .22f);
+            }
+            // Soft storybook meadow dust puffs while drifting or driving off-road
+            bool offroad = !Airborne && Mathf.Abs(Lateral) > (course && course.HasFork ? course.HalfWidth(Distance) - .6f : 5.4f) && Speed > 5f;
+            dustDebt += ((Drifting ? 22f : 0f) + (offroad ? 26f : 0f)) * dt;
+            while (dustDebt >= 1f)
+            {
+                dustDebt -= 1f;
+                float side = Random.value < .5f ? -1f : 1f;
+                Color dustCol = offroad ? new Color(.84f, .92f, .74f, .85f) : new Color(1f, .97f, .90f, .82f);
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .58f, .12f, -.88f)),
+                    -transform.forward * Random.Range(.8f, 2.0f) + Vector3.up * Random.Range(.5f, 1.2f),
+                    dustCol, Random.Range(.28f, .44f), .36f, -0.4f);
             }
             puffDebt += (Rocket ? 55f : Boosting ? 40f : Stalled ? 30f : 0f) * dt;
             while (puffDebt >= 1f)

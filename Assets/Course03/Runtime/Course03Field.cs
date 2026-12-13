@@ -268,8 +268,8 @@ namespace KartUnity.Courses
             origin = new Vector2((minX + maxX) * .5f, (minZ + maxZ) * .5f);
             if (!texture) texture = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "Minimap" };
             var px = new Color32[N * N];
-            Stamp(px, course, 5.2f, new Color32(255, 255, 255, 235));
-            Stamp(px, course, 3.1f, new Color32(48, 64, 84, 235));
+            Stamp(px, course, 5.4f, new Color32(107, 74, 58, 235));
+            Stamp(px, course, 3.3f, new Color32(255, 249, 237, 245));
             if(course.Tour)
             {
                 var travel=course.Tour.Travel;
@@ -318,26 +318,30 @@ namespace KartUnity.Courses
         {
             if (!course) return;
             if (cached != course || !texture) Build(course);
+            // Warm storybook parchment frame with cocoa outline matching the rest of the HUD
             var was = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, .28f);
-            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, GUI.color, 0, 14f);
+            GUI.DrawTexture(new Rect(r.x + 1f, r.y + 3f, r.width, r.height), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.42f, .29f, .23f, .22f), 0, 18f);
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(1f, .976f, .929f, .86f), 0, 18f);
+            GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, new Color(.42f, .29f, .23f, .88f), 2.2f, 18f);
             GUI.color = Color.white;
-            GUI.DrawTexture(r, texture, ScaleMode.StretchToFill, true);
-            float k = r.width / N;
-            Vector2 ToGui(Vector3 w) { var p = ToPixel(w); return new Vector2(r.x + p.x * k, r.yMax - p.y * k); }
+            GUI.DrawTexture(new Rect(r.x + 4, r.y + 4, r.width - 8, r.height - 8), texture, ScaleMode.StretchToFill, true);
+            float k = (r.width - 8f) / N;
+            Vector2 ToGui(Vector3 w) { var p = ToPixel(w); return new Vector2(r.x + 4f + p.x * k, r.yMax - 4f - p.y * k); }
             if (balloons != null)
-                foreach (var b in balloons) { var p = ToGui(b); Disc(p, 3f, new Color(.45f, .75f, 1f)); }
+                foreach (var b in balloons) { var p = ToGui(b); Disc(p, 3.2f, new Color(.97f, .66f, .72f)); }
             foreach (var kart in KartField.All)
             {
                 if (kart == me) continue;
-                Disc(ToGui(kart.Position), 4.5f, Color.white);
-                Disc(ToGui(kart.Position), 3.4f, KartUnity.Game.KartRoster.SlotColors[Mathf.Max(0, kart.RaceSlot) % 4]);
+                var pt = ToGui(kart.Position);
+                Disc(pt, 5.0f, new Color(.42f, .29f, .23f));
+                Disc(pt, 3.6f, KartUnity.Game.KartRoster.SlotColors[Mathf.Max(0, kart.RaceSlot) % 4]);
             }
             if (me != null)
             {
                 var p = ToGui(me.Position);
-                Disc(p, 7f, Color.white);
-                Disc(p, 5f, KartUnity.Game.KartRoster.SlotColors[Mathf.Max(0, me.RaceSlot) % 4]);
+                Disc(p, 7.6f, new Color(.42f, .29f, .23f));
+                Disc(p, 6.0f, Color.white);
+                Disc(p, 4.6f, KartUnity.Game.KartRoster.SlotColors[Mathf.Max(0, me.RaceSlot) % 4]);
             }
             GUI.color = was;
         }
