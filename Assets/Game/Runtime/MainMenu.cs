@@ -8,12 +8,12 @@ namespace KartUnity.Game
 {
     // The garage menu: pick a mode, a character, a vehicle (and paint for the basic kart), a course and options,
     // then start. The selected kart turns on a stage rendered into the left half of the screen.
-    // Keyboard: Tab mode · Q/E character · 1-8 vehicle · A/D turn the preview · F1 controls · Enter start · Esc quit.
+    // Keyboard: Tab mode · Q/E character · 1-9 vehicle · A/D turn the preview · F1 controls · Enter start · Esc quit.
     public class MainMenu : MonoBehaviour
     {
         public GarageCatalog catalog;
         public Texture2D[] driverIcons = new Texture2D[4];
-        public Texture2D[] vehicleIcons = new Texture2D[8];
+        public Texture2D[] vehicleIcons = new Texture2D[KartRoster.VehicleNames.Length];
         public Texture2D[] coursePreviews;
 
         const float W = 1280f, H = 720f;
@@ -112,7 +112,7 @@ namespace KartUnity.Game
         {
             if (Input.GetKeyDown(KeyCode.Q)) Choose(GameSession.Driver - 1, GameSession.Vehicle);
             if (Input.GetKeyDown(KeyCode.E)) Choose(GameSession.Driver + 1, GameSession.Vehicle);
-            for (int i = 0; i < 8; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
+            for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
             if (Input.GetKeyDown(KeyCode.LeftArrow)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
             if (Input.GetKeyDown(KeyCode.RightArrow)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
             if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
@@ -234,14 +234,14 @@ namespace KartUnity.Game
             }
             float yv = y0 + 130;
             GameUi.Text(new Rect(px, yv, 200, 30), "탈것", 20, GameUi.Ink, true);
-            GameUi.Text(new Rect(px + pw - 120, yv, 120, 30), "1 - 8", 13, GameUi.Muted, true, TextAnchor.MiddleRight);
-            for (int i = 0; i < 8; i++)
+            GameUi.Text(new Rect(px + pw - 120, yv, 120, 30), $"1 - {KartRoster.VehicleNames.Length}", 13, GameUi.Muted, true, TextAnchor.MiddleRight);
+            for (int i = 0; i < KartRoster.VehicleNames.Length; i++)
             {
-                var r = new Rect(px + (i % 4) * (pw / 4), yv + 34 + (i / 4) * 84, pw / 4 - 8, 78);
+                var r = new Rect(px + (i % 3) * (pw / 3), yv + 34 + (i / 3) * 56, pw / 3 - 8, 52);
                 bool on = GameSession.Vehicle == i;
                 GameUi.Fill(r, on ? GameUi.Mint : GameUi.Card, 12);
-                if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i]) GUI.DrawTexture(new Rect(r.x + 6, r.y + 2, r.width - 12, r.height - 24), vehicleIcons[i], ScaleMode.ScaleToFit);
-                GameUi.Text(new Rect(r.x, r.y + r.height - 22, r.width, 20), KartRoster.VehicleNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i]) GUI.DrawTexture(new Rect(r.x + 12, r.y + 2, 71, 48), vehicleIcons[i], ScaleMode.ScaleToFit);
+                GameUi.Text(new Rect(r.x + 80, r.y, r.width - 85, r.height), KartRoster.VehicleNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 GameUi.Text(new Rect(r.x + 7, r.y + 2, 20, 16), (i + 1).ToString(), 11, GameUi.Ink, true);
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }

@@ -57,6 +57,7 @@ namespace KartUnity.Courses
         }
 
         readonly GarageRig rig;
+        public StarDrive Hover => rig.Hover;
         readonly IKartBody owner;
         readonly Transform pilot;
         readonly Vector3 seat;
@@ -226,8 +227,8 @@ namespace KartUnity.Courses
             var lean = Quaternion.Euler(Clamp(riderPitch, -21, 18), Clamp(riderYaw, -32, 32), Clamp(riderLean, -20, 20));
             pilot.SetLocalPositionAndRotation(seat + Vector3.up * Clamp(seatY, -.077f, .08f), lean * sit);
 
-            var natural = rig.Bike ? rig.geometry.localRotation : Quaternion.identity;
-            var shift = rig.Bike ? rig.geometry.localPosition : Vector3.zero;
+            var natural = (rig.Bike || Hover) ? rig.geometry.localRotation : Quaternion.identity;
+            var shift = (rig.Bike || Hover) ? rig.geometry.localPosition : Vector3.zero;
             var suspension = Quaternion.Euler(pitch * spring, 0, bank * spring);
             float heave = Clamp(springY * spring, -.07f, .04f);
             rig.geometry.SetLocalPositionAndRotation(shift + Vector3.up * (heave + lift), suspension * natural);

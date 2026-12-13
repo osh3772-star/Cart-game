@@ -13,6 +13,7 @@ namespace KartUnity.Garage
         public Transform Bars {get; private set;}
         public float Bank {get; private set;}
         public bool Bike => Vehicle==3||Vehicle==4;
+        public StarDrive Hover {get; private set;}
         public Transform geometry;
         public GameObject pilot;
         public GameObject body;
@@ -23,6 +24,13 @@ namespace KartUnity.Garage
         public void Bind(int driver, int vehicle){
             Driver=driver;
             Vehicle=vehicle;
+            Hover=body.GetComponent<StarDrive>();
+            if(Hover){
+                Wheels=Forks=Array.Empty<Transform>();
+                Hover.Bind();
+                ResetPose();
+                return;
+            }
             var all=body.GetComponentsInChildren<Transform>(true);
             Wheels=all.Where(t=>t.name.Contains("Wheel_")&&!t.GetComponent<MeshFilter>()).ToArray();
             Forks=all.Where(t=>t.name.Contains("Steer_Front_")&&!t.GetComponent<MeshFilter>()).ToArray();
@@ -53,6 +61,7 @@ namespace KartUnity.Garage
         }
         public void ResetPose(){
             Bank=steering=0;geometry.localRotation=Quaternion.identity;geometry.localPosition=Vector3.zero;
+            if(Hover){Hover.Rest(geometry);return;}
             for(int i=0;i<Wheels.Length;i++){angles[i]=0;Wheels[i].localRotation=wheel0[i];}
             for(int i=0;i<Forks.Length;i++)Forks[i].localRotation=fork0[i];
             Bars.localRotation=bars0;
@@ -60,6 +69,7 @@ namespace KartUnity.Garage
         // Forward speed in metres per second, steering in [-1,1] with positive values turning right.
         public void Tick(float speed,float input,float dt){
             float turn=Mathf.Clamp(input,-1,1);
+            if(Hover){Bank=Hover.Tick(geometry,speed,turn,dt);return;}
             float maxSteer=Bike?Mathf.Lerp(14,5,Mathf.InverseLerp(1,22,Mathf.Abs(speed))):25;
             steering=Mathf.MoveTowards(steering,turn*maxSteer,145f*dt);
             for(int j=0;j<Wheels.Length;j++){

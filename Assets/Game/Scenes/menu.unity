@@ -163,6 +163,7 @@ MonoBehaviour:
   - {fileID: 2800000, guid: f3cbcfc7d1c962e44aaeba54d09f3cb0, type: 3}
   - {fileID: 2800000, guid: 5d23317ee1c8e694e8c593d2b9d3886a, type: 3}
   - {fileID: 2800000, guid: d42a9560555d687429c0cfbd2a1d4a14, type: 3}
+  - {fileID: 2800000, guid: f60f5a90dc304aa41b4bc03dd0b4ee2b, type: 3}
   coursePreviews:
   - {fileID: 2800000, guid: a786799026939664e9abb72b650b0bed, type: 3}
   - {fileID: 2800000, guid: 881585eff1e47d1488a26c7b6f440f92, type: 3}

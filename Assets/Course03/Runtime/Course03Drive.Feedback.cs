@@ -153,7 +153,7 @@ namespace KartUnity.Courses
                 if (!clean) KartImpactFx.Tyres(transform, Submerged ? BalloonColor : new Color(.95f,.9f,.78f), 5, stepVelocity);
             }
 
-            if (!ground || (!gravel && !braking) || !Course03Fx.material || !Application.isPlaying) return;
+            if (reactions?.Hover || !ground || (!gravel && !braking) || !Course03Fx.material || !Application.isPlaying) return;
             debris += dt * (gravel ? 18 : 10);
             if (debris < 1) return;
             debris -= 1;

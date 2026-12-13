@@ -14,13 +14,14 @@ namespace KartUnity.Garage
             rig.geometry=new GameObject("Lean").transform;rig.geometry.SetParent(root.transform,false);
             rig.body=Instantiate(vehicles[vehicle],rig.geometry,false);
             int posture=vehicle==3?1:vehicle==4?2:0;
-            // The two high rear decks need side-swept tails on the second and fourth pilots.
-            bool raisedDeck=vehicle==6||vehicle==7;
+            // The high rear decks need side-swept tails on the second and fourth pilots.
+            bool raisedDeck=vehicle==6||vehicle==7||vehicle==8;
             int pilotIndex=posture*4+driver;
             if(raisedDeck&&driver==1)pilotIndex=12;
             if(raisedDeck&&driver==3)pilotIndex=13;
             rig.pilot=Instantiate(drivers[pilotIndex],rig.geometry,false);
-            if(raisedDeck)rig.pilot.transform.localPosition+=new Vector3(0,.019f,.033f);
+            if(vehicle==8)rig.pilot.transform.localPosition+=new Vector3(0,.128f,.075f);
+            else if(raisedDeck)rig.pilot.transform.localPosition+=new Vector3(0,.019f,.033f);
             if(vehicle==5)rig.pilot.transform.localPosition+=new Vector3(0,.155f,.082f);
             rig.Bind(driver,vehicle);
             return rig;

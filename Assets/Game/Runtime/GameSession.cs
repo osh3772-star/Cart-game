@@ -11,7 +11,7 @@ namespace KartUnity.Game
         public static bool FromMenu;            // the race scene was opened from the menu
         public static GameMode Mode = GameMode.Solo;
         public static int Driver;               // 0-3: Original 1-4
-        public static int Vehicle;              // 0-7: garage vehicles
+        public static int Vehicle;              // 0-8: garage vehicles
         public static Color32 Paint = new Color32(240, 140, 120, 255);   // colour of the basic kart (vehicle 0)
         public static string Course = "course01";
         public static bool ForestMist

@@ -12,8 +12,8 @@ namespace KartUnity.Game
     {
         public static readonly string[] DriverNames = { "오리지널 1", "오리지널 2", "오리지널 3", "오리지널 4" };
         public static readonly string[] DriverNotes = { "균형형", "균형 + 약간 빠름", "최고속 · 고위험", "가속 최고 · 코너형" };
-        public static readonly string[] VehicleNames = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건" };
-        public static readonly string[] VehicleKinds = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트" };
+        public static readonly string[] VehicleNames = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건", "별사탕 UFO" };
+        public static readonly string[] VehicleKinds = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트", "호버 카트" };
 
         public struct Stats { public float topSpeed, acceleration, steering, driftGrip, weight; }
 
@@ -35,10 +35,11 @@ namespace KartUnity.Game
             new Stats { topSpeed = -.6f, acceleration = -.6f, steering = -.08f, driftGrip = .10f },        // Carrot Cab (pickup)
             new Stats { topSpeed = .8f, acceleration = -.4f, steering = -.04f },                           // Moon Glider
             new Stats { topSpeed = -.2f, acceleration = .3f, driftGrip = .05f },                           // Pudding Wagon
+            new Stats { topSpeed = -.3f, acceleration = .6f, steering = .06f, driftGrip = -.03f },          // Star Candy UFO
         };
 
         // Weight multiplier per vehicle (same order as VehicleNames): bike and scooter light, pickup heavy.
-        static readonly float[] VehicleWeight = { 1.00f, 1.00f, .95f, .75f, .70f, 1.45f, 1.05f, 1.20f };
+        static readonly float[] VehicleWeight = { 1.00f, 1.00f, .95f, .75f, .70f, 1.45f, 1.05f, 1.20f, .88f };
 
         public static Stats For(int driver, int vehicle)
         {

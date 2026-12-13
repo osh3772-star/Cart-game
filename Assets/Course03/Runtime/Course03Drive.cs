@@ -361,7 +361,7 @@ namespace KartUnity.Courses
                 if (DriftTier > priorTier)
                 {
                     Cue(DriftTier == 3 ? KartCue.Spark3 : DriftTier == 2 ? KartCue.Spark2 : KartCue.Spark1);
-                    KartImpactFx.Tyres(transform, TierColor[DriftTier], 4, stepVelocity);
+                    if (!reactions?.Hover) KartImpactFx.Tyres(transform, TierColor[DriftTier], 4, stepVelocity);
                 }
             }
             else heading += turn * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
@@ -841,6 +841,8 @@ namespace KartUnity.Courses
             steeringVisual = Mathf.MoveTowards(steeringVisual, steer * 25f, 125f * dt);
             SteerInput = steer;
             DrawTravel(steer,dt);
+            if (reactions?.Hover)
+                reactions.Hover.SetState(Boosting, Drifting, DriftTier, Submerged, Airborne || hop > 0 || TrickKind != 0);
             visualTick?.Invoke(Stalled ? 6f : Speed, steer, dt);
             for (int i = 0; i < wheels.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);
             for (int i = 0; i < frontSteering.Length; i++) frontSteering[i].localRotation = steeringRest[i] * Quaternion.AngleAxis(steeringVisual, Vector3.forward);
@@ -900,7 +902,7 @@ namespace KartUnity.Courses
         {
             if (!Course03Fx.material || dt <= 0f) return;
             int tier = DriftTier;
-            sparkDebt += (Drifting ? (tier > 0 ? 90f : 30f) : 0f) * dt;
+            sparkDebt += (Drifting && !reactions?.Hover ? (tier > 0 ? 90f : 30f) : 0f) * dt;
             while (sparkDebt >= 1f)
             {
                 sparkDebt -= 1f;
@@ -909,7 +911,7 @@ namespace KartUnity.Courses
                     -transform.forward * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + transform.right * side * Random.Range(.2f, 1.2f),
                     TierColor[tier], tier > 0 ? .34f + .06f * tier : .16f, tier > 0 ? .3f : .2f);
             }
-            puffDebt += (Rocket ? 55f : Boosting ? 40f : Stalled ? 30f : 0f) * dt;
+            puffDebt += (Rocket ? 55f : reactions?.Hover ? 0f : Boosting ? 40f : Stalled ? 30f : 0f) * dt;
             while (puffDebt >= 1f)
             {
                 puffDebt -= 1f;

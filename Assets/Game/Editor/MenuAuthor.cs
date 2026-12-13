@@ -13,8 +13,8 @@ public static class MenuAuthor
     public const string ScenePath = "Assets/Game/Scenes/menu.unity";
     public const string CatalogPath = "Assets/KartGarage/GarageCatalog.asset";
     const string Icons = "Assets/KartGarageDemo/Icons/";
-    // Vehicle icons in garage order: basic kart, Citrus Comet, Berry Mallow, Volt Fin, Honey Bun, Carrot Cab, Moon Glider, Pudding Wagon.
-    static readonly string[] VehicleIcons = { "Item4", "Item8", "Item9", "Item10", "Item11", "Item12", "MoonGlider", "PuddingWagon" };
+    // Vehicle icons in garage order: basic kart, Citrus Comet, Berry Mallow, Volt Fin, Honey Bun, Carrot Cab, Moon Glider, Pudding Wagon, Star Candy UFO.
+    static readonly string[] VehicleIcons = { "Item4", "Item8", "Item9", "Item10", "Item11", "Item12", "MoonGlider", "PuddingWagon", "StarCandyUFO" };
 
     [MenuItem("Kart/Build menu scene")]
     public static void Build()

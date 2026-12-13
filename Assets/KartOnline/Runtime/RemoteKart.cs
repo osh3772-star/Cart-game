@@ -204,6 +204,10 @@ namespace KartUnity.Online
             var impact = KartImpact.Decode(s.contact, s.contactPhase);
             if (rig)
             {
+                if (rig.Hover)
+                    rig.Hover.SetState(s.Has(KartNetState.Boosting), s.Has(KartNetState.Drifting), s.DriftTier,
+                        s.HasFx(KartNetState.FxDive), (motion & (KartReactions.Motion.Air | KartReactions.Motion.Hop)) != 0 ||
+                        s.HasFx(KartNetState.FxGlide | KartNetState.FxTrick));
                 rig.Tick((motion & KartReactions.Motion.Stalled) != 0 ? 6 : s.speed, s.steer / 100f, dt);
                 reactions.Step(new KartReactions.Frame {
                     motion = motion, speed = s.speed, steer = s.steer / 100f, boosting = s.Has(KartNetState.Boosting),
@@ -253,14 +257,14 @@ namespace KartUnity.Online
             Vector3 fwd = transform.forward, right = transform.right, vel = Velocity;
             bool drifting = s.Has(KartNetState.Drifting);
             int tier = drifting ? s.DriftTier : 0;
-            for (int n = Due(ref driftDebt, drifting ? (tier > 0 ? 90f : 30f) : 0f, dt); n > 0; n--)
+            for (int n = Due(ref driftDebt, drifting && !rig?.Hover ? (tier > 0 ? 90f : 30f) : 0f, dt); n > 0; n--)
             {
                 float side = Random.value < .5f ? -1f : 1f;
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
                     -fwd * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + right * side * Random.Range(.2f, 1.2f),
                     TierColor[tier], tier > 0 ? .34f + .06f * tier : .16f, tier > 0 ? .3f : .2f);
             }
-            for (int n = Due(ref boostDebt, s.Has(KartNetState.Boosting) && !drifting && !rocket ? 40f : 0f, dt); n > 0; n--)
+            for (int n = Due(ref boostDebt, s.Has(KartNetState.Boosting) && !drifting && !rocket && !rig?.Hover ? 40f : 0f, dt); n > 0; n--)
             {
                 float side = Random.value < .5f ? -1f : 1f;
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),

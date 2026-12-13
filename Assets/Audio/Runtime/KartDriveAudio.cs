@@ -14,8 +14,8 @@ namespace KartUnity.Audio
         public bool isPrimaryListener = true; // P1 in single/online/split-screen; secondary split-screen karts mix quieter
 
         // Per-vehicle timbre base pitch:
-        // 0 Basic Kart, 1 Citrus Comet, 2 Berry Mallow, 3 Volt Fin (bike), 4 Honey Bun (scooter), 5 Carrot Cab (pickup), 6 Moon Glider, 7 Pudding Wagon
-        static readonly float[] VehicleBasePitch = { 1.00f, 1.05f, 1.08f, 1.18f, 1.28f, 0.80f, 1.03f, 0.90f };
+        // 0 Basic Kart, 1 Citrus Comet, 2 Berry Mallow, 3 Volt Fin (bike), 4 Honey Bun (scooter), 5 Carrot Cab (pickup), 6 Moon Glider, 7 Pudding Wagon, 8 Star Candy UFO
+        static readonly float[] VehicleBasePitch = { 1.00f, 1.05f, 1.08f, 1.18f, 1.28f, 0.80f, 1.03f, 0.90f, 1.0f };
 
         AudioSource engineSrc, driftSrc, offroadSrc, rocketSrc, glideSrc, slipSrc, rouletteSrc;
         AudioLowPassFilter engineLpf;
@@ -42,9 +42,10 @@ namespace KartUnity.Audio
             var c = KartAudio.Clips;
             if (!c) { enabled = false; return; }
 
-            engineSrc = MakeLoop("Loop Engine", c.kartEngineLoop, out engineLpf);
-            driftSrc = MakeLoop("Loop Drift", c.kartDriftLoop);
-            offroadSrc = MakeLoop("Loop Offroad", c.kartOffroadLoop);
+            var hover = kart.body ? kart.body.GetComponentInChildren<Garage.StarDrive>() : null;
+            engineSrc = MakeLoop("Loop Engine", hover ? hover.hum : c.kartEngineLoop, out engineLpf);
+            driftSrc = MakeLoop("Loop Drift", hover ? hover.chargeLoop : c.kartDriftLoop);
+            if (!hover) offroadSrc = MakeLoop("Loop Offroad", c.kartOffroadLoop);
             rocketSrc = MakeLoop("Loop Rocket", c.kartRocketLoop);
             glideSrc = MakeLoop("Loop Glide", c.kartGlideLoop);
             slipSrc = MakeLoop("Loop Slipstream", c.kartSlipstreamLoop);
