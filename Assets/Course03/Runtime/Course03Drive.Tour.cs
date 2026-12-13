@@ -42,7 +42,7 @@ namespace KartUnity.Courses
             driftCharge=0;
             if(spin) Spin(1.5f,.35f);
             else { dragTime=1.2f; Speed=Min(Speed,topSpeed*.6f); }
-            Hit(spin?"등롱에 걸렸다!":"바위에 부딪혔다!",spin?StarColor:CloudColor,.42f);
+            Hit(spin?KartUnity.Game.GameLoc.T("등롱에 걸렸다!","灯籠に当たった！"):KartUnity.Game.GameLoc.T("바위에 부딪혔다!","岩にぶつかった！"),spin?StarColor:CloudColor,.42f);
             if(humanInput)
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.propHit, 0.92f);

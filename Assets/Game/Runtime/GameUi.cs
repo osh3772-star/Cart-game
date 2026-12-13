@@ -18,7 +18,7 @@ namespace KartUnity.Game
         {
             get
             {
-                if (!font) font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Arial" }, 32);
+                if (!font) font = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo", "Malgun Gothic", "맑은 고딕", "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans CJK JP", "Noto Sans CJK KR", "Arial" }, 32);
                 return font;
             }
         }

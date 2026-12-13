@@ -85,7 +85,7 @@ namespace KartUnity.Courses
                 if(Cross(CurrentEnd) && currentMetres>=CurrentGoal && touched==0)
                 {
                     touched=1;
-                    Award("달빛 물살 완주!",BalloonColor,1.05f);
+                    Award(KartUnity.Game.GameLoc.T("달빛 물살 완주!", "月光の水流完走！"),BalloonColor,1.05f);
                 }
             }
             if(n==3)
@@ -100,7 +100,7 @@ namespace KartUnity.Courses
                         stamps|=bit;
                         if(stamps==3) openedAt=SimTime;
                         driftCharge+=.49f;
-                        Award(stamps==3?"보물상자 열기 성공!":"단풍 열쇠 1 / 2",HoneyColor,stamps==3?.97f:0);
+                        Award(stamps==3?KartUnity.Game.GameLoc.T("보물상자 열기 성공!", "宝箱オープン成功！"):KartUnity.Game.GameLoc.T("단풍 열쇠 1 / 2", "紅葉の鍵 1 / 2"),HoneyColor,stamps==3?.97f:0);
                     }
                 }
             }
@@ -114,12 +114,12 @@ namespace KartUnity.Courses
                 if(Cross(TourStage.Rock+4) && closeShave && touched==0 && !Slowed && !Rocket && immunity<=0)
                 {
                     touched=1;
-                    Award("아슬아슬 바위 돌파!",BalloonColor,1.13f);
+                    Award(KartUnity.Game.GameLoc.T("아슬아슬 바위 돌파!", "ギリギリ岩突破！"),BalloonColor,1.13f);
                 }
             }
             if(n==10 && wasFlying && !Airborne)
             {
-                if(trick && ++forestChain==3) Award("세 번 연속 착지!",StarColor,1.35f,6);
+                if(trick && ++forestChain==3) Award(KartUnity.Game.GameLoc.T("세 번 연속 착지!", "3連続着地！"),StarColor,1.35f,6);
             }
             // The low trail has one small acceleration strip after the pods.
             // The boardwalk still requires two windmills for its longer boost.
@@ -145,40 +145,40 @@ namespace KartUnity.Courses
                 switch(target.kind)
                 {
                     case Kind.Letter:
-                        Award("편지를 왼쪽 우체통으로!",StarColor);
+                        Award(KartUnity.Game.GameLoc.T("편지를 왼쪽 우체통으로!", "手紙を左のポストへ！"),StarColor);
                         break;
                     case Kind.Mailbox:
-                        Award("배달 성공!",RocketColor,1.28f,7);
+                        Award(KartUnity.Game.GameLoc.T("배달 성공!", "配達成功！"),RocketColor,1.28f,7);
                         break;
                     case Kind.Bubble:
                         shieldRemaining=Max(shieldRemaining,6f);
-                        Award("개울의 보호막!",BalloonColor);
+                        Award(KartUnity.Game.GameLoc.T("개울의 보호막!", "小川のバリア！"),BalloonColor);
                         break;
                     case Kind.Page:
                         pageDraft=true;
-                        Award("종이비행기 · 착지 가속 준비!",StarColor,.63f);
+                        Award(KartUnity.Game.GameLoc.T("종이비행기 · 착지 가속 준비!", "紙飛行機 · 着地加速準備！"),StarColor,.63f);
                         break;
                     case Kind.Music:
-                        Award(stamps==3?"앙코르!":"박자 성공  "+stamps+" / 3",RocketColor,stamps==3?1.35f:.53f);
+                        Award(stamps==3?KartUnity.Game.GameLoc.T("앙코르!", "アンコール！"):KartUnity.Game.GameLoc.T("박자 성공  ", "リズム成功  ")+stamps+" / 3",RocketColor,stamps==3?1.35f:.53f);
                         break;
                     case Kind.Star:
                         if(i==0) lift=Max(lift,.75f);
                         StarGates++;
-                        Award(stamps==2?"별자리 완성!":"별바람!",StarColor,stamps==2?1.12f:.65f);
+                        Award(stamps==2?KartUnity.Game.GameLoc.T("별자리 완성!", "星座完成！"):KartUnity.Game.GameLoc.T("별바람!", "星の風！"),StarColor,stamps==2?1.12f:.65f);
                         break;
                     case Kind.Pinwheel:
-                        if((touched&3)==3 && stamps==2) Award("바람개비 두 개!",HoneyColor,1.15f);
-                        else Award("바람개비  1 / 2",HoneyColor);
+                        if((touched&3)==3 && stamps==2) Award(KartUnity.Game.GameLoc.T("바람개비 두 개!", "風車2つ！"),HoneyColor,1.15f);
+                        else Award(KartUnity.Game.GameLoc.T("바람개비  1 / 2", "風車  1 / 2"),HoneyColor);
                         break;
                     case Kind.Kite:
                         lift=Max(lift,1.6f);
-                        Award("연을 따라 상승!",HoneyColor,.78f);
+                        Award(KartUnity.Game.GameLoc.T("연을 따라 상승!", "凧に乗って上昇！"),HoneyColor,.78f);
                         break;
                     case Kind.Pearl:
-                        Award("진주 발견 · 조개를 찾아요!",BalloonColor,.55f);
+                        Award(KartUnity.Game.GameLoc.T("진주 발견 · 조개를 찾아요!", "真珠発見 · 貝を探そう！"),BalloonColor,.55f);
                         break;
                     case Kind.Shell:
-                        Award(stamps==2?"바다와 하늘 완주!":"조개 활공!",RocketColor,stamps==2?1.44f:.56f,6);
+                        Award(stamps==2?KartUnity.Game.GameLoc.T("바다와 하늘 완주!", "海と空を制覇！"):KartUnity.Game.GameLoc.T("조개 활공!", "貝グライド！"),RocketColor,stamps==2?1.44f:.56f,6);
                         break;
                 }
             }
@@ -191,50 +191,50 @@ namespace KartUnity.Courses
             switch(course.Tour.number)
             {
                 case 1:
-                    if(s>127 && s<163) return "오른쪽 편지를 받아요";
-                    if(s<227 && stamps==1) return "왼쪽 우체통에 배달";
+                    if(s>127 && s<163) return KartUnity.Game.GameLoc.T("오른쪽 편지를 받아요", "右の手紙を拾おう");
+                    if(s<227 && stamps==1) return KartUnity.Game.GameLoc.T("왼쪽 우체통에 배달", "左のポストに配達");
                     break;
                 case 2:
                     if(Submerged && s<CurrentEnd)
                     {
-                        if(currentMetres>=CurrentGoal) return "물살 성공! 출구에서 가속";
-                        if(s<CurrentStart) return "푸른 물살을 따라가세요";
-                        return (InCurrent(s,Lateral)?"물살 속  ":"물살로 이동  ")+FloorToInt(currentMetres)+" / "+CurrentGoal+" m";
+                        if(currentMetres>=CurrentGoal) return KartUnity.Game.GameLoc.T("물살 성공! 출구에서 가속", "水流成功！出口で加速");
+                        if(s<CurrentStart) return KartUnity.Game.GameLoc.T("푸른 물살을 따라가세요", "青い水流をたどろう");
+                        return (InCurrent(s,Lateral)?KartUnity.Game.GameLoc.T("물살 속  ", "水流の中  "):KartUnity.Game.GameLoc.T("물살로 이동  ", "水流へ移動  "))+FloorToInt(currentMetres)+" / "+CurrentGoal+" m";
                     }
                     break;
                 case 3:
-                    if(s>278 && s<343 && (stamps&1)==0) return "왼쪽 낙엽에서 드리프트!";
-                    if(s>358 && s<418 && (stamps&2)==0) return "오른쪽 낙엽에서 드리프트!";
+                    if(s>278 && s<343 && (stamps&1)==0) return KartUnity.Game.GameLoc.T("왼쪽 낙엽에서 드리프트!", "左の落ち葉でドリフト！");
+                    if(s>358 && s<418 && (stamps&2)==0) return KartUnity.Game.GameLoc.T("오른쪽 낙엽에서 드리프트!", "右の落ち葉でドリフト！");
                     break;
                 case 4:
-                    if(Submerged && s<115) return "오른쪽 비눗방울 · 보호막";
+                    if(Submerged && s<115) return KartUnity.Game.GameLoc.T("오른쪽 비눗방울 · 보호막", "右のシャボン玉 · バリア");
                     break;
                 case 5:
-                    if(s>252 && s<291) return "바위 옆을 스치면 가속!";
+                    if(s>252 && s<291) return KartUnity.Game.GameLoc.T("바위 옆을 스치면 가속!", "岩のそばをかすめると加速！");
                     break;
                 case 6:
-                    if(s>56 && s<92) return "오른쪽 활공 · 왼쪽 아이템";
+                    if(s>56 && s<92) return KartUnity.Game.GameLoc.T("오른쪽 활공 · 왼쪽 아이템", "右は滑空 · 左はアイテム");
                     break;
                 case 7:
                     foreach(var beat in For(7))
                         if(s>beat.station-32 && s<beat.station+BeatWindow)
-                            return s<beat.station-BeatWindow?"건반에서 드리프트 키":"지금! 드리프트 키";
+                            return s<beat.station-BeatWindow?KartUnity.Game.GameLoc.T("건반에서 드리프트 키", "鍵盤でドリフトキー"):KartUnity.Game.GameLoc.T("지금! 드리프트 키", "今だ！ドリフトキー");
                     break;
                 case 8:
-                    if(Gliding && s<451) return "활공 · 오른쪽 별 고리";
-                    if(Gliding && s<477) return "활공 · 왼쪽 별 고리";
+                    if(Gliding && s<451) return KartUnity.Game.GameLoc.T("활공 · 오른쪽 별 고리", "滑空 · 右の星リング");
+                    if(Gliding && s<477) return KartUnity.Game.GameLoc.T("활공 · 왼쪽 별 고리", "滑空 · 左の星リング");
                     break;
                 case 9:
-                    if(s>70 && s<109) return "왼쪽 아이템 · 오른쪽 바람개비";
-                    if(s>=109 && s<156 && Lateral>0) return "나무 데크에서 바람개비 두 개!";
-                    if(s>321 && s<356) return "왼쪽 활공 · 오른쪽 내리막";
+                    if(s>70 && s<109) return KartUnity.Game.GameLoc.T("왼쪽 아이템 · 오른쪽 바람개비", "左はアイテム · 右は風車");
+                    if(s>=109 && s<156 && Lateral>0) return KartUnity.Game.GameLoc.T("나무 데크에서 바람개비 두 개!", "木デッキで風車2つ！");
+                    if(s>321 && s<356) return KartUnity.Game.GameLoc.T("왼쪽 활공 · 오른쪽 내리막", "左は滑空 · 右は下り坂");
                     break;
                 case 10:
-                    if(forestChain>0 && s<346 && !Airborne) return "연속 착지  "+forestChain+" / 3";
+                    if(forestChain>0 && s<346 && !Airborne) return KartUnity.Game.GameLoc.T("연속 착지  ", "連続着地  ")+forestChain+" / 3";
                     break;
                 case 11:
-                    if(Submerged && s<167) return "잠수 · 왼쪽 진주를 잡아요";
-                    if(Gliding && s<477) return Lateral>0?"활공 · 조개 고리를 통과하세요":"활공 · 오른쪽 조개 고리";
+                    if(Submerged && s<167) return KartUnity.Game.GameLoc.T("잠수 · 왼쪽 진주를 잡아요", "潜って左の真珠を取ろう");
+                    if(Gliding && s<477) return Lateral>0?KartUnity.Game.GameLoc.T("활공 · 조개 고리를 통과하세요", "滑空 · 貝リングをくぐろう"):KartUnity.Game.GameLoc.T("활공 · 오른쪽 조개 고리", "滑空 · 右の貝リング");
                     break;
             }
             return null;

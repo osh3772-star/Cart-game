@@ -33,7 +33,7 @@ namespace KartUnity.Audio
         public static float SfxVolume { get; private set; } = 0.88f;
         public static float VoiceVolume { get; private set; } = 0.95f;
         public static bool Muted { get; private set; }
-        public static string VoiceLang { get; private set; } = LangKo;
+        public static string VoiceLang { get; private set; } = LangJa;
         public static bool IsJapanese => VoiceLang == LangJa;
         public static event Action VoiceLangChanged;
 
@@ -86,7 +86,7 @@ namespace KartUnity.Audio
 
         public static string NormalizeVoiceLang(string lang)
         {
-            if (string.IsNullOrEmpty(lang)) return LangKo;
+            if (string.IsNullOrEmpty(lang)) return LangJa;
             string s = lang.Trim().ToLowerInvariant();
             return (s == LangJa || s == "jp" || s.StartsWith("ja")) ? LangJa : LangKo;
         }
@@ -98,13 +98,13 @@ namespace KartUnity.Audio
             SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefKey + "sfx", 0.88f));
             VoiceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefKey + "voice", 0.95f));
             Muted = PlayerPrefs.GetInt(PrefKey + "muted", 0) != 0;
-            VoiceLang = NormalizeVoiceLang(PlayerPrefs.GetString(PrefKey + "voiceLang", LangKo));
+            VoiceLang = NormalizeVoiceLang(PlayerPrefs.GetString(PrefKey + "lang", LangJa));
 
-            // Optional CLI override (-kart-voice-lang ko|ja) for automated testing without clobbering saved prefs.
+            // Optional CLI override (-kart-lang ko|ja or -kart-voice-lang ko|ja) for automated testing without clobbering saved prefs.
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
-                if (args[i] == "-kart-voice-lang")
+                if (args[i] == "-kart-lang" || args[i] == "-kart-voice-lang")
                 {
                     VoiceLang = NormalizeVoiceLang(args[i + 1]);
                     break;
@@ -119,7 +119,7 @@ namespace KartUnity.Audio
             PlayerPrefs.SetFloat(PrefKey + "sfx", SfxVolume);
             PlayerPrefs.SetFloat(PrefKey + "voice", VoiceVolume);
             PlayerPrefs.SetInt(PrefKey + "muted", Muted ? 1 : 0);
-            PlayerPrefs.SetString(PrefKey + "voiceLang", VoiceLang);
+            PlayerPrefs.SetString(PrefKey + "lang", VoiceLang);
             PlayerPrefs.Save();
         }
 

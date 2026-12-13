@@ -480,7 +480,7 @@ namespace KartUnity.Online
                     break;
                 case LobbyFx.Flash:
                     if (t >= FlashAt && t < FlashAt + .4f) GameUi.Fill(column, new Color(1, 1, 1, .9f * (1f - (t - FlashAt) / .4f)), 12f);
-                    if (t >= FlashAt) Glyph(head + new Vector2(48f * s, 10f * s), "찰칵!", 18f * s, Alpha(GameUi.Ink, life));
+                    if (t >= FlashAt) Glyph(head + new Vector2(48f * s, 10f * s), KartUnity.Game.GameLoc.T("찰칵!", "パシャッ！"), 18f * s, Alpha(GameUi.Ink, life));
                     break;
                 case LobbyFx.Hearts:
                     for (int n = 0; n < 3; n++)

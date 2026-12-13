@@ -453,35 +453,35 @@ namespace KartUnity.ItemBoxes
             {
                 itemPool.Add(ItemData.CreateRuntimeInstance(
                     "star_candy_boost",
-                    "별사탕 부스트",
+                    KartUnity.Game.GameLoc.T("별사탕 부스트", "こんぺいとうブースト"),
                     35f,
                     new Color(1.00f, 0.88f, 0.45f, 1f),
                     Course03Item.Dash,
-                    "달콤한 별사탕을 먹고 순간 가속합니다!"));
+                    KartUnity.Game.GameLoc.T("달콤한 별사탕을 먹고 순간 가속합니다!", "甘いこんぺいとうを食べて瞬間加速します！")));
 
                 itemPool.Add(ItemData.CreateRuntimeInstance(
                     "pudding_trap",
-                    "길가 푸딩 함정",
+                    KartUnity.Game.GameLoc.T("길가 푸딩 함정", "道端プリントラップ"),
                     30f,
                     new Color(0.99f, 0.82f, 0.42f, 1f),
                     Course03Item.Honey,
-                    "뒤쪽 트랙에 말랑한 푸딩 함정을 떨어뜨립니다."));
+                    KartUnity.Game.GameLoc.T("뒤쪽 트랙에 말랑한 푸딩 함정을 떨어뜨립니다.", "後方のコースにぷるぷるプリンの罠を落とします。")));
 
                 itemPool.Add(ItemData.CreateRuntimeInstance(
                     "sasumata_shot",
-                    "사스마타 샷",
+                    KartUnity.Game.GameLoc.T("사스마타 샷", "さすまたショット"),
                     25f,
                     new Color(0.95f, 0.72f, 0.82f, 1f),
                     Course03Item.Balloon,
-                    "앞선 라이벌을 향해 사스마타를 날립니다!"));
+                    KartUnity.Game.GameLoc.T("앞선 라이벌을 향해 사스마타를 날립니다!", "前方のライバルに向けてさすまたを飛ばします！")));
 
                 itemPool.Add(ItemData.CreateRuntimeInstance(
                     "shooting_star_invincible",
-                    "별똥별 무적",
+                    KartUnity.Game.GameLoc.T("별똥별 무적", "流れ星無敵"),
                     10f,
                     new Color(1.00f, 0.78f, 0.36f, 1f),
                     Course03Item.Rocket,
-                    "반짝이는 별똥별이 되어 무적 질주를 펼칩니다!"));
+                    KartUnity.Game.GameLoc.T("반짝이는 별똥별이 되어 무적 질주를 펼칩니다!", "輝く流れ星になって無敵の疾走を繰り広げます！")));
             }
 
             _poolInitialized = true;

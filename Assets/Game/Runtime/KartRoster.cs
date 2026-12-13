@@ -10,10 +10,23 @@ namespace KartUnity.Game
     // Weight (kart-kart bumps: the heavier kart pushes the lighter one) = driver weight x vehicle multiplier.
     public static class KartRoster
     {
-        public static readonly string[] DriverNames = { "오리지널 1", "오리지널 2", "오리지널 3", "오리지널 4" };
-        public static readonly string[] DriverNotes = { "균형형", "균형 + 약간 빠름", "최고속 · 고위험", "가속 최고 · 코너형" };
-        public static readonly string[] VehicleNames = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건", "별사탕 UFO" };
-        public static readonly string[] VehicleKinds = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트", "호버 카트" };
+        static readonly string[] DriverNamesKo = { "오리지널 1", "오리지널 2", "오리지널 3", "오리지널 4" };
+        static readonly string[] DriverNamesJa = { "オリジナル 1", "オリジナル 2", "オリジナル 3", "オリジナル 4" };
+        static readonly string[] DriverNotesKo = { "균형형", "균형 + 약간 빠름", "최고속 · 고위험", "가속 최고 · 코너형" };
+        static readonly string[] DriverNotesJa = { "バランス型", "バランス + やや速い", "最高速 · ハイリスク", "加速特化 · コーナー型" };
+        static readonly string[] VehicleNamesKo = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건", "별사탕 UFO" };
+        static readonly string[] VehicleNamesJa = { "ベーシックカート", "シトラスコメット", "ベリーメロウ", "ボルトフィン", "ハニーバン", "キャロットピックアップ", "ムーンライトグライダー", "プリンワゴン", "こんぺいとうUFO" };
+        static readonly string[] VehicleKindsKo = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트", "호버 카트" };
+        static readonly string[] VehicleKindsJa = { "カート", "カート", "カート", "スポーツバイク", "スクーター", "ピックアップ", "カート", "カート", "ホバーカート" };
+
+        public static string DriverName(int i) => GameLoc.IsJa ? DriverNamesJa[Mathf.Clamp(i, 0, DriverNamesJa.Length - 1)] : DriverNamesKo[Mathf.Clamp(i, 0, DriverNamesKo.Length - 1)];
+        public static string DriverNote(int i) => GameLoc.IsJa ? DriverNotesJa[Mathf.Clamp(i, 0, DriverNotesJa.Length - 1)] : DriverNotesKo[Mathf.Clamp(i, 0, DriverNotesKo.Length - 1)];
+        public static string VehicleName(int i) => GameLoc.IsJa ? VehicleNamesJa[Mathf.Clamp(i, 0, VehicleNamesJa.Length - 1)] : VehicleNamesKo[Mathf.Clamp(i, 0, VehicleNamesKo.Length - 1)];
+        public static string VehicleKind(int i) => GameLoc.IsJa ? VehicleKindsJa[Mathf.Clamp(i, 0, VehicleKindsJa.Length - 1)] : VehicleKindsKo[Mathf.Clamp(i, 0, VehicleKindsKo.Length - 1)];
+        public static string[] DriverNames => GameLoc.IsJa ? DriverNamesJa : DriverNamesKo;
+        public static string[] DriverNotes => GameLoc.IsJa ? DriverNotesJa : DriverNotesKo;
+        public static string[] VehicleNames => GameLoc.IsJa ? VehicleNamesJa : VehicleNamesKo;
+        public static string[] VehicleKinds => GameLoc.IsJa ? VehicleKindsJa : VehicleKindsKo;
 
         public struct Stats { public float topSpeed, acceleration, steering, driftGrip, weight; }
 

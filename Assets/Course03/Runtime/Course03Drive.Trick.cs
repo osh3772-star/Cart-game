@@ -143,7 +143,7 @@ namespace KartUnity.Courses
             Course03Fx.Burst(transform.position + Vector3.up * .3f, StarColor, 10, 3f, .3f, .4f, 1.5f, 6f);
             if (humanInput)
             {
-                if (forestChain != 3 && flashUntil <= Time.time) Flash("착지 부스트!", StarColor, .65f);   // course10's third landing in a row shows its own award
+                if (forestChain != 3 && flashUntil <= Time.time) Flash(KartUnity.Game.GameLoc.T("착지 부스트!", "着地ブースト！"), StarColor, .65f);   // course10's third landing in a row shows its own award
                 KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
             }
             TrickLanded?.Invoke(this);
