@@ -110,7 +110,7 @@ namespace KartUnity.Online
             if (!GameSession.FromMenu)
             {
                 GameSession.Load();
-                if (int.TryParse(Arg("-kart-driver"), out int d)) GameSession.Driver = Mathf.Clamp(d, 0, 3);
+                if (int.TryParse(Arg("-kart-driver"), out int d)) GameSession.Driver = Mathf.Clamp(d, 0, KartRoster.DriverNames.Length - 1);
                 if (int.TryParse(Arg("-kart-vehicle"), out int v)) GameSession.Vehicle = Mathf.Clamp(v, 0, KartRoster.VehicleNames.Length - 1);
             }
         }
@@ -440,7 +440,7 @@ namespace KartUnity.Online
         {
             name = string.IsNullOrWhiteSpace(name) ? "Player" : name.Substring(0, Math.Min(name.Length, 16));
             if (choices.TryGetValue(sender, out var known) && driver == 0 && vehicle == 0 && paint == 0xF08C78) (driver, vehicle, paint) = known;
-            choices[sender] = (Mathf.Clamp(driver, 0, 3), Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1), paint);
+            choices[sender] = (Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1), Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1), paint);
             if (State != Phase.Lobby) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-1)); BroadcastRoster(); return; }
             int slot = Array.FindIndex(slots, s => !s.Active || (s.cpu && s.owner == NoOwner));
             if (slot < 0) { SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return; }
@@ -477,7 +477,7 @@ namespace KartUnity.Online
                 r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
                 slots[i].owner = owner; slots[i].cpu = cpu; slots[i].name = name; slots[i].driver = driver; slots[i].vehicle = vehicle; slots[i].paint = paint;
                 if (owner == Net.LocalClientId) localSlot = i;
-                if (owner == NoOwner && !cpu && i < cpuRolled.Length) { cpuDriver[i] = Mathf.Clamp(driver, 0, 3); cpuVehicle[i] = Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1); cpuPaint[i] = paint; cpuRolled[i] = true; }
+                if (owner == NoOwner && !cpu && i < cpuRolled.Length) { cpuDriver[i] = Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1); cpuVehicle[i] = Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1); cpuPaint[i] = paint; cpuRolled[i] = true; }
             }
             r.ReadValueSafe(out cpuSeatsShown);
             if (State == Phase.Connecting) { State = Phase.Lobby; KartAudio.PlayLobbyBgm(); }
@@ -494,8 +494,9 @@ namespace KartUnity.Online
                     // CPUs are the ones the waiting room showed; otherwise characters nobody picked, on random vehicles.
                     if (!LobbyCpu(i, out int driver, out int vehicle, out int paint))
                     {
-                        var free = Enumerable.Range(0, 4).Where(d => !slots.Any(s => s.Active && s.driver == d)).ToList();
-                        driver = free.Count > 0 ? free[dice.Next(free.Count)] : dice.Next(4);
+                        int dc = KartRoster.DriverNames.Length;
+                        var free = Enumerable.Range(0, dc).Where(d => !slots.Any(s => s.Active && s.driver == d)).ToList();
+                        driver = free.Count > 0 ? free[dice.Next(free.Count)] : dice.Next(dc);
                         vehicle = dice.Next(KartRoster.VehicleNames.Length);
                         paint = PaintInt(KartRoster.PaintPresets[dice.Next(KartRoster.PaintPresets.Length)]);
                     }
@@ -1159,7 +1160,7 @@ namespace KartUnity.Online
             localDriver[0] = GameSession.Driver; localVehicle[0] = GameSession.Vehicle;
             for (int i = 1; i < 4; i++)
             {
-                localDriver[i] = Enumerable.Range(0, 4).First(d => !localDriver.Take(i).Contains(d));
+                localDriver[i] = Enumerable.Range(0, KartRoster.DriverNames.Length).First(d => !localDriver.Take(i).Contains(d));
                 localVehicle[i] = (GameSession.Vehicle + i * 3) % KartRoster.VehicleNames.Length;
             }
             Status = "";
@@ -1330,7 +1331,7 @@ namespace KartUnity.Online
             return GUI.TextField(r, value, max, style);
         }
 
-        string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, 3)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
+        string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
 
         void DrawOnlineMenu()
         {

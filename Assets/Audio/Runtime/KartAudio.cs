@@ -447,11 +447,12 @@ namespace KartUnity.Audio
             if (voiceSource.isPlaying && priority <= lastVoicePriority) return;
             if (priority < 2 && now - lastRaceVoiceAt < cooldown) return;
 
-            int d = Mathf.Clamp(driver, 0, 3) + 1;
+            int d = Mathf.Clamp(driver, 0, 4) + 1;
+            string prefix = d == 5 ? "shisa" : $"original{d}";
             var variants = new List<AudioClip>(2);
-            var c1 = LoadLocalVoice($"original{d}_{eventKey}_01");
+            var c1 = LoadLocalVoice($"{prefix}_{eventKey}_01") ?? (d == 5 ? LoadLocalVoice($"original5_{eventKey}_01") : null);
             if (c1) variants.Add(c1);
-            var c2 = LoadLocalVoice($"original{d}_{eventKey}_02");
+            var c2 = LoadLocalVoice($"{prefix}_{eventKey}_02") ?? (d == 5 ? LoadLocalVoice($"original5_{eventKey}_02") : null);
             if (c2) variants.Add(c2);
             if (variants.Count == 0) return;
 

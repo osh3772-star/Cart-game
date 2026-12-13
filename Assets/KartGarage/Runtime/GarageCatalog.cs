@@ -7,7 +7,8 @@ namespace KartUnity.Garage
         public GameObject[] vehicles;
         public GameObject[] drivers;
         public GarageRig Spawn(int driver, int vehicle, Transform mount){
-            if(driver<0||driver>=4||vehicle<0||vehicle>=vehicles.Length)throw new System.ArgumentOutOfRangeException();
+            int driverCount=drivers!=null&&drivers.Length>=17?5:4;
+            if(driver<0||driver>=driverCount||vehicle<0||vehicle>=vehicles.Length)throw new System.ArgumentOutOfRangeException();
             var root=new GameObject("Garage • "+vehicles[vehicle].name+" / "+(driver+1));
             root.transform.SetParent(mount,false);
             var rig=root.AddComponent<GarageRig>();
@@ -16,7 +17,7 @@ namespace KartUnity.Garage
             int posture=vehicle==3?1:vehicle==4?2:0;
             // The high rear decks need side-swept tails on the second and fourth pilots.
             bool raisedDeck=vehicle==6||vehicle==7||vehicle==8;
-            int pilotIndex=posture*4+driver;
+            int pilotIndex=driver==4?14+posture:posture*4+driver;
             if(raisedDeck&&driver==1)pilotIndex=12;
             if(raisedDeck&&driver==3)pilotIndex=13;
             rig.pilot=Instantiate(drivers[pilotIndex],rig.geometry,false);

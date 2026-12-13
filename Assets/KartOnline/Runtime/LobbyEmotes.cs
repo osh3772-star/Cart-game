@@ -79,9 +79,17 @@ namespace KartUnity.Online
                 new LobbyEmote("칭찬해", "ほめて", "날 보고 칭찬해라", "ボクを見てほめろ", LobbyMotion.Proud, LobbyFx.Hearts, 1.8f, 0f, "original4_lobby_proud"),
                 new LobbyEmote("활공 자랑", "かっくう", "(활공!)", "(かっくう！)", LobbyMotion.Glide, LobbyFx.Wind, 2.6f, 0f, "original4_lobby_glide"),
             },
+            {   // shisa: earnest and polite ramen assistant; cheerful encouragement takes the taunt slot
+                new LobbyEmote("인사", "안녕하세요!", LobbyMotion.Greet, LobbyFx.None, 1.4f, 0f, "shisa_idle_01"),
+                new LobbyEmote("기쁨", "최고예요~!", LobbyMotion.Cheer, LobbyFx.Sparkle, 1.5f, 0f, "shisa_win_01"),
+                new LobbyEmote("놀람", "어라?!", LobbyMotion.Wonder, LobbyFx.ExclaimQuestion, 1.2f, 0f, "shisa_hit_01"),
+                new LobbyEmote("응원", "파이팅!", LobbyMotion.Shout, LobbyFx.Burst, 1.5f, 0f, "shisa_start_01"),
+                new LobbyEmote("스승님!", "스승님!", LobbyMotion.JoyJump, LobbyFx.Hearts, 1.6f, 0f, "shisa_item_01"),
+                new LobbyEmote("라멘 서빙", "(라멘 뚝딱!)", LobbyMotion.SpinShow, LobbyFx.Sparkle, 1.8f, 0f, "shisa_boost_01"),
+            },
         };
 
         public static LobbyEmote Get(int driver, int key) =>
-            Table[UnityEngine.Mathf.Clamp(driver, 0, 3), UnityEngine.Mathf.Clamp(key, 0, Keys - 1)];
+            Table[UnityEngine.Mathf.Clamp(driver, 0, Table.GetLength(0) - 1), UnityEngine.Mathf.Clamp(key, 0, Keys - 1)];
     }
 }

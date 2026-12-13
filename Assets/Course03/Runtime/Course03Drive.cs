@@ -42,7 +42,7 @@ namespace KartUnity.Courses
         [System.NonSerialized] public bool frozen;           // before the start: wheels locked, no throttle
         [System.NonSerialized] public string raceBanner;     // extra HUD line from the race (position, countdown)
         public int raceSlot = 0;                             // 0-based grid slot (minimap colour, balloon targets)
-        [System.NonSerialized] public int driverIndex;      // 0-3: Original 1-4 (for race voice feedback)
+        [System.NonSerialized] public int driverIndex;      // 0-4: 치이카와, 하치와레, 우사기, 모몽가, 시사 (for race voice feedback)
         public float weight = 1f;                            // KartRoster: heavier karts push lighter ones away
         [System.NonSerialized] public float raceClock = 1f;  // seconds since GO, negative during the countdown (OnlineRace)
         [System.NonSerialized] public float cpuStartChance = .5f;   // autopilot karts: chance of a start dash

@@ -13,6 +13,7 @@ public static class MenuAuthor
     public const string ScenePath = "Assets/Game/Scenes/menu.unity";
     public const string CatalogPath = "Assets/KartGarage/GarageCatalog.asset";
     const string Icons = "Assets/KartGarageDemo/Icons/";
+    static readonly string[] DriverIcons = { "Item0", "Item1", "Item2", "Item3", "Shisa" };
     // Vehicle icons in garage order: basic kart, Citrus Comet, Berry Mallow, Volt Fin, Honey Bun, Carrot Cab, Moon Glider, Pudding Wagon, Star Candy UFO.
     static readonly string[] VehicleIcons = { "Item4", "Item8", "Item9", "Item10", "Item11", "Item12", "MoonGlider", "PuddingWagon", "StarCandyUFO" };
 
@@ -39,7 +40,7 @@ public static class MenuAuthor
 
         var menu = new GameObject("Menu").AddComponent<MainMenu>();
         menu.catalog = AssetDatabase.LoadAssetAtPath<GarageCatalog>(CatalogPath);
-        menu.driverIcons = Enumerable.Range(0, 4).Select(i => Icon("Item" + i)).ToArray();
+        menu.driverIcons = DriverIcons.Select(Icon).ToArray();
         menu.vehicleIcons = VehicleIcons.Select(Icon).ToArray();
         menu.coursePreviews = CourseCatalog.Courses.Select(c => AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/" + c.id + "-card.png")).ToArray();
         if (!menu.catalog) throw new Exception("Missing " + CatalogPath);

@@ -3,17 +3,18 @@ using KartUnity.Courses;
 
 namespace KartUnity.Game
 {
-    // Characters, vehicles and their handling (PROMPT_unity_rebuild.md section 2):
-    //   Original 1 balanced; Original 2 a little faster; Original 3 fastest and quick to accelerate but twitchy,
-    //   harder to hold a drift; Original 4 slowest top speed, best acceleration, sharp steering.
+    // Characters, vehicles and their handling:
+    //   Chiikawa balanced; Hachiware a little faster; Usagi fastest and quick to accelerate but twitchy,
+    //   harder to hold a drift; Momonga slowest top speed, best acceleration, sharp steering;
+    //   Shisa hearty power and stable drift grip.
     // Vehicles shift those numbers a little; the character decides most of the feel.
     // Weight (kart-kart bumps: the heavier kart pushes the lighter one) = driver weight x vehicle multiplier.
     public static class KartRoster
     {
-        static readonly string[] DriverNamesKo = { "오리지널 1", "오리지널 2", "오리지널 3", "오리지널 4" };
-        static readonly string[] DriverNamesJa = { "オリジナル 1", "オリジナル 2", "オリジナル 3", "オリジナル 4" };
-        static readonly string[] DriverNotesKo = { "균형형", "균형 + 약간 빠름", "최고속 · 고위험", "가속 최고 · 코너형" };
-        static readonly string[] DriverNotesJa = { "バランス型", "バランス + やや速い", "最高速 · ハイリスク", "加速特化 · コーナー型" };
+        static readonly string[] DriverNamesKo = { "치이카와", "하치와레", "우사기", "모몽가", "시사" };
+        static readonly string[] DriverNamesJa = { "ちいかわ", "ハチワレ", "うさぎ", "モモンガ", "シーサー" };
+        static readonly string[] DriverNotesKo = { "균형형", "균형 + 약간 빠름", "최고속 · 고위험", "가속 최고 · 코너형", "파워 · 안정 드리프트" };
+        static readonly string[] DriverNotesJa = { "バランス型", "バランス + やや速い", "最高速 · ハイリスク", "加速特化 · コーナー型", "パワー · 安定ドリフト" };
         static readonly string[] VehicleNamesKo = { "기본 카트", "시트러스 코멧", "베리 멜로", "볼트 핀", "허니 번", "캐럿 픽업", "달빛 글라이더", "푸딩 왜건", "별사탕 UFO" };
         static readonly string[] VehicleNamesJa = { "ベーシックカート", "シトラスコメット", "ベリーメロウ", "ボルトフィン", "ハニーバン", "キャロットピックアップ", "ムーンライトグライダー", "プリンワゴン", "こんぺいとうUFO" };
         static readonly string[] VehicleKindsKo = { "카트", "카트", "카트", "스포츠 바이크", "스쿠터", "픽업트럭", "카트", "카트", "호버 카트" };
@@ -36,6 +37,7 @@ namespace KartUnity.Game
             new Stats { topSpeed = 24.2f, acceleration = 9.5f, steering = 1.00f, driftGrip = 1.00f, weight = 1.00f },
             new Stats { topSpeed = 25.5f, acceleration = 10.6f, steering = 1.18f, driftGrip = 0.80f, weight = 1.05f },
             new Stats { topSpeed = 21.8f, acceleration = 12.0f, steering = 1.12f, driftGrip = 1.08f, weight = 0.92f },
+            new Stats { topSpeed = 23.8f, acceleration = 10.2f, steering = 1.05f, driftGrip = 1.12f, weight = 1.10f },
         };
 
         static readonly Stats[] VehicleDelta =
@@ -57,7 +59,7 @@ namespace KartUnity.Game
         public static Stats For(int driver, int vehicle)
         {
             int vi = Mathf.Clamp(vehicle, 0, VehicleDelta.Length - 1);
-            var d = Drivers[Mathf.Clamp(driver, 0, 3)]; var v = VehicleDelta[vi];
+            var d = Drivers[Mathf.Clamp(driver, 0, Drivers.Length - 1)]; var v = VehicleDelta[vi];
             return new Stats { topSpeed = d.topSpeed + v.topSpeed, acceleration = d.acceleration + v.acceleration, steering = d.steering + v.steering, driftGrip = d.driftGrip + v.driftGrip,
                                weight = d.weight * VehicleWeight[vi] };
         }

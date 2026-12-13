@@ -56,7 +56,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 seat.shown = seat.person = true; seat.me = i == localSlot;
-                seat.driver = Mathf.Clamp(s.driver, 0, 3); seat.vehicle = Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1); seat.paint = s.paint;
+                seat.driver = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1); seat.vehicle = Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1); seat.paint = s.paint;
                 seat.name = s.name + (seat.me ? GameLoc.T("  (나)", "  (自分)") : ""); seat.note = KartLabel(s);
                 return seat;
             }
@@ -80,8 +80,9 @@ namespace KartUnity.Online
             {
                 if (PersonSeat(i)) continue;
                 if (cpuRolled[i] && !taken.Contains(cpuDriver[i])) { taken.Add(cpuDriver[i]); continue; }
-                var free = Enumerable.Range(0, 4).Where(d => !taken.Contains(d)).ToList();
-                cpuDriver[i] = free.Count > 0 ? free[dice.Next(free.Count)] : dice.Next(4);
+                int dc = KartRoster.DriverNames.Length;
+                var free = Enumerable.Range(0, dc).Where(d => !taken.Contains(d)).ToList();
+                cpuDriver[i] = free.Count > 0 ? free[dice.Next(free.Count)] : dice.Next(dc);
                 cpuVehicle[i] = dice.Next(KartRoster.VehicleNames.Length);
                 cpuPaint[i] = PaintInt(KartRoster.PaintPresets[dice.Next(KartRoster.PaintPresets.Length)]);
                 cpuRolled[i] = true; taken.Add(cpuDriver[i]); changed = true;
@@ -186,7 +187,8 @@ namespace KartUnity.Online
         {
             if (State != Phase.Lobby || slot >= LobbyStage.Columns) return;
             emotesShown++;
-            Debug.Log($"[Lobby] P{slot + 1} original{driver + 1} key {key + 1} {LobbyEmotes.Get(driver, key).label}{(voice ? "" : " (motion only)")}");
+            string who = KartRoster.DriverNames[Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1)];
+            Debug.Log($"[Lobby] P{slot + 1} {who} key {key + 1} {LobbyEmotes.Get(driver, key).label}{(voice ? "" : " (motion only)")}");
             if (!stage) stage = LobbyStage.Create(catalog, racerPrefab);
             stage.Play(slot, driver, key, voice, variant);
         }
@@ -264,6 +266,7 @@ namespace KartUnity.Online
             KartAudioUi.DrawVoiceLangRow(944f, 22f, 296f, 34f, playPreview: true, previewDriver: localDriver[0]);
             var card = new Rect(40, 88, 880, 382);
             DrawStageCard(card);
+            int nd = KartRoster.DriverNames.Length;
             int nv = KartRoster.VehicleNames.Length;
             for (int i = 0; i < Seats; i++)
             {
@@ -274,7 +277,7 @@ namespace KartUnity.Online
                     GameUi.Text(new Rect(cx, y, cw, 74), GameLoc.T("휴대폰을 연결하면 참가", "スマホを接続すると参加"), 13, GameUi.Muted, false, TextAnchor.MiddleCenter);
                     continue;
                 }
-                if (Stepper(new Rect(cx, y, cw, 34), KartRoster.DriverNames[localDriver[i]], out int dd)) { localDriver[i] = (localDriver[i] + dd + 4) % 4; KartAudio.PlayUiSelect(); }
+                if (Stepper(new Rect(cx, y, cw, 34), KartRoster.DriverNames[localDriver[i]], out int dd)) { localDriver[i] = (localDriver[i] + dd + nd) % nd; KartAudio.PlayUiSelect(); }
                 if (Stepper(new Rect(cx, y + 40, cw, 34), KartRoster.VehicleNames[localVehicle[i]], out int dv)) { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; KartAudio.PlayUiSelect(); }
             }
             GameUi.Text(new Rect(40, 576, 880, 22), LobbyRules, 13, GameUi.Muted);

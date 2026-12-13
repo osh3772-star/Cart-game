@@ -10,7 +10,7 @@
 const Pad = (() => {
   const TEXT = {
     ko: {
-      title: 'course03 컨트롤러', connecting: '연결 중…', connected: 'P{0} 연결됨', lost: '끊김 · 다시 연결 중',
+      title: 'ちいカート 컨트롤러', connecting: '연결 중…', connected: 'P{0} 연결됨', lost: '끊김 · 다시 연결 중',
       tilt: '틸트 켜기', invert: '조향 반전', fullscreen: '전체화면', windowed: '창 모드', wheelHint: '드래그로 조향', wheel: '핸들',
       drift: '드리프트', lookback: '뒤 보기', center: '중앙 리셋', item: '아이템', rolling: '뽑는 중…', brake: '브레이크', accel: '가속',
       turn: '휴대폰을 가로로 돌려 주세요<br>핸들처럼 기울이면 조향됩니다', switchTo: '日本語',
@@ -18,10 +18,10 @@ const Pad = (() => {
       hint: '누르면 모두의 화면에서 캐릭터가 움직이고, PC 스피커로 목소리가 나와요',
       soon: '레이스가 시작되면 컨트롤러로 바뀝니다',
       items: { dash: '대시', bubble: '버블', honey: '꿀', balloon: '물풍선', rocket: '로켓 사탕', cloud: '먹구름', tripledash: '트리플 대시' },
-      names: ['오리지널 1', '오리지널 2', '오리지널 3', '오리지널 4'],
+      names: ['치이카와', '하치와레', '우사기', '모몽가', '시사'],
     },
     ja: {
-      title: 'course03 コントローラー', connecting: '接続中…', connected: 'P{0} 接続済み', lost: '切断 · 再接続中',
+      title: 'ちいカート コントローラー', connecting: '接続中…', connected: 'P{0} 接続済み', lost: '切断 · 再接続中',
       tilt: '傾きをオン', invert: 'ハンドル反転', fullscreen: '全画面', windowed: 'ウィンドウ', wheelHint: 'ドラッグで操作', wheel: 'ハンドル',
       drift: 'ドリフト', lookback: 'うしろを見る', center: '中央リセット', item: 'アイテム', rolling: '抽選中…', brake: 'ブレーキ', accel: 'アクセル',
       turn: 'スマホを横向きにしてください<br>ハンドルのように傾けると曲がります', switchTo: '한국어',
@@ -29,7 +29,7 @@ const Pad = (() => {
       hint: '押すとみんなの画面でキャラクターが動き、PCのスピーカーから声が出ます',
       soon: 'レースが始まるとコントローラーに切り替わります',
       items: { dash: 'ダッシュ', bubble: 'バブル', honey: 'はちみつ', balloon: '水風船', rocket: 'ロケットキャンディ', cloud: '雨雲', tripledash: 'トリプルダッシュ' },
-      names: ['オリジナル1', 'オリジナル2', 'オリジナル3', 'オリジナル4'],
+      names: ['ちいかわ', 'ハチワレ', 'うさぎ', 'モモンガ', 'シーサー'],
     },
   };
   // [driver][key] = { ko: [label, line], ja: [label, line] }. Lines in parentheses are actions, not spoken lines.
@@ -44,6 +44,8 @@ const Pad = (() => {
      K('도발', '하아?', 'ちょうはつ', 'ハァ?'), K('기합', '이야하!', '気合い', 'ウラ!'), K('랩', '(랩 타임)', 'ラップ', '(ラップタイム)')],
     [K('인사', '날 봐~!', 'あいさつ', 'み〜て〜'), K('기쁨', '츳, 츳♪', 'よろこび', 'キラッ♪'), K('칭얼', '나 위로해 줘!', 'ぐずる', '慰めろ!'),
      K('명령', '감싸봐!', 'めいれい', 'くるんでみろ!'), K('칭찬해', '날 보고 칭찬해라', 'ほめろ', '見て褒めろッ'), K('활공 자랑', '(활공!)', '滑空', '(滑空!)')],
+    [K('인사', '안녕하세요!', 'あいさつ', 'お疲れ様です!'), K('기쁨', '최고예요~!', 'よろこび', 'ヤッター!'), K('놀람', '어라?!', 'おどろき', 'アレッ?!'),
+     K('응원', '파이팅!', 'おうえん', 'ファイト!'), K('스승님!', '스승님!', 'お師匠', 'お師匠!'), K('라멘 서빙', '(라멘 뚝딱!)', 'ラーメン', '(ラーメンどうぞ!)')],
   ];
   const COOLDOWN = 1.5;
 
@@ -141,8 +143,9 @@ const Pad = (() => {
     panel.querySelector('.lb-wait-title').textContent = t('noSeat');
     wait.querySelector('small').textContent = t('noSeatNote');
     if (!has) return;
+    const row = KEYS[driver] || KEYS[0];
     keys.forEach((b, k) => {
-      const [label, line] = KEYS[driver][k][lang];
+      const [label, line] = row[k][lang];
       b.querySelector('.lb-label').textContent = label;
       b.querySelector('.lb-line').textContent = line;
     });

@@ -95,7 +95,7 @@ namespace KartUnity.Online
 
         void PreloadClips()
         {
-            for (int d = 0; d < 4; d++)
+            for (int d = 0; d < KartRoster.DriverNames.Length; d++)
                 for (int k = 0; k < LobbyEmotes.Keys; k++)
                     foreach (var name in LobbyEmotes.Get(d, k).clips) Clip(name);
         }
