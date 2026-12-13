@@ -56,10 +56,10 @@ const Pad = (() => {
     for (const l of list) {
       const tag = String(l).toLowerCase();
       if (tag.startsWith('ja')) return 'ja';
-      if (tag.startsWith('ko')) return 'ko';
+      if (tag.startsWith('ko')) return 'ja';
     }
     try { if (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Tokyo') return 'ja'; } catch { }
-    return 'ko';
+    return 'ja';
   }
 
   let lang = detect();

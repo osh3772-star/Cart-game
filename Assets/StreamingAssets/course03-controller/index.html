@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#cfe6f2">
-<title>ちいカート 컨트롤러</title>
+<title>ちいカート コントローラー</title>
 <style>
   :root { --ink: #6B4A3A; --cream: #FFF6E6; --mint: #9fd8bf; --coral: #F0837A; --u: 1vh; --barB: 52px; }
   @supports (height: 1dvh) { :root { --u: 1dvh; } }
@@ -67,23 +67,23 @@
 </head>
 <body>
 <div id="bar">
-  <span id="dot"></span><span id="status">연결 중…</span>
+  <span id="dot"></span><span id="status">接続中…</span>
   <div id="gauge"><div id="needle"></div></div>
-  <button class="chip" id="sensor" hidden>틸트 켜기</button>
-  <button class="chip" id="invert">조향 반전</button>
-  <button class="chip" id="fs" hidden>전체화면</button>
+  <button class="chip" id="sensor" hidden>傾け操作ON</button>
+  <button class="chip" id="invert">ハンドル反転</button>
+  <button class="chip" id="fs" hidden>全画面</button>
 </div>
 
-<div id="wheelBox"><img id="wheel" src="assets/wheel.png" alt="핸들"><div id="wheelHint">드래그로 조향</div></div>
-<button class="imgbtn" id="left"><img src="assets/btn_left.png" alt="왼쪽"></button>
-<button class="imgbtn" id="right"><img src="assets/btn_right.png" alt="오른쪽"></button>
-<button class="imgbtn" id="drift"><img src="assets/btn_drift.png" alt=""><span class="label">드리프트</span></button>
-<button class="imgbtn" id="lookback"><img src="assets/btn_lookback.png" alt=""><span class="label">뒤 보기</span></button>
-<button class="imgbtn" id="center"><img src="assets/btn_reset.png" alt=""><span class="label">중앙 리셋</span></button>
-<button class="imgbtn" id="item"><img id="itemImg" src="assets/btn_item_disabled.png" alt=""><span id="itemReserve" hidden></span><span class="label" id="itemLabel">아이템</span></button>
-<button class="imgbtn" id="brake"><img src="assets/pedal_brake.png" alt=""><span class="label">브레이크</span></button>
-<button class="imgbtn" id="accel"><img src="assets/pedal_accel.png" alt=""><span class="label">가속</span></button>
-<div id="turn">휴대폰을 가로로 돌려 주세요<br>핸들처럼 기울이면 조향됩니다</div>
+<div id="wheelBox"><img id="wheel" src="assets/wheel.png" alt="ハンドル"><div id="wheelHint">ドラッグで操作</div></div>
+<button class="imgbtn" id="left"><img src="assets/btn_left.png" alt="左"></button>
+<button class="imgbtn" id="right"><img src="assets/btn_right.png" alt="右"></button>
+<button class="imgbtn" id="drift"><img src="assets/btn_drift.png" alt=""><span class="label">ドリフト</span></button>
+<button class="imgbtn" id="lookback"><img src="assets/btn_lookback.png" alt=""><span class="label">後方確認</span></button>
+<button class="imgbtn" id="center"><img src="assets/btn_reset.png" alt=""><span class="label">中央リセット</span></button>
+<button class="imgbtn" id="item"><img id="itemImg" src="assets/btn_item_disabled.png" alt=""><span id="itemReserve" hidden></span><span class="label" id="itemLabel">アイテム</span></button>
+<button class="imgbtn" id="brake"><img src="assets/pedal_brake.png" alt=""><span class="label">ブレーキ</span></button>
+<button class="imgbtn" id="accel"><img src="assets/pedal_accel.png" alt=""><span class="label">アクセル</span></button>
+<div id="turn">スマホを横向きにしてください<br>ハンドルのように傾けると曲がります</div>
 
 <script src="lobby.js"></script><!-- Pad: page language (ko/ja) and the waiting-room buttons -->
 <script>

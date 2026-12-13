@@ -71,7 +71,7 @@ namespace KartUnity.Game
         public static readonly Color[] BuntingPalette = { Berry, Sun, SkyTop, Meadow, Lavender, Apricot, Cream };
         public static readonly Color[] DriverPastels = { Berry, SkyTop, Sun, Lavender, Apricot };
 
-        static Font displayFont, bodyFont;
+        static Font displayFont, bodyFont, jaFont;
         static GUIStyle labelStyle, bodyStyle, wrapStyle;
         static Texture2D skyGrad, radialGlow, vignette, paperGrain, speedLines, headerGrad, pennantFlag, sunburst;
         static Texture2D titleLogo, slotFrame, countdownCloud, crownGold, trophyGold;
@@ -80,10 +80,20 @@ namespace KartUnity.Game
         static readonly Texture2D[] driverPortraits = new Texture2D[KartRoster.DriverNames.Length];
         static bool artLoaded;
 
+        static Font JaFont
+        {
+            get
+            {
+                if (!jaFont) jaFont = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo", "BIZ UDPGothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Malgun Gothic", "맑은 고딕", "Arial" }, 32);
+                return jaFont;
+            }
+        }
+
         public static Font Font
         {
             get
             {
+                if (GameLoc.IsJa) return JaFont;
                 if (!displayFont)
                 {
                     displayFont = Resources.Load<Font>("Fonts/Jua-Regular");
@@ -97,6 +107,7 @@ namespace KartUnity.Game
         {
             get
             {
+                if (GameLoc.IsJa) return JaFont;
                 if (!bodyFont)
                 {
                     bodyFont = Resources.Load<Font>("Fonts/GowunDodum-Regular");

@@ -142,7 +142,9 @@ namespace KartUnity.Courses
         static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
         static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
-        public static readonly string[] ItemNames = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
+        static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
+        static readonly string[] ItemNamesJa = { "-", "ダッシュ", "バブル", "ハチミツ", "水風船", "ロケットキャンディ", "雨雲", "トリプルダッシュ" };
+        public static string[] ItemNames => KartUnity.Game.GameLoc.IsJa ? ItemNamesJa : ItemNamesKo;
         static readonly Color[] ItemColors = { Color.white, new Color(1f, .8f, .45f), new Color(.65f, .9f, 1f), new Color(1f, .85f, .4f), new Color(.55f, .8f, 1f), new Color(1f, .55f, .75f), new Color(.72f, .74f, .84f), new Color(1f, .72f, .35f) };
         static readonly Color HoneyColor = new Color(1f, .8f, .3f), BalloonColor = new Color(.5f, .78f, 1f), RocketColor = new Color(1f, .5f, .72f), CloudColor = new Color(.55f, .6f, .72f), StarColor = new Color(1f, .93f, .55f);
 
@@ -281,7 +283,7 @@ namespace KartUnity.Courses
             else if (startGasSince < -StartTooEarly)
             {
                 stallRemaining = .9f; StartStalls++;
-                Flash("헛바퀴!", new Color(.75f, .78f, .85f));
+                Flash(KartUnity.Game.GameLoc.T("헛바퀴!", "空転！"), new Color(.75f, .78f, .85f));
                 if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.startStall, 0.9f, 1f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "hit", 1, 0.6f); }
             }
         }
@@ -290,7 +292,7 @@ namespace KartUnity.Courses
         {
             Boost(1.3f, 6f, 9f);
             StartBoosts++; fovKick = Mathf.Max(fovKick, 7f); AddTrauma(.18f);
-            Flash("스타트 대시!", new Color(1f, .82f, .3f));
+            Flash(KartUnity.Game.GameLoc.T("스타트 대시!", "スタートダッシュ！"), new Color(1f, .82f, .3f));
             Course03Fx.Burst(transform.position - transform.forward * .9f + Vector3.up * .3f, new Color(1f, .78f, .35f), 12, 3f, .55f, .4f, 1f, 2f);
             if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.95f, 1.06f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "start", 1, 0.5f); }
         }
@@ -639,7 +641,7 @@ namespace KartUnity.Courses
             fovKick = Mathf.Max(fovKick, 5f);
             if (humanInput)
             {
-                Flash("슬립스트림!", new Color(.8f, .95f, 1f), .8f);
+                Flash(KartUnity.Game.GameLoc.T("슬립스트림!", "スリップストリーム！"), new Color(.8f, .95f, 1f), .8f);
                 KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.85f, 1.12f, 0.03f);
                 KartAudio.PlayDriverVoice(driverIndex, "boost", 0, 2.8f);
             }
@@ -687,7 +689,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Item.Rocket:
                     rocketRemaining = 4f; Boost(4f, 9f, 6f); fovKick = Mathf.Max(fovKick, 9f); AddTrauma(.2f);
-                    if (humanInput) { Flash("로켓 사탕!", RocketColor); KartAudio.PlaySfx(c?.itemRocketStart, 0.95f, 1f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "boost", 1, 1.0f); }
+                    if (humanInput) { Flash(KartUnity.Game.GameLoc.T("로켓 사탕!", "ロケットキャンディ！"), RocketColor); KartAudio.PlaySfx(c?.itemRocketStart, 0.95f, 1f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "boost", 1, 1.0f); }
                     else KartAudio.PlaySfxWorld(c?.itemRocketStart, transform.position, 0.70f);
                     break;
                 case Course03Item.Cloud:
@@ -697,7 +699,7 @@ namespace KartUnity.Courses
                         int clouded = 0;
                         foreach (var k in KartField.All.ToArray())
                             if (k is Course03Drive d && d != this && d.Progress > Progress && d.TakeHit(Course03Hit.Cloud)) clouded++;
-                        if (humanInput) Flash(clouded > 0 ? "먹구름 발사!" : "먹구름: 앞에 아무도 없음", CloudColor);
+                        if (humanInput) Flash(clouded > 0 ? KartUnity.Game.GameLoc.T("먹구름 발사!", "雨雲発射！") : KartUnity.Game.GameLoc.T("먹구름: 앞에 아무도 없음", "雨雲：前方に誰もいません"), CloudColor);
                     }
                     if (humanInput) KartAudio.PlaySfx(c?.itemCloudCast, 0.90f, 1f, 0.04f);
                     else KartAudio.PlaySfxWorld(c?.itemCloudCast, transform.position, 0.65f);
@@ -835,7 +837,7 @@ namespace KartUnity.Courses
             {
                 shieldRemaining = 0f; ShieldBlocks++;
                 Course03Fx.Burst(transform.position + Vector3.up * .8f, new Color(.75f, .92f, 1f), 14, 4f, .4f, .4f, 1f, 3f);
-                if (humanInput) { Flash("버블이 막았다!", new Color(.7f, .9f, 1f)); KartAudio.PlaySfx(KartAudio.Clips?.itemBubbleBlock, 0.92f, 1f, 0.04f); }
+                if (humanInput) { Flash(KartUnity.Game.GameLoc.T("버블이 막았다!", "バブルでガード！"), new Color(.7f, .9f, 1f)); KartAudio.PlaySfx(KartAudio.Clips?.itemBubbleBlock, 0.92f, 1f, 0.04f); }
                 else KartAudio.PlaySfxWorld(KartAudio.Clips?.itemBubbleBlock, transform.position, 0.65f);
                 return true;
             }
@@ -859,27 +861,27 @@ namespace KartUnity.Courses
                 case Course03Hit.Honey:
                     Spin(1f, .4f); HoneyHits++;
                     Course03Fx.Burst(at, HoneyColor, 12, 3f, .45f, .5f, 1.5f, 8f);
-                    Hit("꿀에 걸렸다!", HoneyColor, .5f);
+                    Hit(KartUnity.Game.GameLoc.T("꿀에 걸렸다!", "ハチミツにハマった！"), HoneyColor, .5f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemHoneyHit, 0.90f); KartAudio.PlaySfx(c?.itemSpinOut, 0.65f); }
                     else KartAudio.PlaySfxWorld(c?.itemHoneyHit, at, 0.65f);
                     break;
                 case Course03Hit.Balloon:
                     Spin(1.2f, .3f); BalloonHits++;
                     Course03Fx.Burst(at, BalloonColor, 20, 5f, .5f, .6f, 2.5f, 9f);
-                    Hit("물풍선!", BalloonColor, .65f);
+                    Hit(KartUnity.Game.GameLoc.T("물풍선!", "水風船！"), BalloonColor, .65f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemBalloonHit, 0.95f); KartAudio.PlaySfx(c?.itemSpinOut, 0.70f); }
                     else KartAudio.PlaySfxWorld(c?.itemBalloonHit, at, 0.72f);
                     break;
                 case Course03Hit.Rocket:
                     Spin(1.1f, .35f);
                     Course03Fx.Burst(at, StarColor, 16, 6f, .45f, .5f, 3f, 8f);
-                    Hit("로켓에 받혔다!", RocketColor, .7f);
+                    Hit(KartUnity.Game.GameLoc.T("로켓에 받혔다!", "ロケットに当たった！"), RocketColor, .7f);
                     if (humanInput) { KartAudio.PlaySfx(c?.propHit, 0.95f); KartAudio.PlaySfx(c?.itemSpinOut, 0.72f); }
                     else KartAudio.PlaySfxWorld(c?.propHit, at, 0.72f);
                     break;
                 case Course03Hit.Cloud:
                     cloudRemaining = 3f; CloudHits++;
-                    Hit("먹구름!", CloudColor, .3f);
+                    Hit(KartUnity.Game.GameLoc.T("먹구름!", "雨雲！"), CloudColor, .3f);
                     if (humanInput) KartAudio.PlaySfx(c?.itemCloudCast, 0.88f, 0.95f);
                     break;
             }

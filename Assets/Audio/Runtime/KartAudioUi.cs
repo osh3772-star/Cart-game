@@ -8,13 +8,11 @@ namespace KartUnity.Audio
     {
         static string GetLabel(int i) => i switch
         {
-            0 => GameLoc.T("전체", "全体"),
+            0 => GameLoc.T("전체 음량", "全体音量"),
             1 => GameLoc.T("배경음", "BGM"),
             2 => GameLoc.T("효과음", "効果音"),
             _ => GameLoc.T("보이스", "ボイス"),
         };
-
-        static readonly string[] Labels = { "전체 음량", "배경음", "효과음", "보이스" };
 
         // Compact inline sliders for Pause & Settings modals. Returns height used.
         public static float DrawSliders(float x, float y, float width, float rowHeight = 31f, bool includeAccessibility = true)
@@ -65,7 +63,7 @@ namespace KartUnity.Audio
             float curY = y + 4 * rowHeight + 4f;
             if (includeAccessibility)
             {
-                GameUi.Text(new Rect(x, curY, labelW, rowHeight), "화면 흔들림", 13, GameUi.Ink, true);
+                GameUi.Text(new Rect(x, curY, labelW, rowHeight), GameLoc.T("화면 흔들림", "画面揺れ"), 13, GameUi.Ink, true);
                 var sTrack = new Rect(barX, curY + (rowHeight - 13f) * 0.5f, barW, 13f);
                 GameUi.Fill(sTrack, GameUi.Card, 6.5f);
                 if (GameSession.ShakeStrength > 0.005f)
@@ -82,7 +80,7 @@ namespace KartUnity.Audio
                 curY += rowHeight + 6f;
 
                 float halfW = (width - 8f) * 0.5f;
-                string muteLabel = KartAudio.Muted ? "음소거 해제 (M)" : "전체 음소거 (M)";
+                string muteLabel = KartAudio.Muted ? GameLoc.T("음소거 해제 (M)", "ミュート解除 (M)") : GameLoc.T("전체 음소거 (M)", "全体ミュート (M)");
                 if (GameUi.Button(new Rect(x, curY, halfW, 34f), muteLabel,
                     KartAudio.Muted ? GameUi.Coral : GameUi.Card,
                     KartAudio.Muted ? Color.white : GameUi.Ink, 13, true, 12f))
@@ -90,7 +88,7 @@ namespace KartUnity.Audio
                     KartAudio.SetMuted(!KartAudio.Muted);
                     if (!KartAudio.Muted) KartAudio.PlayUiClick();
                 }
-                string flashLabel = GameSession.ReduceFlash ? "번쩍임 줄임: 켜짐" : "번쩍임 줄임: 꺼짐";
+                string flashLabel = GameSession.ReduceFlash ? GameLoc.T("번쩍임 줄임: 켜짐", "点滅軽減: ON") : GameLoc.T("번쩍임 줄임: 꺼짐", "点滅軽減: OFF");
                 if (GameUi.Button(new Rect(x + halfW + 8f, curY, halfW, 34f), flashLabel,
                     GameSession.ReduceFlash ? GameUi.Mint : GameUi.Card,
                     GameUi.Ink, 13, true, 12f))
@@ -104,7 +102,7 @@ namespace KartUnity.Audio
                 return (curY + 36f) - y;
             }
 
-            string simpleMute = KartAudio.Muted ? "음소거 해제  (M)" : "전체 음소거  (M)";
+            string simpleMute = KartAudio.Muted ? GameLoc.T("음소거 해제  (M)", "ミュート解除  (M)") : GameLoc.T("전체 음소거  (M)", "全体ミュート  (M)");
             if (GameUi.Button(new Rect(x, curY, width, 34f), simpleMute,
                 KartAudio.Muted ? GameUi.Coral : GameUi.Card,
                 KartAudio.Muted ? Color.white : GameUi.Ink, 14, true, 12f))
@@ -122,7 +120,7 @@ namespace KartUnity.Audio
         {
             bool wide = width >= 330f;
             float labelW = wide ? 86f : 56f;
-            GameUi.Text(new Rect(x, y, labelW, height), wide ? "보이스 언어" : "보이스", 14, GameUi.Ink, true);
+            GameUi.Text(new Rect(x, y, labelW, height), wide ? GameLoc.T("언어 설정", "言語設定") : GameLoc.T("언어", "言語"), 14, GameUi.Ink, true);
 
             float bx = x + labelW + 6f;
             float gap = 8f;
@@ -130,14 +128,14 @@ namespace KartUnity.Audio
             bool isKo = !KartAudio.IsJapanese;
             bool changed = false;
 
-            if (GameUi.Button(new Rect(bx, y, bw, height), "한국어",
+            if (GameUi.Button(new Rect(bx, y, bw, height), GameLoc.T("한국어", "韓国語"),
                 isKo ? GameUi.Ink : GameUi.Card, isKo ? Color.white : GameUi.Ink, 14))
             {
                 if (!isKo) { KartAudio.SetVoiceLang(KartAudio.LangKo); changed = true; }
                 KartAudio.PlayUiClick();
                 if (playPreview) KartAudio.PlayDriverVoice(previewDriver >= 0 ? previewDriver : GameSession.Driver, "idle", 2, 0f);
             }
-            if (GameUi.Button(new Rect(bx + bw + gap, y, bw, height), "일본어",
+            if (GameUi.Button(new Rect(bx + bw + gap, y, bw, height), GameLoc.T("일본어", "日本語"),
                 !isKo ? GameUi.Ink : GameUi.Card, !isKo ? Color.white : GameUi.Ink, 14))
             {
                 if (isKo) { KartAudio.SetVoiceLang(KartAudio.LangJa); changed = true; }
@@ -154,20 +152,20 @@ namespace KartUnity.Audio
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
             var cIn = GameUi.CardContentRect(r, 8f);
-            GameUi.DrawRibbon(new Rect(r.center.x - 196f, r.y - 18f, 392f, 56f), "♪  사운드 · 화면 설정", 21);
+            GameUi.DrawRibbon(new Rect(r.center.x - 196f, r.y - 18f, 392f, 56f), GameLoc.T("♪  사운드 · 언어 · 화면 설정", "♪  サウンド・言語・画面設定"), 21);
 
             if (GameUi.IconSound) GUI.DrawTexture(new Rect(cIn.x, cIn.y + 14f, 32f, 32f), GameUi.IconSound, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(cIn.x + 38f, cIn.y + 18f, cIn.width - 42f, 24f), "볼륨 및 시각 피드백 설정", 14, GameUi.Muted, true);
+            GameUi.Text(new Rect(cIn.x + 38f, cIn.y + 18f, cIn.width - 42f, 24f), GameLoc.T("볼륨 · 언어 및 시각 피드백 설정", "音量・言語および視覚フィードバック設定"), 14, GameUi.Muted, true);
 
             DrawSliders(cIn.x, cIn.y + 54f, cIn.width, 40f, true);
             float by = cIn.yMax - 44f;
 
-            if (GameUi.Button(new Rect(cIn.x, by, 206f, 44f), "♪  효과음 테스트", GameUi.Mint, GameUi.Ink, 15, true, 22f))
+            if (GameUi.Button(new Rect(cIn.x, by, 206f, 44f), GameLoc.T("♪  효과음 테스트", "♪  効果音テスト"), GameUi.Mint, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.raceLap, 0.85f, 1f, 0f, 0f);
                 KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 2, 0f);
             }
-            if (GameUi.Button(new Rect(cIn.xMax - 128f, by, 128f, 44f), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 22f))
+            if (GameUi.Button(new Rect(cIn.xMax - 128f, by, 128f, 44f), GameLoc.T("닫기", "閉じる"), GameUi.Sun, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlayUiBack();
                 return false;

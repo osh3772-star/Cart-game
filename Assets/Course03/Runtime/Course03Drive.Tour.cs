@@ -43,7 +43,7 @@ namespace KartUnity.Courses
             driftCharge=0;
             if(spin) Spin(1.5f,.35f);
             else { dragTime=1.2f; Speed=Min(Speed,topSpeed*.6f); }
-            Hit(spin?"등롱에 걸렸다!":"바위에 부딪혔다!",spin?StarColor:CloudColor,.42f);
+            Hit(spin?KartUnity.Game.GameLoc.T("등롱에 걸렸다!","灯籠に当たった！"):KartUnity.Game.GameLoc.T("바위에 부딪혔다!","岩にぶつかった！"),spin?StarColor:CloudColor,.42f);
             if(humanInput)
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.propHit, 0.92f);
@@ -134,7 +134,7 @@ namespace KartUnity.Courses
                 fovKick=Max(fovKick,4);
                 if(humanInput)
                 {
-                    if(forestChain!=3 && flashUntil<=Time.time) Flash("착지 부스트!",StarColor,.65f);
+                    if(forestChain!=3 && flashUntil<=Time.time) Flash(KartUnity.Game.GameLoc.T("착지 부스트!","着地ブースト！"),StarColor,.65f);
                     KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
                 }
             }

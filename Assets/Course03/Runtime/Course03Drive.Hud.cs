@@ -186,7 +186,7 @@ namespace KartUnity.Courses
                 GUI.DrawTexture(new Rect(bR.x + 2f, bR.y + 2f, bSz - 4f, bSz - 4f), courseBadge, ScaleMode.ScaleToFit, true);
                 Ui.Outline(bR, Ui.Cocoa, 1.4f, 7f);
             }
-            Ui.Text(new Rect(timerPill.x + (narrow ? 40f : 45f), timerPill.y, 70f, pillH), Timer.ToString("0.00") + "초", narrow ? 13 : 15, Ui.Ink, true);
+            Ui.Text(new Rect(timerPill.x + (narrow ? 40f : 45f), timerPill.y, 70f, pillH), Timer.ToString("0.00") + GameLoc.T("초", "秒"), narrow ? 13 : 15, Ui.Ink, true);
             string gateTxt = LapStarted ? $"CP {NextCheckpoint - 1}/{CheckpointCount - 1}" : "READY";
             Ui.BodyText(new Rect(timerPill.xMax - 68f, timerPill.y, 56f, pillH), gateTxt, 12, Ui.Muted, true, Right);
 
@@ -344,10 +344,10 @@ namespace KartUnity.Courses
             // Show crisp item caption ONLY when active / rolling (eliminates empty white pill clutter over the track horizon!)
             if (slot1Live)
             {
-                string cap = Rolling ? "룰렛 중…"
-                           : hasActive ? (CurrentItem == Course03Item.TripleDash ? $"트리플 대시 ×{dashCharges}" : ItemNames[(int)CurrentItem])
-                           : ShieldTime > 0f ? $"버블 {ShieldTime:0.0}초"
-                           : $"로켓 {rocketRemaining:0.0}초";
+                string cap = Rolling ? GameLoc.T("룰렛 중…", "ルーレット中…")
+                           : hasActive ? (CurrentItem == Course03Item.TripleDash ? GameLoc.T($"트리플 대시 ×{dashCharges}", $"トリプルダッシュ ×{dashCharges}") : ItemNames[(int)CurrentItem])
+                           : ShieldTime > 0f ? GameLoc.T($"버블 {ShieldTime:0.0}초", $"バブル {ShieldTime:0.0}秒")
+                           : GameLoc.T($"로켓 {rocketRemaining:0.0}초", $"ロケット {rocketRemaining:0.0}秒");
                 Ui.Chip(new Rect(mainRect.center.x - 56f, mainRect.yMax + 3f, 112f, 24f), cap, Ui.SunSoft, Ui.Ink, narrow ? 11 : 12);
             }
 
@@ -465,7 +465,7 @@ namespace KartUnity.Courses
                 if (Ui.RankEmblem) Ui.DrawRotated(Ui.RankEmblem, emR, Mathf.Sin(Time.unscaledTime * 2f) * 3f, medalTint);
                 if (hasRank)
                 {
-                    Ui.OutlinedText(emR, $"{racePosition}위", 21, numCol, Ui.Cocoa, Middle, 2.6f);
+                    Ui.OutlinedText(emR, $"{racePosition}{GameLoc.T("위", "位")}", 21, numCol, Ui.Cocoa, Middle, 2.6f);
                     if (racePosition == 1 && Ui.CrownGold)
                         Ui.DrawRotated(Ui.CrownGold, new Rect(emR.center.x - 16, emR.y - 12, 32, 26), -8f);
                 }
@@ -500,7 +500,7 @@ namespace KartUnity.Courses
                 float numOff = racePosition == 1 ? 20f : 14f;
                 float sufOff = racePosition == 1 ? 65f : 69f;
                 Ui.OutlinedText(new Rect(crestR.x + numOff, crestR.y + 2f, 56f, crestR.height - 4f), racePosition.ToString(), 50, numCol, Ui.Cocoa, Middle, 3.4f);
-                Ui.OutlinedText(new Rect(crestR.x + sufOff, crestR.y + 52f, 34f, 28f), "위", 18, Ui.Cream, Ui.Cocoa, Middle, 2.2f);
+                Ui.OutlinedText(new Rect(crestR.x + sufOff, crestR.y + 52f, 34f, 28f), GameLoc.T("위", "位"), 18, Ui.Cream, Ui.Cocoa, Middle, 2.2f);
 
                 // Jaunty Tilted Golden Crown perched snugly on the top scallop of 1st place!
                 if (racePosition == 1 && Ui.CrownGold)
@@ -571,7 +571,7 @@ namespace KartUnity.Courses
             if (stage >= 1 && stage <= 3 && !compactHud)
             {
                 bool window = raceClock >= -StartWindow;
-                Ui.Chip(new Rect(cx - 166f, y + 122f, 332f, 30f), window ? "★ 지금 가속!  스타트 대시!" : "1 직후에 가속하면 스타트 대시!", window ? Ui.Sun : Ui.HudGlass, Ui.Ink, 13);
+                Ui.Chip(new Rect(cx - 166f, y + 122f, 332f, 30f), window ? GameLoc.T("★ 지금 가속!  스타트 대시!", "★ 今だ！スタートダッシュ！") : GameLoc.T("1 직후에 가속하면 스타트 대시!", "1の直後にアクセルでスタートダッシュ！"), window ? Ui.Sun : Ui.HudGlass, Ui.Ink, 13);
             }
             GUI.color = Color.white;
         }
@@ -587,7 +587,7 @@ namespace KartUnity.Courses
                 float bounce = Mathf.Sin(Time.unscaledTime * 11f) * 5f;
                 var wr = new Rect(cx - 160f, (narrow ? 120f : 148f) + bounce, 320f, 52f);
                 Ui.HudBox(wr, 26f, Ui.Coral);
-                Ui.OutlinedText(wr, "←  반대 방향! 돌아가세요", narrow ? 17 : 20, Ui.Coral, Ui.Cocoa, Middle, 2.0f);
+                Ui.OutlinedText(wr, GameLoc.T("←  반대 방향! 돌아가세요", "←  逆走！戻ってください"), narrow ? 17 : 20, Ui.Coral, Ui.Cocoa, Middle, 2.0f);
             }
 
             // Milestone Lap / Final Lap Swallowtail Celebration Ribbon!
@@ -644,7 +644,7 @@ namespace KartUnity.Courses
                 Ui.HudBox(warnR, 22f, Ui.Coral);
                 var bTex = Course03ItemIcons.Get(Course03Item.Balloon);
                 if (bTex) GUI.DrawTexture(new Rect(warnR.x + 10f, warnR.y + 6f, 32f, 32f), bTex, ScaleMode.ScaleToFit, true);
-                Ui.OutlinedText(new Rect(warnR.x + 44f, warnR.y, warnR.width - 54f, warnR.height), $"! 물풍선 {bDist:0}m", narrow ? 14 : 16, Ui.Coral, Ui.Cocoa, Middle, 1.8f);
+                Ui.OutlinedText(new Rect(warnR.x + 44f, warnR.y, warnR.width - 54f, warnR.height), GameLoc.T($"! 물풍선 {bDist:0}m", $"! 水風船 {bDist:0}m"), narrow ? 14 : 16, Ui.Coral, Ui.Cocoa, Middle, 1.8f);
             }
 
             // Glorious Swallowtail "FINISH!" Banner during victory cross before 3D Podium opens!
@@ -683,10 +683,12 @@ namespace KartUnity.Courses
         // ------------------------------------------------------------------ Compact Manual F1 Controls Help (Zero In-Race QR!)
         void DrawAssistance(float w, float h, bool open)
         {
-            const string help = "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기";
+            string help = GameLoc.T(
+                "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기",
+                "W / S   アクセル / ブレーキ\nA / D   ステアリング\nSpace, Shift   ドリフト · 空中アクション\nE, Ctrl   アイテム (最大2スロット)\nC, Q   後方確認\nEsc   ポーズ       F1   操作方法を閉じる\nパッド  A アクセル · B ブレーキ · RB ドリフト\n        LB アイテム · Y 後方確認");
             if (compactHud)
             {
-                string text = PhoneDriving ? $"휴대폰 P{slot}" : keys == KeyScheme.ArrowKeys ? "방향키 · Shift" : keys == KeyScheme.LeftKeys ? "WASD · Space" : $"P{slot} 휴대폰 대기";
+                string text = PhoneDriving ? GameLoc.T($"휴대폰 P{slot}", $"スマホ P{slot}") : keys == KeyScheme.ArrowKeys ? GameLoc.T("방향키 · Shift", "矢印キー · Shift") : keys == KeyScheme.LeftKeys ? "WASD · Space" : GameLoc.T($"P{slot} 휴대폰 대기", $"P{slot} スマホ待機");
                 Ui.Chip(new Rect(16, h - 30, 144, 24), text, Ui.HudGlass, Ui.Ink, 11);
                 return;
             }
@@ -696,10 +698,10 @@ namespace KartUnity.Courses
                 Ui.CardBox(box, null, 22f, null, 6f);
                 var bIn = Ui.CardContentRect(box, 4f);
                 if (Ui.IconKeyboard) GUI.DrawTexture(new Rect(bIn.x, bIn.y, 26f, 26f), Ui.IconKeyboard, ScaleMode.ScaleToFit, true);
-                Ui.Text(new Rect(bIn.x + 32f, bIn.y, bIn.width - 32f, 26f), "조작법 요약  (F1 접기)", 14, Ui.Ink, true);
+                Ui.Text(new Rect(bIn.x + 32f, bIn.y, bIn.width - 32f, 26f), GameLoc.T("조작법 요약  (F1 접기)", "操作方法まとめ  (F1で閉じる)"), 14, Ui.Ink, true);
                 Ui.BodyText(new Rect(bIn.x, bIn.y + 30f, bIn.width, bIn.height - 30f), help, 12, Ui.Ink, true, TextAnchor.UpperLeft);
             }
-            string hint = open ? "F1 접기" : PhoneDriving ? $"F1 조작법 · P{slot}" : "F1 조작법";
+            string hint = open ? GameLoc.T("F1 접기", "F1 閉じる") : PhoneDriving ? GameLoc.T($"F1 조작법 · P{slot}", $"F1 操作方法 · P{slot}") : GameLoc.T("F1 조작법", "F1 操作方法");
             float btnW = open ? 96f : PhoneDriving ? 156f : 108f;
             if (Ui.Button(new Rect(172, h - 46, btnW, 32), hint, Ui.Cream, Ui.Ink, 12, true, 16))
             {
@@ -709,17 +711,17 @@ namespace KartUnity.Courses
         }
 
         string StatusLine() =>
-            Stalled ? "헛바퀴!" :
-            Spinning ? "빙글빙글!" :
-            Rocket ? $"로켓 질주 {rocketRemaining:0.0}초" :
-            Clouded ? "먹구름 감속" :
-            Slowed ? "바위 감속" :
-            Gliding ? (trick ? "착지 가속 준비!" : "활공 중") :
-            Submerged ? "잠수 추진!" :
-            Airborne ? (trick ? "점프 액션!" : "점프 액션!") :
-            Boosting ? "부스트!" :
-            Drifting ? "드리프트 " + new string('★', DriftTier + 1) :
-            LookingBack ? "뒤 보는 중" :
-            Drafting ? "슬립스트림!" : "";
+            Stalled ? GameLoc.T("헛바퀴!", "空転！") :
+            Spinning ? GameLoc.T("빙글빙글!", "スピン！") :
+            Rocket ? GameLoc.T($"로켓 질주 {rocketRemaining:0.0}초", $"ロケット疾走 {rocketRemaining:0.0}秒") :
+            Clouded ? GameLoc.T("먹구름 감속", "雨雲減速") :
+            Slowed ? GameLoc.T("바위 감속", "岩減速") :
+            Gliding ? (trick ? GameLoc.T("착지 가속 준비!", "着地加速準備！") : GameLoc.T("활공 중", "滑空中")) :
+            Submerged ? GameLoc.T("잠수 추진!", "水中推進！") :
+            Airborne ? GameLoc.T("점프 액션!", "ジャンプアクション！") :
+            Boosting ? GameLoc.T("부스트!", "ブースト！") :
+            Drifting ? GameLoc.T("드리프트 ", "ドリフト ") + new string('★', DriftTier + 1) :
+            LookingBack ? GameLoc.T("뒤 보는 중", "後方確認中") :
+            Drafting ? GameLoc.T("슬립스트림!", "スリップストリーム！") : "";
     }
 }

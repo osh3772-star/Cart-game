@@ -98,7 +98,7 @@ namespace KartUnity.Online
         {
             preparing = loadRequested = localLoaded = false;
             loadedPeers.Clear();
-            GameTransition.Toast("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", GameUi.Sun);
+            GameTransition.Toast(GameLoc.T("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", "コースの読み込みがタイムアウトしました。やり直してください。"), GameUi.Sun);
         }
 
         // Move the room state across a synchronous scene change, without leaving Relay.
@@ -109,7 +109,7 @@ namespace KartUnity.Online
             transferring = null;
             if (ReferenceEquals(prior, null)) return;
             resumedRoom = true;
-            if (!Net || !Net.IsListening) { Status = "방과 연결이 끊겼습니다."; return; }
+            if (!Net || !Net.IsListening) { Status = GameLoc.T("방과 연결이 끊겼습니다.", "ルームとの接続が切れました。"); return; }
             session = prior.session;
             JoinCode = prior.JoinCode;
             playerName = prior.playerName;
@@ -151,7 +151,7 @@ namespace KartUnity.Online
                     if (target == null || !Application.CanStreamedLevelBeLoaded(target.scene))
                     {
                         Leave();
-                        Status = "코스를 불러올 수 없습니다. 게임을 업데이트해 주세요.";
+                        Status = GameLoc.T("코스를 불러올 수 없습니다. 게임을 업데이트해 주세요.", "コースを読み込めません。ゲームをアップデートしてください。");
                         return;
                     }
                     Net.OnClientConnectedCallback -= OnClientConnected;
@@ -170,7 +170,7 @@ namespace KartUnity.Online
             }
             if (!IsHost)
             {
-                if (LocalNow > loadDeadline + 5) { Leave(); Status = "방장 응답 시간 초과"; return; }
+                if (LocalNow > loadDeadline + 5) { Leave(); Status = GameLoc.T("방장 응답 시간 초과", "ホスト応答タイムアウト"); return; }
                 if (!Net.IsConnectedClient || LocalNow < nextAck) return;
                 nextAck = LocalNow + .75;
                 Ping();

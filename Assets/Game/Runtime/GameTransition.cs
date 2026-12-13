@@ -25,8 +25,8 @@ namespace KartUnity.Game
 
         // Loading screen destination metadata & art cache
         CourseCatalog.Course targetCourse;
-        string targetHeadline = "코스 준비 중";
-        string targetSubline = "동화 서킷으로 이동하고 있어요";
+        string targetHeadline = GameLoc.T("코스 준비 중", "コース準備中");
+        string targetSubline = GameLoc.T("동화 서킷으로 이동하고 있어요", "絵本サーキットへ移動しています");
         string targetCourseTip = "";
         int tipIndex;
         Texture2D targetScenery, targetSymbol, targetTipIcon;
@@ -35,14 +35,14 @@ namespace KartUnity.Game
         Color toastColor;
         float toastStart = -99f, toastDuration = 2.0f;
 
-        static readonly (string icon, string title, string body)[] RaceTips =
+        static readonly (string icon, string titleKo, string titleJa, string bodyKo, string bodyJa)[] RaceTips =
         {
-            ("UiArt/item_dash",        "스타트 대시 타이밍!",     "카운트다운 숫자 '1'이 지나간 직후 가속을 누르면 폭발 스타트 대시로 앞서나가요!"),
-            ("UiArt/item_triple_dash", "3단계 울트라 드리프트!",  "코너에서 드리프트를 길게 모으면 미니 → 슈퍼 → 울트라(★★★) 순으로 강한 부스트가 터져요!"),
-            ("UiArt/item_bubble",      "비눗방울 방어막 활용!",   "물풍선이나 먹구름 경고가 뜨면 버블을 써서 공격을 한 번 완벽하게 튕겨낼 수 있어요!"),
-            ("UiArt/item_mystery",     "듀얼 슬롯 & 룰렛 멈추기", "별사탕 상자에서 최대 2개까지 보관 가능! 룰렛 중 아이템 키를 한 번 더 누르면 바로 멈춰요!"),
-            ("UiArt/item_rocket",      "슬립스트림 역전 추월!",   "앞 카트 바로 뒤를 1초 이상 따라 달리면 바람길이 열리며 짜릿한 추월 가속이 붙어요!"),
-            ("UiArt/item_balloon",     "휴대폰 핸들 & 4인 로컬!", "대기방 QR을 휴대폰으로 찍으면 별도 앱 없이 최대 4명이 함께 달리고 리액션도 할 수 있어요!"),
+            ("UiArt/item_dash",        "스타트 대시 타이밍!",     "スタートダッシュのタイミング！", "카운트다운 숫자 '1'이 지나간 직후 가속을 누르면 폭발 스타트 대시로 앞서나가요!", "カウントダウン「1」の直後にアクセルを押すとスタートダッシュで飛び出せます！"),
+            ("UiArt/item_triple_dash", "3단계 울트라 드리프트!",  "3段階ウルトラドリフト！", "코너에서 드리프트를 길게 모으면 미니 → 슈퍼 → 울트라(★★★) 순으로 강한 부스트가 터져요!", "コーナーでドリフトを長く溜めるとミニ→スーパー→ウルトラ(★★★)の順に強力なブーストが発動！"),
+            ("UiArt/item_bubble",      "비눗방울 방어막 활용!",   "シャボン玉バリア活用！", "물풍선이나 먹구름 경고가 뜨면 버블을 써서 공격을 한 번 완벽하게 튕겨낼 수 있어요!", "水風船や雨雲の警告が出たらバブルで攻撃を1回ガードできます！"),
+            ("UiArt/item_mystery",     "듀얼 슬롯 & 룰렛 멈추기", "デュアルスロット＆ルーレット止め", "별사탕 상자에서 최대 2개까지 보관 가능! 룰렛 중 아이템 키를 한 번 더 누르면 바로 멈춰요!", "こんぺいとうボックスで最大2個まで保持可能！ルーレット中にアイテムキーをもう一度押すと即決定！"),
+            ("UiArt/item_rocket",      "슬립스트림 역전 추월!",   "スリップストリーム逆転！", "앞 카트 바로 뒤를 1초 이상 따라 달리면 바람길이 열리며 짜릿한 추월 가속이 붙어요!", "前方のカートの真後ろを1秒以上走るとスリップストリームで追い抜き加速が発動します！"),
+            ("UiArt/item_balloon",     "휴대폰 핸들 & 4인 로컬!", "スマホハンドル＆4人ローカル！", "대기방 QR을 휴대폰으로 찍으면 별도 앱 없이 최대 4명이 함께 달리고 리액션도 할 수 있어요!", "待機室のQRをスマホで読み取るとアプリ不要で最大4人プレイやリアクションが楽しめます！"),
         };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -137,9 +137,9 @@ namespace KartUnity.Game
 
             if (targetCourse != null)
             {
-                targetHeadline = targetCourse.name;
+                targetHeadline = targetCourse.DisplayName;
                 string stars = new string('★', CourseStars(targetCourse.id)) + new string('☆', 3 - CourseStars(targetCourse.id));
-                targetSubline = $"{stars}  ·  {targetCourse.lengthMetres:0}m  ·  {targetCourse.subtitle}";
+                targetSubline = $"{stars}  ·  {targetCourse.lengthMetres:0}m  ·  {targetCourse.DisplaySubtitle}";
                 targetCourseTip = CourseTip(targetCourse.id);
                 targetScenery = Resources.Load<Texture2D>("Scenery/" + targetCourse.id);
                 targetSymbol = Resources.Load<Texture2D>("Symbols/" + targetCourse.id);
@@ -147,9 +147,9 @@ namespace KartUnity.Game
             else
             {
                 var cur = CourseCatalog.Find(GameSession.Course) ?? CourseCatalog.Courses[0];
-                targetHeadline = "카트 차고로 이동 중";
-                targetSubline = "캐릭터 · 탈것 · 11개 동화 코스를 준비하고 있어요";
-                targetCourseTip = "차고에서 캐릭터를 클릭하면 반갑게 인사해요! 드래그로 360° 회전도 가능해요.";
+                targetHeadline = GameLoc.T("카트 차고로 이동 중", "カートガレージへ移動中");
+                targetSubline = GameLoc.T("캐릭터 · 탈것 · 11개 동화 코스를 준비하고 있어요", "キャラ・マシン・11の絵本コースを準備しています");
+                targetCourseTip = GameLoc.T("차고에서 캐릭터를 클릭하면 반갑게 인사해요! 드래그로 360° 회전도 가능해요.", "ガレージでキャラをクリックすると挨拶してくれます！ドラッグで360°回転もできます。");
                 targetScenery = Resources.Load<Texture2D>("Scenery/" + cur.id);
                 targetSymbol = Resources.Load<Texture2D>("Symbols/" + cur.id);
             }
@@ -167,18 +167,18 @@ namespace KartUnity.Game
 
         static string CourseTip(string id) => id switch
         {
-            "course01" => "마을 옆 지름길로 빠져나가면 편지 배달 보너스 가속을 얻어요!",
-            "course02" => "호수 속 반짝이는 물살 띠를 따라 달리면 수중 가속이 유지돼요!",
-            "course03" => "단풍 낙엽이 쌓인 왼쪽 커브에서 길게 드리프트하면 3단계 부스트!",
-            "course04" => "개울에 잠수한 뒤 점프대에서 타이밍 맞춰 착지해 가속해 보세요!",
-            "course05" => "지하 동굴의 구르는 바위 옆을 아슬아슬하게 스치면 추가 가속!",
-            "course06" => "오른쪽 종이비행기 활공 루트와 왼쪽 아이템 루트를 전략적으로 선택하세요!",
-            "course07" => "노을빛 건반 위를 지날 때마다 드리프트 키를 눌러 리듬 가속을 노려 보세요!",
-            "course08" => "구름 위 활공 중 오른쪽, 왼쪽 순서로 공중 별 고리를 통과해 보세요!",
-            "course09" => "오른쪽 데크의 바람개비 가속과 왼쪽 아이템 구간 중 상황에 맞게 선택!",
-            "course10" => "깊은 숲의 세 번의 낙하마다 뜨자마자 드리프트 키로 공중 액션을 노리세요!",
-            "course11" => "산호 바다 속 진주를 챙긴 뒤 절벽 활공으로 하늘 조개 고리를 통과하세요!",
-            _ => "코너 드리프트와 슬립스트림을 조합하면 선두를 쉽게 따라잡을 수 있어요!"
+            "course01" => GameLoc.T("마을 옆 지름길로 빠져나가면 편지 배달 보너스 가속을 얻어요!", "村の横の近道を通ると手紙配達のボーナス加速を得られます！"),
+            "course02" => GameLoc.T("호수 속 반짝이는 물살 띠를 따라 달리면 수중 가속이 유지돼요!", "湖の中の光る水流帯に沿って走ると水中加速が維持されます！"),
+            "course03" => GameLoc.T("단풍 낙엽이 쌓인 왼쪽 커브에서 길게 드리프트하면 3단계 부스트!", "紅葉が積もった左カーブで長くドリフトすると3段階ブースト！"),
+            "course04" => GameLoc.T("개울에 잠수한 뒤 점프대에서 타이밍 맞춰 착지해 가속해 보세요!", "小川に潜ったあとジャンプ台でタイミングよく着地して加速しよう！"),
+            "course05" => GameLoc.T("지하 동굴의 구르는 바위 옆을 아슬아슬하게 스치면 추가 가속!", "地下洞窟の転がる岩のそばをかすめると追加加速！"),
+            "course06" => GameLoc.T("오른쪽 종이비행기 활공 루트와 왼쪽 아이템 루트를 전략적으로 선택하세요!", "右の紙飛行機グライドルートと左のアイテムルートを戦略的に選ぼう！"),
+            "course07" => GameLoc.T("노을빛 건반 위를 지날 때마다 드리프트 키를 눌러 리듬 가속을 노려 보세요!", "夕焼けの鍵盤を通るたびにドリフトキーを押してリズム加速を狙おう！"),
+            "course08" => GameLoc.T("구름 위 활공 중 오른쪽, 왼쪽 순서로 공중 별 고리를 통과해 보세요!", "雲の上の滑空中、右・左の順に空中の星リングをくぐろう！"),
+            "course09" => GameLoc.T("오른쪽 데크의 바람개비 가속과 왼쪽 아이템 구간 중 상황에 맞게 선택!", "右デッキの風車加速と左のアイテム区間を状況に合わせて選ぼう！"),
+            "course10" => GameLoc.T("깊은 숲의 세 번의 낙하마다 뜨자마자 드리프트 키로 공중 액션을 노리세요!", "深い森の3回の落下ごとに浮いた瞬間ドリフトキーで空中アクションを狙おう！"),
+            "course11" => GameLoc.T("산호 바다 속 진주를 챙긴 뒤 절벽 활공으로 하늘 조개 고리를 통과하세요!", "サンゴの海で真珠を取ってから崖グライドで空の貝リングをくぐろう！"),
+            _ => GameLoc.T("코너 드리프트와 슬립스트림을 조합하면 선두를 쉽게 따라잡을 수 있어요!", "コーナードリフトとスリップストリームを組み合わせれば先頭に追いつきやすいです！")
         };
 
         IEnumerator AsyncLoadRoutine(string sceneName)
@@ -337,11 +337,11 @@ namespace KartUnity.Game
             if (GameUi.SlotFrame) GUI.DrawTexture(slotR, GameUi.SlotFrame, ScaleMode.StretchToFill, true);
 
             float tx = slotR.xMax + 22f, tw = inner.xMax - tx - 8f;
-            GameUi.Chip(new Rect(tx, inner.y + 2f, 188f, 26f), "★  코스 공략 · 레이스 팁", GameUi.Sun, GameUi.Ink, 12);
-            GameUi.Text(new Rect(tx + 198f, inner.y + 2f, tw - 198f, 26f), tip.title, 17, GameUi.Ink, true);
+            GameUi.Chip(new Rect(tx, inner.y + 2f, 188f, 26f), GameLoc.T("★  코스 공략 · 레이스 팁", "★  コース攻略 · レースのコツ"), GameUi.Sun, GameUi.Ink, 12);
+            GameUi.Text(new Rect(tx + 198f, inner.y + 2f, tw - 198f, 26f), GameLoc.T(tip.titleKo, tip.titleJa), 17, GameUi.Ink, true);
             GameUi.BodyText(new Rect(tx, inner.y + 38f, tw, 26f), targetCourseTip, 15, GameUi.Ink, true);
             GameUi.Fill(new Rect(tx, inner.y + 70f, tw, 1.5f), GameUi.WithAlpha(GameUi.Cocoa, 0.22f));
-            GameUi.WrappedText(new Rect(tx, inner.y + 78f, tw, 48f), tip.body, 14, GameUi.Muted, true);
+            GameUi.WrappedText(new Rect(tx, inner.y + 78f, tw, 48f), GameLoc.T(tip.bodyKo, tip.bodyJa), 14, GameUi.Muted, true);
 
             // 5. Animated Bottom Track Progress Bar with Bouncing Character Portrait Medallion!
             float prog = previewLoading ? Mathf.Clamp01(0.68f + Mathf.Sin(now * 1.4f) * 0.08f) : Mathf.Clamp01(loadProgress);
@@ -377,7 +377,7 @@ namespace KartUnity.Game
 
             // Animated status label + percentage readout underneath
             string dots = new string('.', 1 + (Mathf.FloorToInt(now * 3f) % 3));
-            string modeTxt = targetCourse != null ? $"{targetCourse.name} 코스 준비 중{dots}" : $"차고로 돌아가는 중{dots}";
+            string modeTxt = targetCourse != null ? GameLoc.T($"{targetCourse.DisplayName} 코스 준비 중{dots}", $"{targetCourse.DisplayName} コース準備中{dots}") : GameLoc.T($"차고로 돌아가는 중{dots}", $"ガレージへ戻る中{dots}");
             GameUi.OutlinedText(new Rect(barOuter.x, barOuter.yMax + 8f, 660f, 26f), modeTxt, 16, GameUi.Cream, GameUi.Cocoa, TextAnchor.MiddleLeft, 2.0f);
             GameUi.OutlinedText(new Rect(barOuter.xMax - 120f, barOuter.yMax + 8f, 120f, 26f), $"{Mathf.RoundToInt(prog * 100)}%", 18, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleRight, 2.2f);
             GUI.color = Color.white;

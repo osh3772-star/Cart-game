@@ -83,52 +83,58 @@ namespace KartUnity.Game
         string backdropId;
         TracksideCrew guest;
 
-        static readonly string[] ModeNames = { "싱글", "로컬 멀티", "온라인" };
+        static string ModeName(int i) => i == 0 ? GameLoc.T("싱글", "シングル") : i == 1 ? GameLoc.T("로컬 멀티", "ローカルマルチ") : GameLoc.T("온라인", "オンライン");
         static readonly GameMode[] TabModes = { GameMode.Solo, GameMode.Local, GameMode.Online };
-        static readonly string[] DriverShortTraits = { "균형형", "속도+", "최고속", "고가속", "파워+" };
-        static readonly string[] DriverRecommendedVehicles = { "기본 카트 · 베리 멜로", "시트러스 코멧 · 기본 카트", "달빛 글라이더 · 볼트 핀", "허니 번 · 푸딩 왜건", "캐럿 픽업 · 푸딩 왜건" };
+        static readonly string[] DriverShortTraitsKo = { "균형형", "속도+", "최고속", "고가속", "파워+" };
+        static readonly string[] DriverShortTraitsJa = { "バランス型", "速度+", "最高速", "高加速", "パワー+" };
+        static string[] DriverShortTraits => GameLoc.IsJa ? DriverShortTraitsJa : DriverShortTraitsKo;
+        static readonly string[] DriverRecommendedVehiclesKo = { "기본 카트 · 베리 멜로", "시트러스 코멧 · 기본 카트", "달빛 글라이더 · 볼트 핀", "허니 번 · 푸딩 왜건", "캐럿 픽업 · 푸딩 왜건" };
+        static readonly string[] DriverRecommendedVehiclesJa = { "ベーシックカート · ベリーメロウ", "シトラスコメット · ベーシックカート", "ムーンライトグライダー · ボルトフィン", "ハニーバン · プリンワゴン", "キャロットピックアップ · プリンワゴン" };
+        static string[] DriverRecommendedVehicles => GameLoc.IsJa ? DriverRecommendedVehiclesJa : DriverRecommendedVehiclesKo;
         static readonly string[] DriverBios =
         {
-            "부드럽고 안정적인 주행 감각을 지닌 밸런스 드라이버예요.\n처음 달리는 코스에서도 실수가 적고, 어떤 탈것과도 잘 어울려요.",
-            "균형 잡힌 조향 감각에 더 빠른 최고 속도를 더한 올라운더예요.\n직선 추월과 안정적인 코너링을 동시에 노리는 분께 추천해요.",
-            "폭발적인 최고 속도와 과감한 주행이 매력적인 스피드형이에요.\n드리프트 제어가 까다로운 대신 숙달하면 최속 기록을 낼 수 있어요.",
-            "압도적인 가속력과 예리한 코너링을 자랑하는 테크니션이에요.\n아이템에 맞아도 빠르게 회복하고 급커브 코스에서 특히 강해요.",
-            "든든한 무게감과 최상급 드리프트 그립을 갖춘 파워형 드라이버예요.\n몸싸움에 강하고 거친 코너에서도 흔들림 없이 안정적으로 달려요."
+            GameLoc.T("부드럽고 안정적인 주행 감각을 지닌 밸런스 드라이버예요.\n처음 달리는 코스에서도 실수가 적고, 어떤 탈것과도 잘 어울려요.", "滑らかで安定した走りを持つバランスドライバーです。\n初めてのコースでもミスが少なく、どのマシンとも相性抜群です。"),
+            GameLoc.T("균형 잡힌 조향 감각에 더 빠른 최고 속도를 더한 올라운더예요.\n직선 추월과 안정적인 코너링을 동시에 노리는 분께 추천해요.", "バランスの取れたハンドリングに高い最高速を備えたオールラウンダーです。\n直線での追い抜きと安定したコーナリングを両立したい方におすすめです。"),
+            GameLoc.T("폭발적인 최고 속도와 과감한 주행이 매력적인 스피드형이에요.\n드리프트 제어가 까다로운 대신 숙달하면 최속 기록을 낼 수 있어요.", "爆発的な最高速とアグレッシブな走りが魅力のスピードタイプです。\nドリフト制御はシビアですが、極めれば最速タイムを狙えます。"),
+            GameLoc.T("압도적인 가속력과 예리한 코너링을 자랑하는 테크니션이에요.\n아이템에 맞아도 빠르게 회복하고 급커브 코스에서 특히 강해요.", "圧倒的な加速力と鋭いコーナリングを誇るテクニシャンです。\nアイテムを受けても素早く復帰でき、急カーブのコースで特に強いです。"),
+            GameLoc.T("든든한 무게감과 최상급 드리프트 그립을 갖춘 파워형 드라이버예요.\n몸싸움에 강하고 거친 코너에서도 흔들림 없이 안정적으로 달려요.", "頼もしい重さとトップクラスのドリフトグリップを備えたパワータイプです。\nぶつかり合いに強く、荒れたコーナーでも安定して走れます。")
         };
-        static readonly string[] VehicleTags = { "색상 8종", "최고속+", "가속 · 그립", "예리한 조향", "초반 가속+", "충돌 강함", "최고속 특화", "안정 드리프트", "호버 주행" };
+        static readonly string[] VehicleTagsKo = { "색상 8종", "최고속+", "가속 · 그립", "예리한 조향", "초반 가속+", "충돌 강함", "최고속 특화", "안정 드리프트", "호버 주행" };
+        static readonly string[] VehicleTagsJa = { "カラー8種", "最高速+", "加速 · グリップ", "鋭い操舵", "初速+", "接触に強い", "最高速特化", "安定ドリフト", "ホバー走行" };
+        static string[] VehicleTags => GameLoc.IsJa ? VehicleTagsJa : VehicleTagsKo;
         static readonly string[] VehicleBios =
         {
-            "군더더기 없이 균형 잡힌 스탠다드 카트예요.\n8가지 파스텔 차체 색상을 자유롭게 칠해 나만의 카트로 꾸며요.",
-            "유선형 노즈로 바람을 가르는 고속 카트예요.\n초반 가속은 살짝 느긋하지만 긴 직선 주로에서 시원하게 뻗어요.",
-            "탄력 있는 가속과 안정적인 드리프트 그립이 조화로운 카트예요.\n코너 탈출이 매끄러워 누구나 편안하게 다룰 수 있어요.",
-            "날렵하게 코너 안쪽을 파고드는 경량 스포츠 바이크예요.\n몸싸움에는 주의해야 하지만 민첩한 핸들링이 일품이에요.",
-            "귀여운 외형에 놀라운 초반 가속력을 숨긴 초경량 스쿠터예요.\n정지나 감속 후에도 순식간에 최고 속도로 복귀해요.",
-            "묵직한 차체로 카트 충돌에서 밀리지 않는 튼튼한 픽업트럭이에요.\n드리프트 그립이 높아 거친 구간에서도 든든하게 달려요.",
-            "모든 탈것 중 가장 높은 최고 속도를 자랑하는 롱노즈 카트예요.\n직선 주로와 활공 구간이 긴 코스에서 진가를 발휘해요.",
-            "포근한 주행감과 묵직한 안정감, 부드러운 드리프트 그립을\n고루 갖춘 왜건이에요. 기복 없는 안정 주행에 딱 맞아요.",
-            "별빛을 흩뿌리며 지면 위를 미끄러지듯 떠다니는 신비로운 호버 UFO예요.\n빠른 가속과 경쾌한 코너링으로 어떤 코스든 화려하게 누벼요."
+            GameLoc.T("군더더기 없이 균형 잡힌 스탠다드 카트예요.\n8가지 파스텔 차체 색상을 자유롭게 칠해 나만의 카트로 꾸며요.", "無駄のないバランスの取れたスタンダードカートです。\n8種類のパステルカラーで自由にペイントできます。"),
+            GameLoc.T("유선형 노즈로 바람을 가르는 고속 카트예요.\n초반 가속은 살짝 느긋하지만 긴 직선 주로에서 시원하게 뻗어요.", "流線型のノーズで風を切る高速カートです。\n初速はやや穏やかですが、長い直線で爽快に伸びます。"),
+            GameLoc.T("탄력 있는 가속과 안정적인 드리프트 그립이 조화로운 카트예요.\n코너 탈출이 매끄러워 누구나 편안하게 다룰 수 있어요.", "弾むような加速と安定したドリフトグリップが調和したカートです。\nコーナー脱出が滑らかで誰でも扱いやすいです。"),
+            GameLoc.T("날렵하게 코너 안쪽을 파고드는 경량 스포츠 바이크예요.\n몸싸움에는 주의해야 하지만 민첩한 핸들링이 일품이에요.", "鋭くインコースを攻める軽量スポーツバイクです。\n接触には注意が必要ですが、軽快なハンドリングが魅力です。"),
+            GameLoc.T("귀여운 외형에 놀라운 초반 가속력을 숨긴 초경량 스쿠터예요.\n정지나 감속 후에도 순식간에 최고 속도로 복귀해요.", "可愛い見た目と驚きの初速を秘めた超軽量スクーターです。\n減速後でも一瞬で最高速まで復帰します。"),
+            GameLoc.T("묵직한 차체로 카트 충돌에서 밀리지 않는 튼튼한 픽업트럭이에요.\n드리프트 그립이 높아 거친 구간에서도 든든하게 달려요.", "重厚なボディで接触に負けないタフなピックアップトラックです。\nドリフトグリップが高く、悪路でも力強く走れます。"),
+            GameLoc.T("모든 탈것 중 가장 높은 최고 속도를 자랑하는 롱노즈 카트예요.\n직선 주로와 활공 구간이 긴 코스에서 진가를 발휘해요.", "全マシン中トップの最高速を誇るロングノーズカートです。\n直線や滑空区間が長いコースで真価を発揮します。"),
+            GameLoc.T("포근한 주행감과 묵직한 안정감, 부드러운 드리프트 그립을\n고루 갖춘 왜건이에요. 기복 없는 안정 주행에 딱 맞아요.", "心地よい乗り心地と安定感、滑らかなドリフトグリップを\n兼ね備えたワゴンです。安定した走りにぴったりです。"),
+            GameLoc.T("별빛을 흩뿌리며 지면 위를 미끄러지듯 떠다니는 신비로운 호버 UFO예요.\n빠른 가속과 경쾌한 코너링으로 어떤 코스든 화려하게 누벼요.", "星屑をまきながら滑るように浮かぶ不思議なホバーUFOです。\n素早い加速と軽快なコーナリングでどんなコースも華麗に駆け抜けます。")
         };
         static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "start", "item" };
-        static readonly string[] CpuNames = { "쉬움", "보통", "어려움" };
+        static string CpuName(int i) => i == 0 ? GameLoc.T("쉬움", "かんたん") : i == 1 ? GameLoc.T("보통", "ふつう") : GameLoc.T("어려움", "むずかしい");
         static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join", "-kart-online-menu" };
 
         bool ModalOpen => showControls || showSound || showItemGuide;
         static int Tab(GameMode m) => m == GameMode.Local ? 1 : m == GameMode.Online ? 2 : 0;
-        static string ModeTitle(GameMode m) => m == GameMode.TimeAttack ? "타임 어택" : m == GameMode.Solo ? "싱글 · CPU 3대" : ModeNames[Tab(m)];
+        static string ModeTitle(GameMode m) => m == GameMode.TimeAttack ? GameLoc.T("타임 어택", "タイムアタック") : m == GameMode.Solo ? GameLoc.T("싱글 · CPU 3대", "シングル · CPU 3台") : ModeName(Tab(m));
 
         static string ShortCourseName(string id) => id switch
         {
-            "course01" => "초원 서킷",
-            "course02" => "호숫가",
-            "course03" => "숲속 보물",
-            "course04" => "개울 마을",
-            "course05" => "지하 감옥",
-            "course06" => "책장터",
-            "course07" => "노을 라이브",
-            "course08" => "하늘정원",
-            "course09" => "초원 언덕",
-            "course10" => "깊은 숲",
-            "course11" => "인어섬",
+            "course01" => GameLoc.T("초원 서킷", "草原サーキット"),
+            "course02" => GameLoc.T("호숫가", "湖畔"),
+            "course03" => GameLoc.T("숲속 보물", "森の宝"),
+            "course04" => GameLoc.T("개울 마을", "小川の村"),
+            "course05" => GameLoc.T("지하 감옥", "地下牢"),
+            "course06" => GameLoc.T("책장터", "本市場"),
+            "course07" => GameLoc.T("노을 라이브", "夕焼けライブ"),
+            "course08" => GameLoc.T("하늘정원", "空中庭園"),
+            "course09" => GameLoc.T("초원 언덕", "草原の丘"),
+            "course10" => GameLoc.T("깊은 숲", "深い森"),
+            "course11" => GameLoc.T("인어섬", "人魚島"),
             _ => id
         };
 
@@ -141,37 +147,37 @@ namespace KartUnity.Game
 
         static string DrivingTip(string course) => course switch
         {
-            "course01" => "오른쪽 편지를 받아 왼쪽 우체통에 배달하세요.",
-            "course02" => "물속에서 파란 물살을 29m 이상 따라가면 가속해요.",
-            "course03" => "두 곳의 단풍길에서 드리프트해 열쇠를 모으세요.",
-            "course04" => "개울에 잠수하면 오른쪽 비눗방울로 보호막을 얻어요.",
-            "course05" => "움직이는 바위 옆을 아슬아슬하게 지나가면 가속해요.",
-            "course06" => "오른쪽에서 활공하거나 왼쪽 아이템을 노려 보세요.",
-            "course07" => "건반을 지날 때마다 드리프트 키를 한 번씩 누르세요.",
-            "course08" => "활공 중 오른쪽, 왼쪽 순서로 별 고리를 통과하세요.",
-            "course09" => "오른쪽 데크는 바람개비, 왼쪽 길은 아이템이 있어요.",
-            "course10" => "세 번의 낙하마다 뜨자마자 드리프트 키를 누르세요.",
-            "course11" => "물속 진주를 챙긴 뒤 하늘의 조개 고리를 통과하세요.",
+            "course01" => GameLoc.T("오른쪽 편지를 받아 왼쪽 우체통에 배달하세요.", "右の手紙を拾って左のポストに届けましょう。"),
+            "course02" => GameLoc.T("물속에서 파란 물살을 29m 이상 따라가면 가속해요.", "水中で青い水流を29m以上たどると加速します。"),
+            "course03" => GameLoc.T("두 곳의 단풍길에서 드리프트해 열쇠를 모으세요.", "2か所の紅葉道でドリフトして鍵を集めましょう。"),
+            "course04" => GameLoc.T("개울에 잠수하면 오른쪽 비눗방울로 보호막을 얻어요.", "小川に潜ると右のシャボン玉でバリアを得られます。"),
+            "course05" => GameLoc.T("움직이는 바위 옆을 아슬아슬하게 지나가면 가속해요.", "動く岩のすぐそばをすり抜けると加速します。"),
+            "course06" => GameLoc.T("오른쪽에서 활공하거나 왼쪽 아이템을 노려 보세요.", "右から滑空するか、左のアイテムを狙ってみましょう。"),
+            "course07" => GameLoc.T("건반을 지날 때마다 드리프트 키를 한 번씩 누르세요.", "鍵盤を通るたびにドリフトキーを1回ずつ押しましょう。"),
+            "course08" => GameLoc.T("활공 중 오른쪽, 왼쪽 순서로 별 고리를 통과하세요.", "滑空中、右・左の順に星リングをくぐりましょう。"),
+            "course09" => GameLoc.T("오른쪽 데크는 바람개비, 왼쪽 길은 아이템이 있어요.", "右のデッキは風車、左の道にはアイテムがあります。"),
+            "course10" => GameLoc.T("세 번의 낙하마다 뜨자마자 드리프트 키를 누르세요.", "3回の落下ごとに浮いた瞬間にドリフトキーを押しましょう。"),
+            "course11" => GameLoc.T("물속 진주를 챙긴 뒤 하늘의 조개 고리를 통과하세요.", "水中の真珠を取ってから空の貝リングをくぐりましょう。"),
             _ => ""
         };
 
         static string CourseFeatureNote(string course) => course switch
         {
-            "course01" => "넓은 초원 커브와 완만한 시야로 기본 드리프트와\n아이템 감각을 익히기 좋은 입문 서킷이에요.",
-            "course02" => "잔잔한 호수 부두와 수중 구간이 이어지는 코스예요.\n물속 가속 물살 라인을 타면 크게 앞서갈 수 있어요.",
-            "course03" => "단풍잎이 흩날리는 숲속 보물찾기 코스예요.\n연속 드리프트로 황금 열쇠를 모아 보상을 노려 보세요.",
-            "course04" => "개울 잠수와 점프대 착지가 리드미컬하게 이어져요.\n비눗방울 보호막을 챙기면 혼전에서도 안전해요.",
-            "course05" => "수정 폭포와 굴러오는 바위를 피하며 달리는 지하 코스예요.\n바위 옆 스침 가속을 노리면 역전 기회가 열려요.",
-            "course06" => "거대한 책장 터널과 공중 활공 루트가 갈라지는 코스예요.\n순위에 따라 활공과 아이템 루트를 전략적으로 고르세요.",
-            "course07" => "노을빛 야외 무대와 건반 주로가 어우러진 리듬 코스예요.\n건반 타이밍에 맞춘 드리프트가 랩 단축의 핵심이에요.",
-            "course08" => "구름 위를 달리는 개방형 하늘정원 코스예요.\n활공 중 두 개의 별 고리를 연속 통과하면 크게 가속해요.",
-            "course09" => "탁 트인 노을 언덕과 바람개비 갈림길이 매력적인 코스예요.\n가속 데크와 아이템 라인을 상황에 맞게 선택해 보세요.",
-            "course10" => "신비로운 야광 버섯과 3단 낙하 구간이 있는 상급 코스예요.\n착지 직전 드리프트 진입이 최고 기록의 열쇠예요.",
-            "course11" => "산호 바다 잠수와 절벽 활공이 한 바퀴에 담긴 코스예요.\n바닷속 진주와 하늘 조개 고리를 모두 이어 보세요.",
+            "course01" => GameLoc.T("넓은 초원 커브와 완만한 시야로 기본 드리프트와\n아이템 감각을 익히기 좋은 입문 서킷이에요.", "広い草原のカーブと見通しの良さで、基本のドリフトと\nアイテム感覚を覚えるのにぴったりな入門サーキットです。"),
+            "course02" => GameLoc.T("잔잔한 호수 부두와 수중 구간이 이어지는 코스예요.\n물속 가속 물살 라인을 타면 크게 앞서갈 수 있어요.", "穏やかな湖の桟橋と水中区間が続くコースです。\n水中の加速水流ラインに乗れば大きくリードできます。"),
+            "course03" => GameLoc.T("단풍잎이 흩날리는 숲속 보물찾기 코스예요.\n연속 드리프트로 황금 열쇠를 모아 보상을 노려 보세요.", "紅葉が舞う森の宝探しコースです。\n連続ドリフトで黄金の鍵を集めて報酬を狙いましょう。"),
+            "course04" => GameLoc.T("개울 잠수와 점프대 착지가 리드미컬하게 이어져요.\n비눗방울 보호막을 챙기면 혼전에서도 안전해요.", "小川ダイブとジャンプ台着地がリズミカルに続きます。\nシャボン玉バリアを取れば混戦でも安心です。"),
+            "course05" => GameLoc.T("수정 폭포와 굴러오는 바위를 피하며 달리는 지하 코스예요.\n바위 옆 스침 가속을 노리면 역전 기회가 열려요.", "水晶の滝と転がる岩を避けながら走る地下コースです。\n岩のそばをかすめる加速を狙えば逆転のチャンスが広がります。"),
+            "course06" => GameLoc.T("거대한 책장 터널과 공중 활공 루트가 갈라지는 코스예요.\n순위에 따라 활공과 아이템 루트를 전략적으로 고르세요.", "巨大な本棚トンネルと空中滑空ルートが分かれるコースです。\n順位に応じて滑空とアイテムルートを戦略的に選びましょう。"),
+            "course07" => GameLoc.T("노을빛 야외 무대와 건반 주로가 어우러진 리듬 코스예요.\n건반 타이밍에 맞춘 드리프트가 랩 단축의 핵심이에요.", "夕焼けの野外ステージと鍵盤コースが融合したリズムコースです。\n鍵盤のタイミングに合わせたドリフトがタイム短縮の鍵です。"),
+            "course08" => GameLoc.T("구름 위를 달리는 개방형 하늘정원 코스예요.\n활공 중 두 개의 별 고리를 연속 통과하면 크게 가속해요.", "雲の上を走る開放的な空中庭園コースです。\n滑空中に2つの星リングを連続でくぐると大きく加速します。"),
+            "course09" => GameLoc.T("탁 트인 노을 언덕과 바람개비 갈림길이 매력적인 코스예요.\n가속 데크와 아이템 라인을 상황에 맞게 선택해 보세요.", "見晴らしの良い夕暮れの丘と風車の分岐路が魅力のコースです。\n加速デッキとアイテムラインを状況に合わせて選びましょう。"),
+            "course10" => GameLoc.T("신비로운 야광 버섯과 3단 낙하 구간이 있는 상급 코스예요.\n착지 직전 드리프트 진입이 최고 기록의 열쇠예요.", "神秘的な夜光キノコと3段落下区間がある上級コースです。\n着地直前のドリフト入力がベスト記録の鍵です。"),
+            "course11" => GameLoc.T("산호 바다 잠수와 절벽 활공이 한 바퀴에 담긴 코스예요.\n바닷속 진주와 하늘 조개 고리를 모두 이어 보세요.", "サンゴの海ダイブと崖グライドが1周に詰まったコースです。\n海中の真珠と空の貝リングをすべて繋げてみましょう。"),
             _ => ""
         };
 
-        static string WeightClassLabel(float weight) => weight >= 1.18f ? "중량급" : weight <= 0.84f ? "경량급" : "표준급";
+        static string WeightClassLabel(float weight) => weight >= 1.18f ? GameLoc.T("중량급", "重量級") : weight <= 0.84f ? GameLoc.T("경량급", "軽量級") : GameLoc.T("표준급", "標準級");
 
         void ShowToast(string msg)
         {
@@ -789,19 +795,19 @@ namespace KartUnity.Game
                 GameUi.Fill(cr, GameUi.Cream, 8f);
                 GUI.DrawTexture(new Rect(cr.x + 2, cr.y + 2, 28, 28), symbols[titleSceneIdx], ScaleMode.ScaleToFit);
             }
-            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.name, 14, GameUi.Ink, true);
+            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.DisplayName, 14, GameUi.Ink, true);
             GameUi.Text(new Rect(previewPill.xMax - 32, previewPill.y, 24, previewPill.height), "›", 18, GameUi.Muted, true, TextAnchor.MiddleCenter);
             if (!ModalOpen && GUI.Button(previewPill, GUIContent.none, GUIStyle.none))
             { LoadTitleBackdrop(titleSceneIdx + 1); KartAudio.PlayUiClick(); }
 
             // Unified 4-Icon Hand-Painted Circular Toy Icon Tray in top-right
-            if (GameUi.IconButton(new Rect(W - 282, 34, 52, 52), GameUi.IconGuide, "종합 도감", showItemGuide))
+            if (GameUi.IconButton(new Rect(W - 282, 34, 52, 52), GameUi.IconGuide, GameLoc.T("종합 도감", "総合図鑑"), showItemGuide))
                 OpenEncyclopedia(guideTab);
-            if (GameUi.IconButton(new Rect(W - 214, 34, 52, 52), GameUi.IconGamepad, "조작법", showControls))
+            if (GameUi.IconButton(new Rect(W - 214, 34, 52, 52), GameUi.IconGamepad, GameLoc.T("조작법", "操作方法"), showControls))
             { showControls = !showControls; showSound = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 146, 34, 52, 52), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
+            if (GameUi.IconButton(new Rect(W - 146, 34, 52, 52), GameUi.IconSound, KartAudio.Muted ? GameLoc.T(GameLoc.T("음소거", "ミュート"), "ミュート") : GameLoc.T("사운드", "サウンド"), showSound, KartAudio.Muted))
             { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 78, 34, 52, 52), GameUi.IconExit, "종료"))
+            if (GameUi.IconButton(new Rect(W - 78, 34, 52, 52), GameUi.IconExit, GameLoc.T("종료", "終了")))
             { KartAudio.PlayUiBack(); Application.Quit(); }
 
             // Rotating sunburst + Floating Hand-Painted Title Emblem
@@ -816,16 +822,16 @@ namespace KartUnity.Game
             }
             else GameUi.OutlinedText(new Rect(0, logoY + 42f, W, 96f), "ちいカート", 78, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
-            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), "★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", 13);
+            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), 13);
 
             float pulse = 0.5f + 0.5f * Mathf.Sin(now * (Mathf.PI * 2f / 1.6f));
             float ctaScale = 1f + 0.035f * pulse;
             float ctaW = 336f * ctaScale, ctaH = 68f * ctaScale;
             var ctaR = new Rect(W * 0.5f - ctaW * 0.5f, H - 118f - (ctaH - 68f) * 0.5f, ctaW, ctaH);
-            if (GameUi.ButtonEx(ctaR, "시작하기   ›", GameUi.Sun, GameUi.Ink, 27, true, 34f, focused: !ModalOpen))
+            if (GameUi.ButtonEx(ctaR, GameLoc.T("시작하기   ›", "はじめる   ›"), GameUi.Sun, GameUi.Ink, 27, true, 34f, focused: !ModalOpen))
                 EnterHub();
 
-            GameUi.OutlinedText(new Rect(0, H - 44f, W, 24f), "아무 키나 누르거나 클릭하여 모드 선택으로 이동하세요  ·  PRESS ANY KEY", 13,
+            GameUi.OutlinedText(new Rect(0, H - 44f, W, 24f), GameLoc.T("아무 키나 누르거나 클릭하여 모드 선택으로 이동하세요  ·  PRESS ANY KEY", "いずれかのキーを押すかクリックしてモード選択へ  ·  PRESS ANY KEY"), 13,
                 GameUi.WithAlpha(GameUi.Cream, 0.78f + 0.22f * pulse), GameUi.WithAlpha(GameUi.Cocoa, 0.85f), TextAnchor.MiddleCenter, 1.8f);
         }
 
@@ -855,21 +861,21 @@ namespace KartUnity.Game
             var progR = new Rect(profilePill.xMax - 152, profilePill.y + 9, 138, 26);
             GameUi.Fill(progR, GameUi.SunSoft, 13f);
             GameUi.Outline(progR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 13f);
-            GameUi.Text(progR, $"★ 완주 코스 {cleared}/11", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(progR, GameLoc.T($"★ 완주 코스 {cleared}/11", $"★ 走破コース {cleared}/11"), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
             if (!ModalOpen && GUI.Button(profilePill, GUIContent.none, GUIStyle.none))
                 EnterGarageWithMode(GameSession.Mode, 0);
 
             // Top-Right Toy Icon Tray (matches Title & Garage rhythm!)
-            if (GameUi.IconButton(new Rect(W - 216, 14, 48, 48), GameUi.IconGuide, "도감", showItemGuide))
+            if (GameUi.IconButton(new Rect(W - 216, 14, 48, 48), GameUi.IconGuide, GameLoc.T("도감", "図鑑"), showItemGuide))
                 OpenEncyclopedia(guideTab);
-            if (GameUi.IconButton(new Rect(W - 152, 14, 48, 48), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
+            if (GameUi.IconButton(new Rect(W - 152, 14, 48, 48), GameUi.IconSound, KartAudio.Muted ? GameLoc.T(GameLoc.T("음소거", "ミュート"), "ミュート") : GameLoc.T("사운드", "サウンド"), showSound, KartAudio.Muted))
             { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 88, 14, 48, 48), GameUi.IconExit, "종료"))
+            if (GameUi.IconButton(new Rect(W - 88, 14, 48, 48), GameUi.IconExit, GameLoc.T("종료", "終了")))
             { KartAudio.PlayUiBack(); Application.Quit(); }
 
             // Header Ribbon Banner
             float slide = (1f - enter) * 18f;
-            GameUi.DrawRibbon(new Rect(W * 0.5f - 236f, 82f - slide * 0.4f, 472f, 52f), "★   플레이 모드를 선택하세요   ★", 20);
+            GameUi.DrawRibbon(new Rect(W * 0.5f - 236f, 82f - slide * 0.4f, 472f, 52f), GameLoc.T("★   플레이 모드를 선택하세요   ★", "★   プレイモードを選択してください   ★"), 20);
 
             // 3-Column Bento Grid Metrics (x = 56..1224, colW = 374, gap = 23)
             const float startX = 56f, colW = 374f, colGap = 23f;
@@ -877,15 +883,15 @@ namespace KartUnity.Game
             Color[] heroTints = { new Color(1f, 0.96f, 0.78f), new Color(1f, 0.90f, 0.93f), new Color(0.86f, 0.98f, 0.94f) };
             Color[] heroTagCols = { GameUi.Sun, GameUi.Berry, GameUi.Mint };
             Color[] heroBtnCols = { GameUi.Sun, GameUi.Berry, GameUi.Mint };
-            string[] heroTags = { "1인 플레이  ·  SOLO", "최대 4인  ·  LOCAL PARTY", "인터넷 · LAN  ·  ONLINE" };
-            string[] heroTitles = { "싱글 레이스", "로컬 멀티", "온라인 멀티" };
+            string[] heroTags = { GameLoc.T("1인 플레이  ·  SOLO", "1人プレイ  ·  SOLO"), GameLoc.T("최대 4인  ·  LOCAL PARTY", "最大4人  ·  LOCAL PARTY"), GameLoc.T("인터넷 · LAN  ·  ONLINE", "ネット · LAN  ·  ONLINE") };
+            string[] heroTitles = { GameLoc.T("싱글 레이스", "シングルレース"), GameLoc.T("로컬 멀티", "ローカルマルチ"), GameLoc.T("온라인 멀티", "オンラインマルチ") };
             string[] heroDescs =
             {
-                "CPU 3대와 펼치는 짜릿한 대결!\n타임 어택으로 최고 기록에도 도전해요",
-                "한 화면 최대 4인 분할 레이스!\n휴대폰 QR 핸들로 바로 함께 달려요",
-                "참가 코드로 친구와 온라인 대전!\n같은 와이파이 LAN 방도 지원해요"
+                GameLoc.T("CPU 3대와 펼치는 짜릿한 대결!\n타임 어택으로 최고 기록에도 도전해요", "CPU 3台と白熱のバトル！\nタイムアタックでベスト記録にも挑戦！"),
+                GameLoc.T("한 화면 최대 4인 분할 레이스!\n휴대폰 QR 핸들로 바로 함께 달려요", "1画面で最大4人分割レース！\nスマホQRハンドルですぐ一緒に走れます！"),
+                GameLoc.T("참가 코드로 친구와 온라인 대전!\n같은 와이파이 LAN 방도 지원해요", "参加コードで友達とオンライン対戦！\n同じWi-FiのLANルームにも対応！")
             };
-            string[] heroCtas = { "싱글 차고 입장   ›", "로컬 차고 입장   ›", "온라인 차고 입장   ›" };
+            string[] heroCtas = { GameLoc.T("싱글 차고 입장   ›", "シングルガレージへ   ›"), GameLoc.T("로컬 차고 입장   ›", "ローカルガレージへ   ›"), GameLoc.T("온라인 차고 입장   ›", "オンラインガレージへ   ›") };
 
             for (int i = 0; i < 3; i++)
             {
@@ -980,9 +986,9 @@ namespace KartUnity.Game
                 if (d == 0)
                 {
                     if (GameUi.IconGuide) GUI.DrawTexture(iconR, GameUi.IconGuide, ScaleMode.ScaleToFit, true);
-                    GameUi.Text(new Rect(cIn.x + 82f, cIn.y + 4f, 124f, 26f), "종합 도감", 19, GameUi.Ink, true);
-                    GameUi.Chip(new Rect(cIn.xMax - 112f, cIn.y + 5f, 108f, 22f), "4개 카테고리", GameUi.Sun, GameUi.Ink, 11);
-                    GameUi.BodyText(new Rect(cIn.x + 82f, cIn.y + 33f, cIn.width - 86f, 20f), "아이템 · 캐릭터 · 탈것 · 코스 맵", 13, GameUi.Muted, true);
+                    GameUi.Text(new Rect(cIn.x + 82f, cIn.y + 4f, 124f, 26f), GameLoc.T("종합 도감", "総合図鑑"), 19, GameUi.Ink, true);
+                    GameUi.Chip(new Rect(cIn.xMax - 112f, cIn.y + 5f, 108f, 22f), GameLoc.T("4개 카테고리", "4カテゴリー"), GameUi.Sun, GameUi.Ink, 11);
+                    GameUi.BodyText(new Rect(cIn.x + 82f, cIn.y + 33f, cIn.width - 86f, 20f), GameLoc.T("아이템 · 캐릭터 · 탈것 · 코스 맵", "アイテム · キャラ · マシン · コースマップ"), 13, GameUi.Muted, true);
 
                     // 4 crisp mini visual preview badges (Item, Driver, Vehicle, Course!)
                     float mx = cIn.x + 82f, my = cIn.y + 58f;
@@ -993,23 +999,23 @@ namespace KartUnity.Game
                     DrawMiniSticker(new Rect(mx + 76f, my, 38f, 32f), vehTex, GameUi.MintSoft);
                     if (!symbols[0]) symbols[0] = Resources.Load<Texture2D>("Symbols/course01");
                     DrawMiniSticker(new Rect(mx + 120f, my, 32f, 32f), symbols[0], GameUi.Cream);
-                    GameUi.Text(new Rect(cIn.xMax - 74f, my + 4f, 66f, 24f), "열기  ›", 14, GameUi.Ink, true, TextAnchor.MiddleRight);
+                    GameUi.Text(new Rect(cIn.xMax - 74f, my + 4f, 66f, 24f), GameLoc.T("열기  ›", "開く  ›"), 14, GameUi.Ink, true, TextAnchor.MiddleRight);
                 }
                 else if (d == 1)
                 {
                     if (GameUi.IconGamepad) GUI.DrawTexture(iconR, GameUi.IconGamepad, ScaleMode.ScaleToFit, true);
                     if (GameUi.IconKeyboard) GUI.DrawTexture(new Rect(iconR.xMax - 28f, iconR.yMax - 28f, 32f, 32f), GameUi.IconKeyboard, ScaleMode.ScaleToFit, true);
-                    GameUi.Text(new Rect(cIn.x + 84f, cIn.y + 8f, cIn.width - 90f, 26f), "조작법 & 테크닉", 19, GameUi.Ink, true);
-                    GameUi.WrappedText(new Rect(cIn.x + 84f, cIn.y + 38f, cIn.width - 92f, 44f), "키보드 · 게임패드 · 휴대폰 핸들\n스타트 대시 · 드리프트 3단계 안내", 13, GameUi.Muted, true);
-                    GameUi.Text(new Rect(cIn.xMax - 74f, cIn.yMax - 26f, 66f, 22f), "보기  ›", 14, GameUi.Ink, true, TextAnchor.MiddleRight);
+                    GameUi.Text(new Rect(cIn.x + 84f, cIn.y + 8f, cIn.width - 90f, 26f), GameLoc.T("조작법 & 테크닉", "操作方法＆テクニック"), 19, GameUi.Ink, true);
+                    GameUi.WrappedText(new Rect(cIn.x + 84f, cIn.y + 38f, cIn.width - 92f, 44f), GameLoc.T("키보드 · 게임패드 · 휴대폰 핸들\n스타트 대시 · 드리프트 3단계 안내", "キーボード · ゲームパッド · スマホハンドル\nスタートダッシュ · 3段階ドリフト案内"), 13, GameUi.Muted, true);
+                    GameUi.Text(new Rect(cIn.xMax - 74f, cIn.yMax - 26f, 66f, 22f), GameLoc.T("보기  ›", "見る  ›"), 14, GameUi.Ink, true, TextAnchor.MiddleRight);
                 }
                 else
                 {
                     if (GameUi.IconSound) GUI.DrawTexture(iconR, GameUi.IconSound, ScaleMode.ScaleToFit, true);
-                    GameUi.Text(new Rect(cIn.x + 84f, cIn.y + 8f, cIn.width - 150f, 26f), "사운드 · 설정", 19, GameUi.Ink, true);
-                    if (KartAudio.Muted) GameUi.Chip(new Rect(cIn.xMax - 72f, cIn.y + 9f, 64f, 22f), "음소거", GameUi.Coral, GameUi.Cream, 11);
-                    GameUi.WrappedText(new Rect(cIn.x + 84f, cIn.y + 38f, cIn.width - 92f, 44f), "음량 4채널 세밀 조절\n화면 흔들림 · 번쩍임 줄임 접근성", 13, GameUi.Muted, true);
-                    GameUi.Text(new Rect(cIn.xMax - 74f, cIn.yMax - 26f, 66f, 22f), "설정  ›", 14, GameUi.Ink, true, TextAnchor.MiddleRight);
+                    GameUi.Text(new Rect(cIn.x + 84f, cIn.y + 8f, cIn.width - 150f, 26f), GameLoc.T("사운드 · 설정", "サウンド・設定"), 19, GameUi.Ink, true);
+                    if (KartAudio.Muted) GameUi.Chip(new Rect(cIn.xMax - 72f, cIn.y + 9f, 64f, 22f), GameLoc.T("음소거", "ミュート"), GameUi.Coral, GameUi.Cream, 11);
+                    GameUi.WrappedText(new Rect(cIn.x + 84f, cIn.y + 38f, cIn.width - 92f, 44f), GameLoc.T("음소거 4채널 세밀 조절\n화면 흔들림 · 번쩍임 줄임 접근성", "4ch音量・言語の切り替え\n画面揺れ・点滅軽減のアクセシビリティ"), 13, GameUi.Muted, true);
+                    GameUi.Text(new Rect(cIn.xMax - 74f, cIn.yMax - 26f, 66f, 22f), GameLoc.T("설정  ›", "設定  ›"), 14, GameUi.Ink, true, TextAnchor.MiddleRight);
                 }
 
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) ActivateHubItem(focusId);
@@ -1017,7 +1023,7 @@ namespace KartUnity.Game
 
             // Bottom Subtle Navigation Prompt
             GameUi.OutlinedText(new Rect(0, H - 38f, W, 24f),
-                "방향키 / 마우스 선택  ·  Enter 결정  ·  F2 종합 도감  ·  F1 조작법  ·  Esc 타이틀로", 13,
+                GameLoc.T("방향키 / 마우스 선택  ·  Enter 결정  ·  F2 종합 도감  ·  F1 조작법  ·  Esc 타이틀로", "矢印キー / マウス選択  ·  Enter 決定  ·  F2 総合図鑑  ·  F1 操作方法  ·  Esc タイトルへ"), 13,
                 GameUi.Cream, GameUi.WithAlpha(GameUi.Cocoa, 0.88f), TextAnchor.MiddleCenter, 1.8f);
         }
 
@@ -1106,7 +1112,7 @@ namespace KartUnity.Game
             if (GameUi.IconButton(new Rect(20, 16, 48, 48), GameUi.IconBack)) ReturnToHub();
             if (GameUi.TitleLogo) GUI.DrawTexture(new Rect(76, 10, 152, 60), GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
 
-            string[] modeTabs = { "★ 싱글", "◎ 로컬 멀티", "✦ 온라인" };
+            string[] modeTabs = { GameLoc.T("★ 싱글", "★ シングル"), GameLoc.T("◎ 로컬 멀티", "◎ ローカルマルチ"), GameLoc.T("✦ 온라인", "✦ オンライン") };
             for (int i = 0; i < 3; i++)
             {
                 var r = new Rect(242 + i * 138, 18, 128, 44);
@@ -1116,15 +1122,15 @@ namespace KartUnity.Game
                 { GameSession.Mode = TabModes[i]; GameSession.Save(); KartAudio.PlayUiClick(); }
             }
 
-            if (GameUi.IconButton(new Rect(W - 216, 14, 48, 48), GameUi.IconGuide, "도감", showItemGuide))
+            if (GameUi.IconButton(new Rect(W - 216, 14, 48, 48), GameUi.IconGuide, GameLoc.T("도감", "図鑑"), showItemGuide))
                 OpenEncyclopedia(guideTab);
-            if (GameUi.IconButton(new Rect(W - 152, 14, 48, 48), GameUi.IconGamepad, "조작법", showControls))
+            if (GameUi.IconButton(new Rect(W - 152, 14, 48, 48), GameUi.IconGamepad, GameLoc.T("조작법", "操作方法"), showControls))
             { showControls = !showControls; showSound = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 88, 14, 48, 48), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
+            if (GameUi.IconButton(new Rect(W - 88, 14, 48, 48), GameUi.IconSound, KartAudio.Muted ? GameLoc.T(GameLoc.T("음소거", "ミュート"), "ミュート") : GameLoc.T("사운드", "サウンド"), showSound, KartAudio.Muted))
             { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); }
 
             // 4. LEFT-BOTTOM FLOATING VEHICLE & COURSE SHOWCASE RIBBON
-            GameUi.Chip(new Rect(32, 92, 164, 28), "클릭 인사 · 드래그 회전", GameUi.WithAlpha(GameUi.Cream, .90f), GameUi.Ink, 11);
+            GameUi.Chip(new Rect(32, 92, 164, 28), GameLoc.T("클릭 인사 · 드래그 회전", "クリックで挨拶 · ドラッグで回転"), GameUi.WithAlpha(GameUi.Cream, .90f), GameUi.Ink, 11);
 
             var vehRib = new Rect(22, 542, 344, 66);
             GameUi.DrawRibbon(vehRib, KartRoster.VehicleNames[GameSession.Vehicle], 24);
@@ -1144,7 +1150,7 @@ namespace KartUnity.Game
             }
             GameUi.Text(new Rect(curBadge.x + 66, curBadge.y + 11, 146, 24), ShortCourseName(selected.id), 15, GameUi.Ink, true);
             string stars = new string('★', CourseStars(selected.id)) + new string('☆', 3 - CourseStars(selected.id));
-            GameUi.BodyText(new Rect(curBadge.x + 66, curBadge.y + 36, 146, 22), $"{stars} · {GameSession.Laps}바퀴", 12, GameUi.Muted, true);
+            GameUi.BodyText(new Rect(curBadge.x + 66, curBadge.y + 36, 146, 22), GameLoc.T($"{stars} · {GameSession.Laps}바퀴", $"{stars} · {GameSession.Laps}周"), 12, GameUi.Muted, true);
             if (!ModalOpen && GUI.Button(curBadge, GUIContent.none, GUIStyle.none)) { garageTab = 1; KartAudio.PlayUiClick(); }
 
             float bestCourse = GameSession.BestRace(GameSession.Course, GameSession.Laps);
@@ -1153,7 +1159,7 @@ namespace KartUnity.Game
                 var trR = new Rect(32, 128, 178, 34);
                 GameUi.HudBox(trR, 17f, GameUi.Sun);
                 if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(trR.x + 10, trR.y + 4, 26, 26), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
-                GameUi.Text(new Rect(trR.x + 40, trR.y, 130, trR.height), $"최고 {GameUi.Time(bestCourse)}", 13, GameUi.Ink, true);
+                GameUi.Text(new Rect(trR.x + 40, trR.y, 130, trR.height), GameLoc.T($"최고 {GameUi.Time(bestCourse)}", $"ベスト {GameUi.Time(bestCourse)}"), 13, GameUi.Ink, true);
             }
 
             // 5. RIGHT FLOATING HAND-PAINTED STITCHED PARCHMENT DRAWER (2 Spacious Tabs)
@@ -1163,9 +1169,9 @@ namespace KartUnity.Game
             float px = dIn.x, pw = dIn.width;
 
             float tabW = (pw - 12f) * 0.5f;
-            if (GameUi.Button(new Rect(px, dIn.y, tabW, 40), "①  카트 꾸미기", garageTab == 0 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 0)
+            if (GameUi.Button(new Rect(px, dIn.y, tabW, 40), GameLoc.T("①  카트 꾸미기", "①  カートカスタマイズ"), garageTab == 0 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 0)
             { garageTab = 0; KartAudio.PlayUiClick(); }
-            if (GameUi.Button(new Rect(px + tabW + 12f, dIn.y, tabW, 40), "②  코스 · 규칙", garageTab == 1 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 1)
+            if (GameUi.Button(new Rect(px + tabW + 12f, dIn.y, tabW, 40), GameLoc.T("②  코스 · 규칙", "②  コース · ルール"), garageTab == 1 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 1)
             { garageTab = 1; KartAudio.PlayUiClick(); }
 
             if (garageTab == 0) DrawKartTab(dIn, px, pw);
@@ -1178,7 +1184,7 @@ namespace KartUnity.Game
             float y0 = dIn.y + 50f;
             hoverDriver = -1; hoverVehicle = -1;
 
-            GameUi.Text(new Rect(px, y0, 200, 22), "캐릭터 선택", 16, GameUi.Ink, true);
+            GameUi.Text(new Rect(px, y0, 200, 22), GameLoc.T("캐릭터 선택", "キャラクター選択"), 16, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 140, y0, 140, 22), "Q / E · LB / RB", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             float dPop = Mathf.Clamp01((Time.unscaledTime - driverPopAt) / 0.24f);
             int dc = KartRoster.DriverNames.Length;
@@ -1207,7 +1213,7 @@ namespace KartUnity.Game
 
             float yv = y0 + 134;
             int vc = KartRoster.VehicleNames.Length;
-            GameUi.Text(new Rect(px, yv, 200, 22), "탈것 선택", 16, GameUi.Ink, true);
+            GameUi.Text(new Rect(px, yv, 200, 22), GameLoc.T("탈것 선택", "マシン選択"), 16, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), $"1 - {vc} · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             float vPop = Mathf.Clamp01((Time.unscaledTime - vehiclePopAt) / 0.24f);
             float cw3 = (pw - 16f) / 3f;
@@ -1231,7 +1237,7 @@ namespace KartUnity.Game
             float yc = yv + 196;
             if (GameSession.Vehicle == 0)
             {
-                GameUi.Text(new Rect(px, yc, 74, 24), "차체 색", 14, GameUi.Ink, true);
+                GameUi.Text(new Rect(px, yc, 74, 24), GameLoc.T("차체 색", "ボディカラー"), 14, GameUi.Ink, true);
                 for (int i = 0; i < KartRoster.PaintPresets.Length; i++)
                 {
                     var r = new Rect(px + 78 + i * 40, yc, 28, 24);
@@ -1244,7 +1250,7 @@ namespace KartUnity.Game
                     if (!ModalOpen && GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); KartAudio.PlayUiClick(); }
                 }
             }
-            else GameUi.BodyText(new Rect(px, yc + 1, pw, 22), "※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", 12, GameUi.Muted, true);
+            else GameUi.BodyText(new Rect(px, yc + 1, pw, 22), GameLoc.T("※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", "※ ボディカラーは1番 [ベーシックカート] 選択時に自由に変更できます"), 12, GameUi.Muted, true);
 
             float ys = yc + 30;
             var statR = new Rect(px, ys, pw, 98);
@@ -1256,7 +1262,7 @@ namespace KartUnity.Game
             bool comparing = cmpD != GameSession.Driver || cmpV != GameSession.Vehicle;
             var cmpStats = KartRoster.For(cmpD, cmpV);
             float[] cmpBars = { KartRoster.SpeedBar(cmpStats), KartRoster.AccelBar(cmpStats), KartRoster.HandlingBar(cmpStats), KartRoster.DriftBar(cmpStats), KartRoster.WeightBar(cmpStats) };
-            string[] labels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
+            string[] labels = { GameLoc.T("최고 속도", "最高速度"), GameLoc.T("가속", "加速"), GameLoc.T("핸들링", "ハンドリング"), GameLoc.T("드리프트", "ドリフト"), GameLoc.T("무게", "重さ") };
             Color[] barCols = { GameUi.Coral, GameUi.Sun, GameUi.Mint, GameUi.SkyTop, GameUi.Lavender };
 
             float halfCol = (statR.width - 36f) * 0.5f;
@@ -1274,7 +1280,7 @@ namespace KartUnity.Game
             {
                 GameUi.Fill(ratingR, GameUi.SunSoft, 12f);
                 GameUi.Outline(ratingR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 12f);
-                GameUi.Text(ratingR, "▲ 상승(녹색)   ▼ 하락(산호)", 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(ratingR, GameLoc.T("▲ 상승(녹색)   ▼ 하락(산호)", "▲ 上昇(緑)   ▼ 低下(サンゴ)"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
             }
             else
             {
@@ -1282,13 +1288,13 @@ namespace KartUnity.Game
                 int score = Mathf.RoundToInt(Mathf.Lerp(68f, 96f, Mathf.Clamp01(avg)));
                 GameUi.Fill(ratingR, GameUi.SunSoft, 12f);
                 GameUi.Outline(ratingR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 12f);
-                GameUi.Text(ratingR, $"★  종합 주행 레이팅   {score}점", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(ratingR, GameLoc.T($"★  종합 주행 레이팅   {score}점", $"★  総合走行レーティング   {score}点"), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
             }
 
             float yBtn = dIn.yMax - 52f;
-            if (GameUi.Button(new Rect(px, yBtn, 198, 50), "코스 · 규칙 고르기 ›", GameUi.MintSoft, GameUi.Ink, 15, true, 24f))
+            if (GameUi.Button(new Rect(px, yBtn, 198, 50), GameLoc.T("코스 · 규칙 고르기 ›", "コース · ルール選択 ›"), GameUi.MintSoft, GameUi.Ink, 15, true, 24f))
             { garageTab = 1; KartAudio.PlayUiClick(); }
-            if (GameUi.ButtonEx(new Rect(px + 210, yBtn, pw - 210, 50), $"출발하기   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 19, true, 26f, focused: !ModalOpen))
+            if (GameUi.ButtonEx(new Rect(px + 210, yBtn, pw - 210, 50), GameLoc.T($"출발하기   ›   {ModeTitle(GameSession.Mode)}", $"スタート   ›   {ModeTitle(GameSession.Mode)}"), GameUi.Sun, GameUi.Ink, 19, true, 26f, focused: !ModalOpen))
                 StartRace();
         }
 
@@ -1309,12 +1315,12 @@ namespace KartUnity.Game
             }
             int stars = CourseStars(selected.id);
             string starTxt = new string('★', stars) + new string('☆', 3 - stars);
-            GameUi.Text(new Rect(hero.x + 70, hero.y + 8, 310, 26), $"{ci + 1:00}  {selected.name}", 19, GameUi.Ink, true);
+            GameUi.Text(new Rect(hero.x + 70, hero.y + 8, 310, 26), $"{ci + 1:00}  {selected.DisplayName}", 19, GameUi.Ink, true);
             GameUi.Chip(new Rect(hero.xMax - 156, hero.y + 10, 144, 24), $"{starTxt} · {selected.lengthMetres:0}m", GameUi.Cream, GameUi.Ink, 12);
             GameUi.BodyText(new Rect(hero.x + 70, hero.y + 38, hero.width - 84, 24), DrivingTip(selected.id), 13, GameUi.Muted, true);
 
             if (GameSession.Course == "course10" &&
-                GameUi.Button(new Rect(hero.xMax - 116, hero.y + 38, 104, 26), GameSession.ForestMist ? "안개 켜짐" : "안개 꺼짐",
+                GameUi.Button(new Rect(hero.xMax - 116, hero.y + 38, 104, 26), GameSession.ForestMist ? GameLoc.T("안개 켜짐", "霧 ON") : GameLoc.T("안개 꺼짐", "霧 OFF"),
                     GameSession.ForestMist ? GameUi.Mint : GameUi.Card, GameUi.Ink, 11, true, 12f))
             { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
 
@@ -1366,7 +1372,7 @@ namespace KartUnity.Game
             GameUi.Fill(new Rect(px, yo - 6f, pw, 1.5f), GameUi.WithAlpha(GameUi.Cocoa, 0.22f));
             if (GameSession.Mode != GameMode.Online)
             {
-                GameUi.Text(new Rect(px, yo, 64, 34), "바퀴 수", 14, GameUi.Ink, true);
+                GameUi.Text(new Rect(px, yo, 64, 34), GameLoc.T("바퀴 수", "周回数"), 14, GameUi.Ink, true);
                 int[] lapChoices = { 1, 3, 5 };
                 for (int i = 0; i < lapChoices.Length; i++)
                 {
@@ -1379,7 +1385,7 @@ namespace KartUnity.Game
                 {
                     if (i == 3 && GameSession.Mode == GameMode.Local) break;
                     bool on = i == 3 ? GameSession.Mode == GameMode.TimeAttack : GameSession.Mode != GameMode.TimeAttack && GameSession.CpuLevel == i;
-                    string label = i == 3 ? "타임어택" : CpuNames[i];
+                    string label = i == 3 ? GameLoc.T("타임어택", "タイムアタック") : CpuName(i);
                     if (GameUi.Button(new Rect(px + 266 + i * 77, yo + 1, 72, 32), label, on ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 12, true, 14f))
                     {
                         if (i == 3) GameSession.Mode = GameMode.TimeAttack;
@@ -1388,12 +1394,12 @@ namespace KartUnity.Game
                     }
                 }
             }
-            else GameUi.BodyText(new Rect(px, yo + 4, pw, 26), "다음 화면에서 온라인 방을 만들거나 참가 코드로 합류합니다", 13, GameUi.Muted, true);
+            else GameUi.BodyText(new Rect(px, yo + 4, pw, 26), GameLoc.T("다음 화면에서 온라인 방을 만들거나 참가 코드로 합류합니다", "次の画面でオンラインルームを作成するか、参加コードで合流します"), 13, GameUi.Muted, true);
 
             float yBtn = dIn.yMax - 52f;
-            if (GameUi.Button(new Rect(px, yBtn, 168, 50), "‹ 카트 꾸미기", GameUi.Cream, GameUi.Ink, 15, true, 24f))
+            if (GameUi.Button(new Rect(px, yBtn, 168, 50), GameLoc.T("‹ 카트 꾸미기", "‹ カスタマイズ"), GameUi.Cream, GameUi.Ink, 15, true, 24f))
             { garageTab = 0; KartAudio.PlayUiClick(); }
-            if (GameUi.ButtonEx(new Rect(px + 180, yBtn, pw - 180, 50), $"출발하기   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 20, true, 26f, focused: !ModalOpen))
+            if (GameUi.ButtonEx(new Rect(px + 180, yBtn, pw - 180, 50), GameLoc.T($"출발하기   ›   {ModeTitle(GameSession.Mode)}", $"スタート   ›   {ModeTitle(GameSession.Mode)}"), GameUi.Sun, GameUi.Ink, 20, true, 26f, focused: !ModalOpen))
                 StartRace();
         }
 
@@ -1411,16 +1417,16 @@ namespace KartUnity.Game
             GameUi.CardBox(r, null, 28f, null, 8f);
             var cIn = GameUi.CardContentRect(r, 6f);
 
-            GameUi.DrawRibbon(new Rect(r.center.x - 224, r.y - 16, 448, 54), "★  동화 레이싱 종합 도감  ★", 21);
+            GameUi.DrawRibbon(new Rect(r.center.x - 224, r.y - 16, 448, 54), GameLoc.T("★  동화 레이싱 종합 도감  ★", "★  絵本レーシング総合図鑑  ★"), 21);
 
-            GameUi.BodyText(new Rect(cIn.x + 6f, cIn.y + 4, 220, 24), "Q / E 탭 전환  ·  ◀ ▶ 항목 이동", 12, GameUi.Muted, true);
-            if (GameUi.Button(new Rect(cIn.xMax - 236, cIn.y - 2, 134, 34), "조작법 안내 ›", GameUi.MintSoft, GameUi.Ink, 13, true, 17f))
+            GameUi.BodyText(new Rect(cIn.x + 6f, cIn.y + 4, 220, 24), GameLoc.T("Q / E 탭 전환  ·  ◀ ▶ 항목 이동", "Q / E タブ切替  ·  ◀ ▶ 項目移動"), 12, GameUi.Muted, true);
+            if (GameUi.Button(new Rect(cIn.xMax - 236, cIn.y - 2, 134, 34), GameLoc.T("조작법 안내 ›", "操作方法案内 ›"), GameUi.MintSoft, GameUi.Ink, 13, true, 17f))
             { showItemGuide = false; showControls = true; KartAudio.PlayUiClick(); }
-            if (GameUi.Button(new Rect(cIn.xMax - 92, cIn.y - 2, 92, 34), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 17f))
+            if (GameUi.Button(new Rect(cIn.xMax - 92, cIn.y - 2, 92, 34), GameLoc.T("닫기", "閉じる"), GameUi.Sun, GameUi.Ink, 15, true, 17f))
             { showItemGuide = false; KartAudio.PlayUiBack(); }
 
             // 4 Segmented Category Tabs
-            string[] tabLabels = { "★  아이템 (7)", $"☺  캐릭터 ({KartRoster.DriverNames.Length})", $"◈  탈것 ({KartRoster.VehicleNames.Length})", $"✦  코스 맵 ({CourseCatalog.Courses.Length})" };
+            string[] tabLabels = { GameLoc.T("★  아이템 (7)", "★  アイテム (7)"), GameLoc.T($"☺  캐릭터 ({KartRoster.DriverNames.Length})", $"☺  キャラ ({KartRoster.DriverNames.Length})"), GameLoc.T($"◈  탈것 ({KartRoster.VehicleNames.Length})", $"◈  マシン ({KartRoster.VehicleNames.Length})"), GameLoc.T($"✦  코스 맵 ({CourseCatalog.Courses.Length})", $"✦  コース ({CourseCatalog.Courses.Length})") };
             Color[] tabCols = { GameUi.Sun, GameUi.Berry, GameUi.Mint, GameUi.SkyTop };
             float tabY = cIn.y + 38f, tabGap = 10f, tabW = (cIn.width - tabGap * 3f) * 0.25f;
             for (int t = 0; t < 4; t++)
@@ -1448,7 +1454,7 @@ namespace KartUnity.Game
         void DrawGuideItemsTab(Rect body)
         {
             GameUi.BodyText(new Rect(body.x, body.y, body.width, 22),
-                "별사탕 상자를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요!  주 슬롯 + 예비 슬롯 최대 2개 보관 가능!", 13, GameUi.Muted, true);
+                GameLoc.T("별사탕 상자를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요!  주 슬롯 + 예비 슬롯 최대 2개 보관 가능!", "こんぺいとうボックスを通過すると順位に応じたアイテムがルーレットで出ます！メイン＋予備で最大2個保持可能！"), 13, GameUi.Muted, true);
 
             Course03Item[] order = { Course03Item.Dash, Course03Item.TripleDash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.Rocket, Course03Item.Cloud };
             float startY = body.y + 28f;
@@ -1477,9 +1483,9 @@ namespace KartUnity.Game
             GameUi.Outline(tipCard, GameUi.Cocoa, 2f, 18f);
             var qTex = Course03ItemIcons.Mystery();
             if (qTex) GUI.DrawTexture(new Rect(tipCard.x + 12, tipCard.y + 14, 80, 80), qTex, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(tipCard.x + 104, tipCard.y + 12, tipCard.width - 116, 26), "듀얼 슬롯 & 바로 멈추기 팁!", 17, GameUi.Ink, true);
+            GameUi.Text(new Rect(tipCard.x + 104, tipCard.y + 12, tipCard.width - 116, 26), GameLoc.T("듀얼 슬롯 & 바로 멈추기 팁!", "デュアルスロット＆即決定のコツ！"), 17, GameUi.Ink, true);
             GameUi.WrappedText(new Rect(tipCard.x + 104, tipCard.y + 42, tipCard.width - 118, 56),
-                "주 슬롯을 쓰면 예비 슬롯이 자동으로 올라와요.\n룰렛이 돌 때 아이템 키를 한 번 더 누르면 바로 멈춰요!", 13, GameUi.Ink);
+                GameLoc.T("주 슬롯을 쓰면 예비 슬롯이 자동으로 올라와요.\n룰렛이 돌 때 아이템 키를 한 번 더 누르면 바로 멈춰요!", "メインスロットを使うと予備スロットが自動で繰り上がります。\nルーレット中にアイテムキーをもう一度押すと即決定できます！"), 13, GameUi.Ink);
         }
 
         // Tab 1: Character Storybook Dossier (2x2 Portrait Grid + Profile, Stats & Waiting Room 6 Emotes!)
@@ -1489,8 +1495,8 @@ namespace KartUnity.Game
 
             // Left: 2x3 Character Portrait Grid
             int dc = KartRoster.DriverNames.Length;
-            GameUi.Text(new Rect(body.x, body.y, 240, 22), $"드라이버 목록 ({dc}명)", 15, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(body.x + leftW - 170, body.y, 170, 22), "클릭 시 목소리 미리듣기", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(body.x, body.y, 240, 22), GameLoc.T($"드라이버 목록 ({dc}명)", $"ドライバー一覧 ({dc}人)"), 15, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(body.x + leftW - 170, body.y, 170, 22), GameLoc.T("클릭 시 목소리 미리듣기", "クリックでボイス試聴"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
 
             float cw = (leftW - 12f) * 0.5f, ch = 138f;
             for (int i = 0; i < dc; i++)
@@ -1512,7 +1518,7 @@ namespace KartUnity.Game
                     var eqR = new Rect(card.xMax - 60f, card.y + 6f, 52f, 18f);
                     GameUi.Fill(eqR, GameUi.Mint, 9f);
                     GameUi.Outline(eqR, GameUi.Cocoa, 1.2f, 9f);
-                    GameUi.Text(eqR, "장착 중", 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                    GameUi.Text(eqR, GameLoc.T("장착 중", "選択中"), 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 }
 
                 GameUi.DrawDriverPortrait(new Rect(card.center.x - 36f, card.y + 10f, 72f, 72f), i, sel ? GameUi.Cocoa : GameUi.CardBorder, true);
@@ -1533,7 +1539,7 @@ namespace KartUnity.Game
             }
 
             GameUi.BodyText(new Rect(body.x, body.yMax - 24f, leftW, 22f),
-                "※ 캐릭터의 주행 성향이 기본 속도와 코너링을 결정해요!", 12, GameUi.Muted, true);
+                GameLoc.T("※ 캐릭터의 주행 성향이 기본 속도와 코너링을 결정해요!", "※ キャラクターの特性が基本速度とコーナリングを決めます！"), 12, GameUi.Muted, true);
 
             // Right: Character Dossier Detail Panel
             int d = Mathf.Clamp(guideDriver, 0, dc - 1);
@@ -1559,14 +1565,14 @@ namespace KartUnity.Game
 
             bool diffDriver = d != GameSession.Driver;
             GameUi.Text(new Rect(statBox.x + 14f, statBox.y + 8f, statBox.width - 28f, 20f),
-                diffDriver ? $"기본 주행 능력치  (현재 [{KartRoster.DriverNames[GameSession.Driver]}] 대비 비교)" : "기본 주행 능력치  (기본 카트 기준)",
+                diffDriver ? GameLoc.T($"기본 주행 능력치  (현재 [{KartRoster.DriverNames[GameSession.Driver]}] 대비 비교)", $"基本走行性能  (現在 [{KartRoster.DriverNames[GameSession.Driver]}] と比較)") : GameLoc.T("기본 주행 능력치  (기본 카트 기준)", "基本走行性能  (ベーシックカート基準)"),
                 13, GameUi.Muted, true);
 
             var curS = KartRoster.For(GameSession.Driver, 0);
             var tgtS = KartRoster.For(d, 0);
             float[] baseVals = { KartRoster.SpeedBar(curS), KartRoster.AccelBar(curS), KartRoster.HandlingBar(curS), KartRoster.DriftBar(curS), KartRoster.WeightBar(curS) };
             float[] tgtVals = { KartRoster.SpeedBar(tgtS), KartRoster.AccelBar(tgtS), KartRoster.HandlingBar(tgtS), KartRoster.DriftBar(tgtS), KartRoster.WeightBar(tgtS) };
-            string[] sLabels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
+            string[] sLabels = { GameLoc.T("최고 속도", "最高速度"), GameLoc.T("가속", "加速"), GameLoc.T("핸들링", "ハンドリング"), GameLoc.T("드리프트", "ドリフト"), GameLoc.T("무게", "重さ") };
             Color[] sCols = { GameUi.Coral, GameUi.Sun, GameUi.Mint, GameUi.SkyTop, GameUi.Lavender };
 
             float halfW = (statBox.width - 38f) * 0.5f;
@@ -1581,14 +1587,14 @@ namespace KartUnity.Game
             var recR = new Rect(statBox.x + 14f + halfW + 14f, statBox.y + 80f, halfW - 4f, 24f);
             GameUi.Fill(recR, GameUi.SunSoft, 12f);
             GameUi.Outline(recR, GameUi.WithAlpha(GameUi.Cocoa, 0.50f), 1.1f, 12f);
-            GameUi.Text(recR, $"추천 탈것: {DriverRecommendedVehicles[d]}", 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(recR, GameLoc.T($"추천 탈것: {DriverRecommendedVehicles[d]}", $"おすすめマシン: {DriverRecommendedVehicles[d]}"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
 
             // Waiting Room 6-Key Emotes Showcase (directly from LobbyEmotes!)
             var emBox = new Rect(ix, iy + 248f, iw, 174f);
             GameUi.Fill(emBox, GameUi.SunSoft, 16f);
             GameUi.Outline(emBox, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.5f, 16f);
             GameUi.Text(new Rect(emBox.x + 14f, emBox.y + 8f, emBox.width - 28f, 22f),
-                "★  대기방 전용 리액션 6종  (클릭하면 반응 목소리를 들을 수 있어요!)", 13, GameUi.Ink, true);
+                GameLoc.T("★  대기방 전용 리액션 6종  (클릭하면 반응 목소리를 들을 수 있어요!)", "★  待機室専用リアクション6種  (クリックでボイスを試聴できます！)"), 13, GameUi.Ink, true);
 
             float ew = (emBox.width - 28f - 16f) / 3f, eh = 60f;
             for (int k = 0; k < LobbyEmotes.Keys; k++)
@@ -1614,22 +1620,22 @@ namespace KartUnity.Game
 
             // Bottom Action Row
             float btnY = det.yMax - 62f;
-            if (GameUi.Button(new Rect(ix, btnY, 174f, 46f), "♪  목소리 듣기", GameUi.Cream, GameUi.Ink, 15, true, 22f))
+            if (GameUi.Button(new Rect(ix, btnY, 174f, 46f), GameLoc.T("♪  목소리 듣기", "♪  ボイスを聴く"), GameUi.Cream, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlayDriverVoice(d, "win", 1, 0.2f);
                 KartAudio.PlayUiClick();
             }
             if (GameSession.Driver == d)
             {
-                if (GameUi.Button(new Rect(ix + 186f, btnY, iw - 186f, 46f), "✓  현재 출전 중인 캐릭터 · 차고로 이동 ›", GameUi.MintSoft, GameUi.Ink, 15, true, 22f))
+                if (GameUi.Button(new Rect(ix + 186f, btnY, iw - 186f, 46f), GameLoc.T("✓  현재 출전 중인 캐릭터 · 차고로 이동 ›", "✓  現在出場中のキャラ · ガレージへ ›"), GameUi.MintSoft, GameUi.Ink, 15, true, 22f))
                     EnterGarageWithMode(GameSession.Mode, 0);
             }
             else
             {
-                if (GameUi.ButtonEx(new Rect(ix + 186f, btnY, iw - 186f, 46f), $"★  [{KartRoster.DriverNames[d]}] 캐릭터로 선택하기", GameUi.Sun, GameUi.Ink, 17, true, 23f, focused: true))
+                if (GameUi.ButtonEx(new Rect(ix + 186f, btnY, iw - 186f, 46f), GameLoc.T($"★  [{KartRoster.DriverNames[d]}] 캐릭터로 선택하기", $"★  [{KartRoster.DriverNames[d]}] を選択する"), GameUi.Sun, GameUi.Ink, 17, true, 23f, focused: true))
                 {
                     Choose(d, GameSession.Vehicle);
-                    ShowToast($"★  {KartRoster.DriverNames[d]} 선택 완료!");
+                    ShowToast(GameLoc.T($"★  {KartRoster.DriverNames[d]} 선택 완료!", $"★  {KartRoster.DriverNames[d]} を選択しました！"));
                 }
             }
         }
@@ -1639,8 +1645,8 @@ namespace KartUnity.Game
         {
             float leftW = 468f, gap = 16f, rightW = body.width - leftW - gap;
 
-            GameUi.Text(new Rect(body.x, body.y, 240, 22), $"탈것 컬렉션 ({KartRoster.VehicleNames.Length}종)", 15, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(body.x + leftW - 150, body.y, 150, 22), "◀ ▶ 항목 이동", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(body.x, body.y, 240, 22), GameLoc.T($"탈것 컬렉션 ({KartRoster.VehicleNames.Length}종)", $"マシンコレクション ({KartRoster.VehicleNames.Length}種)"), 15, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(body.x + leftW - 150, body.y, 150, 22), GameLoc.T("◀ ▶ 항목 이동", "◀ ▶ 項目移動"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
 
             float cw = (leftW - 10f) * 0.5f, ch = 84f;
             for (int i = 0; i < KartRoster.VehicleNames.Length; i++)
@@ -1664,7 +1670,7 @@ namespace KartUnity.Game
                     var eqR = new Rect(card.x + 6f, card.y + 4f, 36f, 15f);
                     GameUi.Fill(eqR, GameUi.Sun, 7f);
                     GameUi.Outline(eqR, GameUi.Cocoa, 1.1f, 7f);
-                    GameUi.Text(eqR, "장착", 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                    GameUi.Text(eqR, GameLoc.T("장착", "装備"), 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 }
 
                 float tx = card.x + 88f, tw = card.width - 94f;
@@ -1719,7 +1725,7 @@ namespace KartUnity.Game
                     {
                         GameSession.Paint = col; GameSession.Save(); if (preview) preview.SetBodyColor(col);
                         KartAudio.PlayUiClick();
-                        ShowToast("★  기본 카트 차체 색상이 변경되었어요!");
+                        ShowToast(GameLoc.T("★  기본 카트 차체 색상이 변경되었어요!", "★  ベーシックカートのカラーを変更しました！"));
                     }
                 }
             }
@@ -1739,13 +1745,13 @@ namespace KartUnity.Game
 
             bool diffVeh = v != GameSession.Vehicle;
             GameUi.Text(new Rect(statBox.x + 14f, statBox.y + 8f, statBox.width - 28f, 20f),
-                diffVeh ? $"주행 성능 비교  ({KartRoster.DriverNames[GameSession.Driver]} 탑승 · 현재 [{KartRoster.VehicleNames[GameSession.Vehicle]}] 대비)"
-                        : $"주행 성능  ({KartRoster.DriverNames[GameSession.Driver]} 탑승 기준)",
+                diffVeh ? GameLoc.T($"주행 성능 비교  ({KartRoster.DriverNames[GameSession.Driver]} 탑승 · 현재 [{KartRoster.VehicleNames[GameSession.Vehicle]}] 대비)", $"走行性能比較  ({KartRoster.DriverNames[GameSession.Driver]} 搭乗 · 現在 [{KartRoster.VehicleNames[GameSession.Vehicle]}] と比較)")
+                        : GameLoc.T($"주행 성능  ({KartRoster.DriverNames[GameSession.Driver]} 탑승 기준)", $"走行性能  ({KartRoster.DriverNames[GameSession.Driver]} 搭乗基準)"),
                 12, GameUi.Muted, true);
 
             float[] baseVals = { KartRoster.SpeedBar(curS), KartRoster.AccelBar(curS), KartRoster.HandlingBar(curS), KartRoster.DriftBar(curS), KartRoster.WeightBar(curS) };
             float[] tgtVals = { KartRoster.SpeedBar(tgtS), KartRoster.AccelBar(tgtS), KartRoster.HandlingBar(tgtS), KartRoster.DriftBar(tgtS), KartRoster.WeightBar(tgtS) };
-            string[] sLabels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
+            string[] sLabels = { GameLoc.T("최고 속도", "最高速度"), GameLoc.T("가속", "加速"), GameLoc.T("핸들링", "ハンドリング"), GameLoc.T("드리프트", "ドリフト"), GameLoc.T("무게", "重さ") };
             Color[] sCols = { GameUi.Coral, GameUi.Sun, GameUi.Mint, GameUi.SkyTop, GameUi.Lavender };
 
             for (int i = 0; i < 5; i++)
@@ -1761,15 +1767,15 @@ namespace KartUnity.Game
             float btnY = det.yMax - 60f;
             if (GameSession.Vehicle == v)
             {
-                if (GameUi.Button(new Rect(ix, btnY, iw, 46f), "✓  현재 장착 중인 탈것 · 차고로 이동 ›", GameUi.MintSoft, GameUi.Ink, 16, true, 22f))
+                if (GameUi.Button(new Rect(ix, btnY, iw, 46f), GameLoc.T("✓  현재 장착 중인 탈것 · 차고로 이동 ›", "✓  現在装備中のマシン · ガレージへ ›"), GameUi.MintSoft, GameUi.Ink, 16, true, 22f))
                     EnterGarageWithMode(GameSession.Mode, 0);
             }
             else
             {
-                if (GameUi.ButtonEx(new Rect(ix, btnY, iw, 46f), $"★  [{KartRoster.VehicleNames[v]}] 탈것으로 바로 장착하기", GameUi.Sun, GameUi.Ink, 17, true, 23f, focused: true))
+                if (GameUi.ButtonEx(new Rect(ix, btnY, iw, 46f), GameLoc.T($"★  [{KartRoster.VehicleNames[v]}] 탈것으로 바로 장착하기", $"★  [{KartRoster.VehicleNames[v]}] を装備する"), GameUi.Sun, GameUi.Ink, 17, true, 23f, focused: true))
                 {
                     Choose(GameSession.Driver, v);
-                    ShowToast($"★  {KartRoster.VehicleNames[v]} 장착 완료!");
+                    ShowToast(GameLoc.T($"★  {KartRoster.VehicleNames[v]} 장착 완료!", $"★  {KartRoster.VehicleNames[v]} を装備しました！"));
                 }
             }
         }
@@ -1781,8 +1787,8 @@ namespace KartUnity.Game
             int cleared = CountClearedCourses();
             float leftW = 472f, gap = 16f, rightW = body.width - leftW - gap;
 
-            GameUi.Text(new Rect(body.x, body.y, 240, 22), "동화 코스 맵 (11개)", 15, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(body.x + leftW - 180, body.y, 180, 22), $"완주 기록  {cleared} / {courses.Length}", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(body.x, body.y, 240, 22), GameLoc.T("동화 코스 맵 (11개)", "絵本コースマップ (11個)"), 15, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(body.x + leftW - 180, body.y, 180, 22), GameLoc.T($"완주 기록  {cleared} / {courses.Length}", $"走破記録  {cleared} / {courses.Length}"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
 
             const int Cols = 3;
             float cg = 8f, cw = (leftW - cg * (Cols - 1)) / Cols, ch = 110f;
@@ -1832,9 +1838,9 @@ namespace KartUnity.Game
             GameUi.Fill(progTile, GameUi.SunSoft, 14f);
             GameUi.Outline(progTile, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.5f, 14f);
             if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(progTile.center.x - 18f, progTile.y + 8f, 36f, 36f), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(progTile.x + 6, progTile.y + 46f, progTile.width - 12, 20), $"정복률 {cleared}/{courses.Length}", 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(progTile.x + 6, progTile.y + 46f, progTile.width - 12, 20), GameLoc.T($"정복률 {cleared}/{courses.Length}", $"制覇率 {cleared}/{courses.Length}"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
             GameUi.Bar(new Rect(progTile.x + 14, progTile.y + 72f, progTile.width - 28, 12f), cleared / (float)courses.Length, GameUi.SunDeep);
-            GameUi.BodyText(new Rect(progTile.x + 6, progTile.y + 86f, progTile.width - 12, 18), "전 코스 완주 도전!", 11, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            GameUi.BodyText(new Rect(progTile.x + 6, progTile.y + 86f, progTile.width - 12, 18), GameLoc.T("전 코스 완주 도전!", "全コース走破に挑戦！"), 11, GameUi.Muted, true, TextAnchor.MiddleCenter);
 
             // Right: Course World Atlas Dossier
             int ci = Mathf.Clamp(guideCourse, 0, courses.Length - 1);
@@ -1874,22 +1880,22 @@ namespace KartUnity.Game
             GameUi.Text(metaPill, $"{starTxt}   ·   {course.lengthMetres:0}m", 13, GameUi.Sun, true, TextAnchor.MiddleCenter);
 
             GameUi.OutlinedText(new Rect(photo.x + 14f, photo.yMax - 58f, photo.width - 140f, 30f),
-                $"{ci + 1:00}  {course.name}", 22, GameUi.Cream, GameUi.Cocoa, TextAnchor.MiddleLeft, 2.0f);
+                $"{ci + 1:00}  {course.DisplayName}", 22, GameUi.Cream, GameUi.Cocoa, TextAnchor.MiddleLeft, 2.0f);
             GameUi.OutlinedText(new Rect(photo.x + 14f, photo.yMax - 28f, photo.width - 140f, 22f),
-                course.subtitle, 13, GameUi.SunSoft, GameUi.Cocoa, TextAnchor.MiddleLeft, 1.6f);
+                course.DisplaySubtitle, 13, GameUi.SunSoft, GameUi.Cocoa, TextAnchor.MiddleLeft, 1.6f);
 
             if (course.id == "course10" &&
                 GameUi.Button(new Rect(photo.xMax - 114f, photo.yMax - 36f, 102f, 26f),
-                    GameSession.ForestMist ? "안개 켜짐" : "안개 꺼짐", GameSession.ForestMist ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 11, true, 12f))
+                    GameSession.ForestMist ? GameLoc.T("안개 켜짐", "霧 ON") : GameLoc.T("안개 꺼짐", "霧 OFF"), GameSession.ForestMist ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 11, true, 12f))
             { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
 
             // Strategy & Gimmick Guide Box
             var tipBox = new Rect(ix, photo.yMax + 10f, iw, 100f);
             GameUi.Fill(tipBox, GameUi.SunSoft, 16f);
             GameUi.Outline(tipBox, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.5f, 16f);
-            GameUi.Text(new Rect(tipBox.x + 14f, tipBox.y + 8f, 280f, 22f), "★  코스 공략 & 기믹 포인트", 14, GameUi.Ink, true);
+            GameUi.Text(new Rect(tipBox.x + 14f, tipBox.y + 8f, 280f, 22f), GameLoc.T("★  코스 공략 & 기믹 포인트", "★  コース攻略＆ギミックポイント"), 14, GameUi.Ink, true);
             GameUi.Chip(new Rect(tipBox.xMax - 134f, tipBox.y + 7f, 122f, 22f),
-                course.story ? "스토리 기믹 코스" : "클래식 서킷", course.story ? GameUi.Berry : GameUi.MintSoft, GameUi.Ink, 11);
+                course.story ? GameLoc.T("스토리 기믹 코스", "ストーリーギミックコース") : GameLoc.T("클래식 서킷", "クラシックサーキット"), course.story ? GameUi.Berry : GameUi.MintSoft, GameUi.Ink, 11);
             GameUi.BodyText(new Rect(tipBox.x + 14f, tipBox.y + 34f, tipBox.width - 28f, 22f), $"• {DrivingTip(course.id)}", 13, GameUi.Ink, true);
             GameUi.WrappedText(new Rect(tipBox.x + 14f, tipBox.y + 57f, tipBox.width - 28f, 38f), CourseFeatureNote(course.id), 12, GameUi.Muted);
 
@@ -1897,9 +1903,9 @@ namespace KartUnity.Game
             var recBox = new Rect(ix, tipBox.yMax + 10f, iw, 114f);
             GameUi.Fill(recBox, GameUi.Cream, 16f);
             GameUi.Outline(recBox, GameUi.CardBorder, 1.4f, 16f);
-            GameUi.Text(new Rect(recBox.x + 14f, recBox.y + 8f, recBox.width - 28f, 22f), "내 최고 주행 기록  (개인 베스트)", 14, GameUi.Ink, true);
+            GameUi.Text(new Rect(recBox.x + 14f, recBox.y + 8f, recBox.width - 28f, 22f), GameLoc.T("내 최고 주행 기록  (개인 베스트)", "マイベスト走行記録"), 14, GameUi.Ink, true);
 
-            string[] recLabels = { "1바퀴", "3바퀴", "5바퀴", "최고 랩" };
+            string[] recLabels = { GameLoc.T("1바퀴", "1周"), GameLoc.T("3바퀴", "3周"), GameLoc.T("5바퀴", "5周"), GameLoc.T("최고 랩", "ベストラップ") };
             float[] recVals =
             {
                 GameSession.BestRace(course.id, 1),
@@ -1922,16 +1928,16 @@ namespace KartUnity.Game
             float btnY = det.yMax - 60f;
             bool isSelected = GameSession.Course == course.id;
             if (GameUi.Button(new Rect(ix, btnY, 210f, 46f),
-                isSelected ? "✓  현재 선택된 코스" : "이 코스 선택하기",
+                isSelected ? GameLoc.T("✓  현재 선택된 코스", "✓  現在選択中のコース") : GameLoc.T("이 코스 선택하기", "このコースを選択"),
                 isSelected ? GameUi.MintSoft : GameUi.Cream, GameUi.Ink, 15, true, 22f))
             {
                 GameSession.Course = course.id;
                 coursePopAt = Time.unscaledTime;
                 GameSession.Save();
                 KartAudio.PlayUiSelect();
-                ShowToast($"★  {course.name} 코스 선택 완료!");
+                ShowToast(GameLoc.T($"★  {course.DisplayName} 코스 선택 완료!", $"★  {course.DisplayName} を選択しました！"));
             }
-            if (GameUi.ButtonEx(new Rect(ix + 222f, btnY, iw - 222f, 46f), "이 코스로 바로 달리기   ›", GameUi.Sun, GameUi.Ink, 17, true, 23f, focused: true))
+            if (GameUi.ButtonEx(new Rect(ix + 222f, btnY, iw - 222f, 46f), GameLoc.T("이 코스로 바로 달리기   ›", "このコースですぐ走る   ›"), GameUi.Sun, GameUi.Ink, 17, true, 23f, focused: true))
             {
                 GameSession.Course = course.id;
                 GameSession.Save();
@@ -1946,27 +1952,27 @@ namespace KartUnity.Game
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
             var cIn = GameUi.CardContentRect(r, 8f);
-            GameUi.DrawRibbon(new Rect(r.center.x - 168, r.y - 18, 336, 56), "조작법 안내", 22);
+            GameUi.DrawRibbon(new Rect(r.center.x - 168, r.y - 18, 336, 56), GameLoc.T("조작법 안내", "操作方法案内"), 22);
 
-            if (GameUi.Button(new Rect(cIn.xMax - 242, cIn.y - 2, 134, 34), "★ 종합 도감 ›", GameUi.SunSoft, GameUi.Ink, 13, true, 17f))
+            if (GameUi.Button(new Rect(cIn.xMax - 242, cIn.y - 2, 134, 34), GameLoc.T("★ 종합 도감 ›", "★ 総合図鑑 ›"), GameUi.SunSoft, GameUi.Ink, 13, true, 17f))
                 OpenEncyclopedia(guideTab);
-            if (GameUi.Button(new Rect(cIn.xMax - 98, cIn.y - 2, 98, 34), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 17f))
+            if (GameUi.Button(new Rect(cIn.xMax - 98, cIn.y - 2, 98, 34), GameLoc.T("닫기", "閉じる"), GameUi.Sun, GameUi.Ink, 15, true, 17f))
             { showControls = false; KartAudio.PlayUiBack(); }
 
             float col0 = cIn.x + 8f, col1 = cIn.x + 188f, col2 = cIn.x + 412f, col3 = cIn.x + 610f;
             float hy = cIn.y + 42f;
-            DrawControlHeader(col1, hy, GameUi.IconKeyboard, "키보드");
-            DrawControlHeader(col2, hy, GameUi.IconGamepad, "게임패드");
-            DrawControlHeader(col3, hy, GameUi.IconPhone, "휴대폰 (대기방 QR)");
+            DrawControlHeader(col1, hy, GameUi.IconKeyboard, GameLoc.T("키보드", "キーボード"));
+            DrawControlHeader(col2, hy, GameUi.IconGamepad, GameLoc.T("게임패드", "ゲームパッド"));
+            DrawControlHeader(col3, hy, GameUi.IconPhone, GameLoc.T("휴대폰 (대기방 QR)", "スマホ (待機室QR)"));
 
             string[,] rows =
             {
-                { "가속 / 브레이크", "W / S", "A / B · RT / LT", "가속 · 브레이크 페달" },
-                { "조향", "A / D · ◀ ▶", "왼쪽 스틱", "기울이기 · 핸들 드래그" },
-                { "드리프트 · 점프", "Space · Shift", "RB", "드리프트 버튼" },
-                { "아이템 (2슬롯)", "E · Ctrl", "LB", "아이템 버튼" },
-                { "뒤 보기", "C · Q", "Y", "뒤 보기 버튼" },
-                { "일시정지 · 메뉴", "Esc", "Start", "—" },
+                { GameLoc.T("가속 / 브레이크", "アクセル / ブレーキ"), "W / S", "A / B · RT / LT", GameLoc.T("가속 · 브레이크 페달", "アクセル · ブレーキペダル") },
+                { GameLoc.T("조향", "ステアリング"), "A / D · ◀ ▶", GameLoc.T("왼쪽 스틱", "左スティック"), GameLoc.T("기울이기 · 핸들 드래그", "傾け · ハンドルドラッグ") },
+                { GameLoc.T("드리프트 · 점프", "ドリフト · ジャンプ"), "Space · Shift", "RB", GameLoc.T("드리프트 버튼", "ドリフトボタン") },
+                { GameLoc.T("아이템 (2슬롯)", "アイテム (2スロット)"), "E · Ctrl", "LB", GameLoc.T("아이템 버튼", "アイテムボタン") },
+                { GameLoc.T("뒤 보기", "後方確認"), "C · Q", "Y", GameLoc.T("뒤 보기 버튼", "後方確認ボタン") },
+                { GameLoc.T("일시정지 · 메뉴", "ポーズ · メニュー"), "Esc", "Start", "—" },
             };
             float ry0 = hy + 46f;
             for (int i = 0; i < rows.GetLength(0); i++)
@@ -1989,9 +1995,9 @@ namespace KartUnity.Game
             GameUi.Fill(tipBox, GameUi.SunSoft, 16f);
             GameUi.Outline(tipBox, GameUi.Cocoa, 1.8f, 16f);
             if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(tipBox.x + 14f, tipBox.center.y - 28f, 56f, 56f), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(tipBox.x + 82f, tipBox.y + 10f, tipBox.width - 96f, 24f), "★  프로 레이서 핵심 테크닉 3가지!", 15, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(tipBox.x + 82f, tipBox.y + 36f, tipBox.width - 96f, 24f), "• 스타트 대시: 카운트다운 1 직후 가속!   • 드리프트 3단계: 미니 → 슈퍼 → 울트라(★★★)!", 13, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(tipBox.x + 82f, tipBox.y + 62f, tipBox.width - 96f, 24f), "• 슬립스트림: 앞 카트 뒤 1초 추월 가속!   • 듀얼 아이템: 주 슬롯 사용 시 예비 슬롯 자동 승격!", 13, GameUi.Muted, true);
+            GameUi.Text(new Rect(tipBox.x + 82f, tipBox.y + 10f, tipBox.width - 96f, 24f), GameLoc.T("★  프로 레이서 핵심 테크닉 3가지!", "★  プロレーサー必須テクニック3選！"), 15, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(tipBox.x + 82f, tipBox.y + 36f, tipBox.width - 96f, 24f), GameLoc.T("• 스타트 대시: 카운트다운 1 직후 가속!   • 드리프트 3단계: 미니 → 슈퍼 → 울트라(★★★)!", "• スタートダッシュ: カウント1の直後にアクセル！   • 3段階ドリフト: ミニ → スーパー → ウルトラ(★★★)！"), 13, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(tipBox.x + 82f, tipBox.y + 62f, tipBox.width - 96f, 24f), GameLoc.T("• 슬립스트림: 앞 카트 뒤 1초 추월 가속!   • 듀얼 아이템: 주 슬롯 사용 시 예비 슬롯 자동 승격!", "• スリップストリーム: 前方カート後方1秒で加速！   • デュアルアイテム: メイン使用で予備が自動昇格！"), 13, GameUi.Muted, true);
         }
 
         static void DrawTrophyMedallion(Rect r)
