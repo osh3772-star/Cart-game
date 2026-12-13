@@ -51,7 +51,6 @@ namespace KartUnity.Courses
         float trickInputAt = -99f, takeoffAt = -99f, trickPlay = -1f, landPlay = -1f;
         Vector2 trickInputDir;
         int trickKind, trickSign = 1;
-        Vector3 bodyRestScale = Vector3.one;
         static readonly Color[] Pastel =
         {
             new Color(1f, .72f, .84f), new Color(.68f, .92f, .82f), new Color(1f, .93f, .55f), new Color(.78f, .74f, 1f), new Color(.66f, .86f, 1f),
