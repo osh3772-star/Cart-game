@@ -1,0 +1,86 @@
+using UnityEngine;
+using KartUnity.Game;
+
+namespace KartUnity.Audio
+{
+    // IMGUI 4-channel volume controls (Master / BGM / SFX / Voice + Mute toggle) styled to match GameUi.
+    public static class KartAudioUi
+    {
+        static readonly string[] Labels = { "전체", "배경음", "효과음", "보이스" };
+
+        // Compact inline sliders for the Pause menu panel. Returns height used.
+        public static float DrawSliders(float x, float y, float width, float rowHeight = 32f)
+        {
+            float labelW = 64f, pctW = 46f;
+            float barX = x + labelW, barW = Mathf.Max(80f, width - labelW - pctW - 8f);
+
+            float[] vals = { KartAudio.MasterVolume, KartAudio.BgmVolume, KartAudio.SfxVolume, KartAudio.VoiceVolume };
+            for (int i = 0; i < 4; i++)
+            {
+                float ry = y + i * rowHeight;
+                GameUi.Text(new Rect(x, ry, labelW, rowHeight), Labels[i], 14, GameUi.Ink, true);
+
+                var track = new Rect(barX, ry + (rowHeight - 12f) * 0.5f, barW, 12f);
+                GameUi.Fill(track, GameUi.Card, 6f);
+                Color fillCol = KartAudio.Muted ? GameUi.Muted : (i == 0 ? GameUi.Sun : GameUi.Mint);
+                GameUi.Fill(new Rect(track.x, track.y, Mathf.Max(12f, track.width * vals[i]), track.height), fillCol, 6f);
+
+                // Invisible horizontal slider over the styled track for crisp mouse drag
+                var hit = new Rect(track.x - 4f, ry + 2f, track.width + 8f, rowHeight - 4f);
+                float next = GUI.HorizontalSlider(hit, vals[i], 0f, 1f, GUIStyle.none, GUIStyle.none);
+                if (!Mathf.Approximately(next, vals[i]))
+                {
+                    if (KartAudio.Muted) KartAudio.SetMuted(false);
+                    switch (i)
+                    {
+                        case 0: KartAudio.SetMaster(next); break;
+                        case 1: KartAudio.SetBgm(next); break;
+                        case 2: KartAudio.SetSfx(next); break;
+                        case 3: KartAudio.SetVoice(next); break;
+                    }
+                }
+
+                // Knob indicator
+                float kx = track.x + Mathf.Clamp01(vals[i]) * (track.width - 14f);
+                GameUi.Fill(new Rect(kx, ry + (rowHeight - 16f) * 0.5f, 14f, 16f), GameUi.Ink, 7f);
+                GameUi.Text(new Rect(barX + barW + 6f, ry, pctW, rowHeight), $"{Mathf.RoundToInt(vals[i] * 100)}%", 13, GameUi.Muted, true, TextAnchor.MiddleRight);
+            }
+
+            float my = y + 4 * rowHeight + 6f;
+            string muteLabel = KartAudio.Muted ? "음소거 해제  (M)" : "전체 음소거  (M)";
+            if (GameUi.Button(new Rect(x, my, width, 32f), muteLabel,
+                KartAudio.Muted ? new Color(.94f, .55f, .47f) : GameUi.Card,
+                KartAudio.Muted ? Color.white : GameUi.Ink, 14))
+            {
+                KartAudio.SetMuted(!KartAudio.Muted);
+                if (!KartAudio.Muted) KartAudio.PlayUiClick();
+            }
+            return 4 * rowHeight + 44f;
+        }
+
+        // Modal dialog for MainMenu ("사운드" button). Returns false when closed.
+        public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
+        {
+            var r = new Rect((uiW - 500f) * 0.5f, (uiH - 360f) * 0.5f, 500f, 360f);
+            GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), new Color(0, 0, 0, .35f));
+            GameUi.Fill(new Rect(r.x, r.y + 6, r.width, r.height), new Color(0, 0, 0, .18f), 22);
+            GameUi.Fill(r, Color.white, 22);
+            GameUi.Text(new Rect(r.x + 30, r.y + 22, 300, 38), "사운드 설정", 26, GameUi.Ink, true);
+
+            float used = DrawSliders(r.x + 32, r.y + 80, r.width - 64, 38f);
+            float by = r.y + 80 + used + 12f;
+
+            if (GameUi.Button(new Rect(r.x + 32, by, 180, 38), "효과음 테스트", GameUi.Mint, GameUi.Ink, 15))
+            {
+                KartAudio.PlaySfx(KartAudio.Clips?.raceLap, 0.85f, 1f, 0f, 0f);
+                KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 1, 0f);
+            }
+            if (GameUi.Button(new Rect(r.xMax - 142, r.y + 22, 110, 34), "닫기", GameUi.Ink, Color.white, 15))
+            {
+                KartAudio.PlayUiBack();
+                return false;
+            }
+            return true;
+        }
+    }
+}

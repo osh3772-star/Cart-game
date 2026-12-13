@@ -27,7 +27,9 @@ namespace KartUnity.Courses
     //   {"type":"hello", "role":"controller"}                 -> {"type":"welcome","slot":1,"course":"course03"}
     //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "seq":n}
     //   "accel"/"brake" booleans are accepted instead of "throttle", and 0/1 instead of booleans.
+    //   {"type":"emote", "key":0..5}   waiting-room interaction key (see OnlineRace.Lobby.cs), queued per slot
     // Game -> phone, about 5 Hz: {"type":"state","slot":1,"item":"dash","itemReady":true,"drift":0..3,"boost":bool}
+    // or, while the game's waiting room is open, {"type":"lobby","slot":1,"seat":1,"driver":0..3 or -1,"cool":seconds}
     public class Course03PhonePad : MonoBehaviour
     {
         public int port = 8780;
@@ -55,6 +57,7 @@ namespace KartUnity.Courses
             public bool itemHeld;
             public string state = "";
             public int messages;
+            public readonly Queue<int> emotes = new Queue<int>();
         }
 
         readonly Slot[] slots = new Slot[MaxSlots + 1];
@@ -190,6 +193,20 @@ namespace KartUnity.Courses
             lock (gate) slots[slot].state = json;
         }
 
+        // Any other state message for the phone, already JSON (the waiting room's lobby state).
+        public void SetRawState(int slot, string json) { lock (gate) slots[slot].state = json; }
+
+        // Waiting-room interaction keys pressed on the phone, oldest first.
+        public bool TryTakeEmote(int slot, out int key)
+        {
+            lock (gate)
+            {
+                var q = slots[slot].emotes;
+                key = q.Count > 0 ? q.Dequeue() : -1;
+                return key >= 0;
+            }
+        }
+
         public int ConnectedCount
         {
             get { lock (gate) { int n = 0; for (int i = 1; i <= MaxSlots; i++) if (slots[i].taken && Seconds(slots[i].lastSeenTicks) < Timeout) n++; return n; } }
@@ -278,7 +295,7 @@ namespace KartUnity.Courses
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
-                    s.taken = true; s.lastSeenTicks = clock.ElapsedTicks; s.input = default; s.itemPresses = 0; s.itemHeld = false; s.messages = 0;
+                    s.taken = true; s.lastSeenTicks = clock.ElapsedTicks; s.input = default; s.itemPresses = 0; s.itemHeld = false; s.messages = 0; s.emotes.Clear();
                     return i;
                 }
             }
@@ -366,6 +383,11 @@ namespace KartUnity.Courses
                 var s = slots[slot];
                 s.lastSeenTicks = clock.ElapsedTicks; s.messages++;
                 if (type == "hello" || type == "join") return $"{{\"type\":\"welcome\",\"slot\":{slot},\"course\":\"course03\"}}";
+                if (type == "emote")
+                {
+                    if (f.TryGetValue("key", out var k) && s.emotes.Count < 4) s.emotes.Enqueue(Mathf.Clamp(Mathf.RoundToInt(Num(k)), 0, 5));
+                    return null;
+                }
                 if (type != null && type != "input" && type != "controls") return null;
                 var input = s.input;
                 if (f.TryGetValue("steer", out var v)) input.steer = Mathf.Clamp(Num(v), -1f, 1f);

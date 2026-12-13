@@ -1,6 +1,7 @@
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using KartUnity.Audio;
 using KartUnity.Garage;
 
 namespace KartUnity.Game
@@ -21,7 +22,7 @@ namespace KartUnity.Game
         RenderTexture view;
         GarageRig preview;
         float spin = 30f, spinVelocity = 18f;
-        bool showControls;
+        bool showControls, showSound;
         readonly Texture2D[] symbols = new Texture2D[CourseCatalog.Courses.Length];
         Texture2D shadow, backdrop;
         string backdropId;
@@ -83,6 +84,7 @@ namespace KartUnity.Game
                 }
             shadow.Apply();
             Spawn();
+            KartAudio.PlayMenuBgm();
         }
 
         void OnDestroy() { if (guest) Destroy(guest.gameObject); if (view) view.Release(); if (shadow) Destroy(shadow); if (stage) Destroy(stage.gameObject); }
@@ -96,9 +98,13 @@ namespace KartUnity.Game
 
         void Choose(int driver, int vehicle)
         {
-            GameSession.Driver = (driver + 4) % 4;
+            int nextDriver = (driver + 4) % 4;
+            bool driverChanged = nextDriver != GameSession.Driver;
+            GameSession.Driver = nextDriver;
             GameSession.Vehicle = (vehicle + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length;
             GameSession.Save(); Spawn();
+            KartAudio.PlayUiSelect();
+            if (driverChanged) KartAudio.PlayDriverVoice(GameSession.Driver, "idle", 1, 0.35f);
         }
 
         void Update()
@@ -108,7 +114,7 @@ namespace KartUnity.Game
             for (int i = 0; i < 8; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
             if (Input.GetKeyDown(KeyCode.LeftArrow)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
             if (Input.GetKeyDown(KeyCode.RightArrow)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
-            if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); }
+            if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
             if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
             {
                 var entries = CourseCatalog.Courses;
@@ -116,10 +122,12 @@ namespace KartUnity.Game
                 int step = Input.GetKeyDown(KeyCode.Z) ? -1 : 1;
                 GameSession.Course = entries[(current + step + entries.Length) % entries.Length].id;
                 GameSession.Save();
+                KartAudio.PlayUiSelect();
             }
-            if (Input.GetKeyDown(KeyCode.F1)) showControls = !showControls;
+            if (Input.GetKeyDown(KeyCode.F1)) { showControls = !showControls; if (showControls) showSound = false; KartAudio.PlayUiClick(); }
+            if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) StartRace();
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (showControls) showControls = false; else Application.Quit(); }
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (showSound) { showSound = false; KartAudio.PlayUiBack(); } else if (showControls) { showControls = false; KartAudio.PlayUiBack(); } else Application.Quit(); }
             float turn = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
             spinVelocity = Mathf.MoveTowards(spinVelocity, turn != 0 ? turn * 120f : 18f, 240f * Time.deltaTime);
             spin += spinVelocity * Time.deltaTime;
@@ -151,6 +159,7 @@ namespace KartUnity.Game
         {
             var course = CourseCatalog.Find(GameSession.Course);
             if (course == null) return;
+            KartAudio.PlayUiStart();
             GameSession.FromMenu = true; GameSession.Save();
             SceneManager.LoadScene(course.scene);
         }
@@ -166,12 +175,13 @@ namespace KartUnity.Game
             GameUi.Text(new Rect(36, 12, 360, 52), "CART  GAME", 30, Color.white, true);
             for (int i = 0; i < 3; i++)
             {
-                var r = new Rect(520 + i * 170, 16, 158, 44);
+                var r = new Rect(430 + i * 164, 16, 152, 44);
                 bool on = Tab(GameSession.Mode) == i;
-                if (GameUi.Button(r, ModeNames[i], on ? GameUi.Mint : new Color(.2f, .3f, .4f), on ? GameUi.Ink : Color.white, 18) && !on) { GameSession.Mode = TabModes[i]; GameSession.Save(); }
+                if (GameUi.Button(r, ModeNames[i], on ? GameUi.Mint : new Color(.2f, .3f, .4f), on ? GameUi.Ink : Color.white, 18) && !on) { GameSession.Mode = TabModes[i]; GameSession.Save(); KartAudio.PlayUiClick(); }
             }
-            if (GameUi.Button(new Rect(W - 236, 20, 106, 36), "조작법 F1", new Color(.2f, .3f, .4f), Color.white, 15)) showControls = !showControls;
-            if (GameUi.Button(new Rect(W - 120, 20, 90, 36), "종료", new Color(.2f, .3f, .4f), Color.white, 15)) Application.Quit();
+            if (GameUi.Button(new Rect(W - 344, 20, 98, 36), KartAudio.Muted ? "음소거" : "사운드", showSound ? GameUi.Mint : new Color(.2f, .3f, .4f), showSound ? GameUi.Ink : Color.white, 15)) { showSound = !showSound; if (showSound) showControls = false; KartAudio.PlayUiClick(); }
+            if (GameUi.Button(new Rect(W - 236, 20, 106, 36), "조작법 F1", showControls ? GameUi.Mint : new Color(.2f, .3f, .4f), showControls ? GameUi.Ink : Color.white, 15)) { showControls = !showControls; if (showControls) showSound = false; KartAudio.PlayUiClick(); }
+            if (GameUi.Button(new Rect(W - 120, 20, 90, 36), "종료", new Color(.2f, .3f, .4f), Color.white, 15)) { KartAudio.PlayUiBack(); Application.Quit(); }
 
             // Preview and stats.
             var stats = KartRoster.For(GameSession.Driver, GameSession.Vehicle);
@@ -195,7 +205,7 @@ namespace KartUnity.Game
             if (GameSession.Course == "course10" &&
                 GameUi.Button(new Rect(464, 545, 108, 30), GameSession.ForestMist ? "안개  켜짐" : "안개  꺼짐",
                     GameSession.ForestMist ? GameUi.Mint : GameUi.Card, GameUi.Ink, 16))
-                GameSession.ForestMist = !GameSession.ForestMist;
+            { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
             // 3 x 2 grid; weight is a trait rather than "more is better", so its bar is yellow.
             string[] labels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
             float[] values = { KartRoster.SpeedBar(stats), KartRoster.AccelBar(stats), KartRoster.HandlingBar(stats), KartRoster.DriftBar(stats), KartRoster.WeightBar(stats) };
@@ -245,7 +255,7 @@ namespace KartUnity.Game
                     bool on = c.r == GameSession.Paint.r && c.g == GameSession.Paint.g && c.b == GameSession.Paint.b;
                     if (on) GameUi.Fill(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), GameUi.Ink, 8);
                     GameUi.Fill(r, c, 6);
-                    if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); }
+                    if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); KartAudio.PlayUiClick(); }
                 }
             }
             else GameUi.Text(new Rect(px, yc, pw, 26), "차체 색은 기본 카트에서 바꿀 수 있습니다", 13, GameUi.Muted);
@@ -266,7 +276,7 @@ namespace KartUnity.Game
                 GameUi.Text(new Rect(r.x, r.y + 39, r.width, 24), compact ? (i + 1).ToString("00") : courses[i].name,
                     compact ? 14 : courses.Length > 5 ? 11 : 13,
                     on ? Color.white : GameUi.Ink, true, TextAnchor.MiddleCenter);
-                if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); }
+                if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Course = courses[i].id; GameSession.Save(); KartAudio.PlayUiSelect(); }
             }
 
             // Options for the selected mode.
@@ -278,7 +288,7 @@ namespace KartUnity.Game
                 for (int i = 0; i < lapChoices.Length; i++)
                 {
                     bool on = GameSession.Laps == lapChoices[i];
-                    if (GameUi.Button(new Rect(px + 80 + i * 52, yo + 1, 46, 28), lapChoices[i].ToString(), on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 15)) { GameSession.Laps = lapChoices[i]; GameSession.Save(); }
+                    if (GameUi.Button(new Rect(px + 80 + i * 52, yo + 1, 46, 28), lapChoices[i].ToString(), on ? GameUi.Ink : GameUi.Card, on ? Color.white : GameUi.Ink, 15)) { GameSession.Laps = lapChoices[i]; GameSession.Save(); KartAudio.PlayUiClick(); }
                 }
                 GameUi.Text(new Rect(px + 246, yo, 50, 30), "CPU", 15, GameUi.Ink, true);
                 for (int i = 0; i < 4; i++)
@@ -292,6 +302,7 @@ namespace KartUnity.Game
                         if (i == 3) GameSession.Mode = GameMode.TimeAttack;
                         else { GameSession.CpuLevel = i; if (GameSession.Mode == GameMode.TimeAttack) GameSession.Mode = GameMode.Solo; }
                         GameSession.Save();
+                        KartAudio.PlayUiClick();
                     }
                 }
             }
@@ -300,6 +311,7 @@ namespace KartUnity.Game
             if (GameUi.Button(new Rect(px, panel.yMax - 66, pw, 50), $"출발   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 22)) StartRace();
             GameUi.Text(new Rect(36, H - 26, 560, 22), $"{ModeNote(GameSession.Mode)}{(GameSession.Mode == GameMode.TimeAttack ? $" · 최고 {GameUi.Time(GameSession.BestRace(GameSession.Course, GameSession.Laps))}" : "")}   ·   A / D 회전   ·   Tab 모드   ·   F1 조작법", 13, GameUi.Muted);
             if (showControls) DrawControls();
+            if (showSound) showSound = KartAudioUi.DrawModal(W, H);
         }
 
         void DrawControls()
@@ -324,7 +336,7 @@ namespace KartUnity.Game
                 for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 110 + i * 46, 230, 30), rows[i, c], 15, GameUi.Ink, c == 0);
             GameUi.Text(new Rect(r.x + 30, r.yMax - 80, 740, 24), "드리프트: 꺾으며 누르다 떼면 부스트 · 출발 대시: GO 직전에 가속 (너무 이르면 헛바퀴) · 슬립스트림: 앞 카트 뒤 1초", 13, GameUi.Muted);
             GameUi.Text(new Rect(r.x + 30, r.yMax - 52, 740, 24), "아이템: 대시 · 버블 · 꿀 · 물풍선 · 로켓 사탕 · 먹구름 · 트리플 대시 — 뒤처질수록 강한 아이템", 13, GameUi.Muted);
-            if (GameUi.Button(new Rect(r.xMax - 130, r.y + 22, 100, 34), "닫기", GameUi.Ink, Color.white, 15)) showControls = false;
+            if (GameUi.Button(new Rect(r.xMax - 130, r.y + 22, 100, 34), "닫기", GameUi.Ink, Color.white, 15)) { showControls = false; KartAudio.PlayUiBack(); }
         }
     }
 }

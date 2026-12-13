@@ -1,4 +1,5 @@
 using UnityEngine;
+using KartUnity.Audio;
 using V=UnityEngine.Vector3;
 using static UnityEngine.Mathf;
 
@@ -43,6 +44,13 @@ namespace KartUnity.Courses
             if(spin) Spin(1.5f,.35f);
             else { dragTime=1.2f; Speed=Min(Speed,topSpeed*.6f); }
             Hit(spin?"등롱에 걸렸다!":"바위에 부딪혔다!",spin?StarColor:CloudColor,.42f);
+            if(humanInput)
+            {
+                KartAudio.PlaySfx(KartAudio.Clips?.propHit, 0.92f);
+                if(spin) KartAudio.PlaySfx(KartAudio.Clips?.itemSpinOut, 0.68f);
+                KartAudio.PlayDriverVoice(driverIndex, "hit", 1, 1.8f);
+            }
+            else KartAudio.PlaySfxWorld(KartAudio.Clips?.propHit, transform.position, 0.65f);
             immunity=(spin?1.5f:1.2f)+1;
         }
 
@@ -83,6 +91,7 @@ namespace KartUnity.Courses
                 StarGates++;
                 Boost(.8f,topSpeed*.2f,topSpeed);
                 fovKick=Max(fovKick,3);
+                if(humanInput) KartAudio.PlaySfx(KartAudio.Clips?.starGate, 0.90f, 1.0f + i * 0.06f, 0.02f);
             }
         }
 
@@ -109,7 +118,11 @@ namespace KartUnity.Courses
             if(Airborne)
             {
                 trickTime+=dt;
-                if(press && trickTime<=.23f && !Spinning) trick=true;
+                if(press && trickTime<=.23f && !Spinning && !trick)
+                {
+                    trick=true;
+                    if(humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartTrick, 0.80f, 1.04f, 0.04f);
+                }
                 return;
             }
             if(wasFlying && trick && !Spinning && Speed>0)
@@ -117,7 +130,11 @@ namespace KartUnity.Courses
                 CleanLandings++;
                 Boost(.4f,topSpeed*.2f,4f);
                 fovKick=Max(fovKick,4);
-                if(humanInput) Flash("착지 부스트!",StarColor,.65f);
+                if(humanInput)
+                {
+                    Flash("착지 부스트!",StarColor,.65f);
+                    KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
+                }
             }
             trick=false;
             trickTime=0;

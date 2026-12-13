@@ -17,9 +17,13 @@ public static class GameBuild
         PlayerSettings.productName = "Cart Game"; PlayerSettings.runInBackground = true;   // online peers keep running when the window loses focus
         try
         {
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, locationPathName = PlayerPath, target = BuildTarget.StandaloneWindows64, options = BuildOptions.None });
+            // -kart-build-out <path.exe>: a test build somewhere else, leaving Builds/CartGame (the release source) alone.
+            var args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-kart-build-out");
+            string path = at >= 0 && at + 1 < args.Length ? args[at + 1] : PlayerPath;
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, locationPathName = path, target = BuildTarget.StandaloneWindows64, options = BuildOptions.None });
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed: " + report.summary.result);
-            Debug.Log($"GAME_BUILD_OK {PlayerPath} {report.summary.totalSize / (1024f * 1024f):0.0} MB");
+            Debug.Log($"GAME_BUILD_OK {path} {report.summary.totalSize / (1024f * 1024f):0.0} MB");
         }
         finally { PlayerSettings.productName = previousName; PlayerSettings.runInBackground = previousBackground; AssetDatabase.SaveAssets(); }
     }

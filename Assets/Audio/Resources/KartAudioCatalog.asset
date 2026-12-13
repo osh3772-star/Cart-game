@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 280ade04d40f9ef4e84ccaaffa98c9e8, type: 3}
+  m_Name: KartAudioCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Audio.KartAudioCatalog
+  bgmMenu: {fileID: 8300000, guid: ef8ffa0be7a3a4a4799adcf0b968908e, type: 3}
+  bgmLobby: {fileID: 8300000, guid: 26d3ea622947d48458a1d617824bffad, type: 3}
+  bgmResults: {fileID: 8300000, guid: a4d54761784b67149877f5011ba1bc13, type: 3}
+  bgmCourses:
+  - {fileID: 8300000, guid: a335eddf5c974cd4fbbac02225d4eee8, type: 3}
+  - {fileID: 8300000, guid: 4e21cd401da766a4ab6a8f34c90b205f, type: 3}
+  - {fileID: 8300000, guid: aa43d7ef13ec6844fa9d0abe0222375c, type: 3}
+  - {fileID: 8300000, guid: 049b5192dcff08445bd5873b652fb632, type: 3}
+  - {fileID: 8300000, guid: c11e7a1d23ae9b345913d484189d15b9, type: 3}
+  - {fileID: 8300000, guid: 63f0a450b306d7c4fa5e583cbdb62c18, type: 3}
+  - {fileID: 8300000, guid: 7d8f7958d9abdfe498dabf7120ca8d20, type: 3}
+  - {fileID: 8300000, guid: cc05f5afaa5b10842960e5e64a93598d, type: 3}
+  - {fileID: 8300000, guid: 8d087c1ef4faa8547bc08f8ce3645e30, type: 3}
+  - {fileID: 8300000, guid: bec9739ca6f9324468c979ebe037a9bd, type: 3}
+  uiClick: {fileID: 8300000, guid: a4bc535cbc03a624baca7d8688467f0b, type: 3}
+  uiSelect: {fileID: 8300000, guid: 0ef97870a546de4488d892d24423c555, type: 3}
+  uiStart: {fileID: 8300000, guid: 472ad4628a7153043a04dbfb7c2a5096, type: 3}
+  uiBack: {fileID: 8300000, guid: 23afa02a7d1526a408954b4a7531b617, type: 3}
+  countdownTick: {fileID: 8300000, guid: 71a90bffef7849240a2a2bb6802c6b89, type: 3}
+  countdownGo: {fileID: 8300000, guid: e0e67093a76c0784d980c4d6be9f72fe, type: 3}
+  raceLap: {fileID: 8300000, guid: fe4299e064f5b294aa2f5cc5e8b3f37c, type: 3}
+  raceFinalLap: {fileID: 8300000, guid: d4ffd20425811f242a2837862d19c574, type: 3}
+  raceFinishWin: {fileID: 8300000, guid: 84fe787ee9cb6b1459a95e24b850ede8, type: 3}
+  raceFinishLose: {fileID: 8300000, guid: d39f1ca77e19ae74b96946ab51ad333b, type: 3}
+  raceNewRecord: {fileID: 8300000, guid: aeec434bce531db489f30bd5bd21d648, type: 3}
+  kartEngineLoop: {fileID: 8300000, guid: e4f3c644141a3504f80fd9c929bb1ac6, type: 3}
+  kartDriftLoop: {fileID: 8300000, guid: d4cced38c672f1743975ec01d9e6d60d, type: 3}
+  kartOffroadLoop: {fileID: 8300000, guid: 838295a69f5d6ce4a9ad402b98359478, type: 3}
+  kartRocketLoop: {fileID: 8300000, guid: 823cd00f73e931a429b220d3b4f09d20, type: 3}
+  kartGlideLoop: {fileID: 8300000, guid: 966fa36fbf09dd04aa41306b173afa93, type: 3}
+  kartSlipstreamLoop: {fileID: 8300000, guid: e1b9d5b8916fb2f47897d0fb7b26f2a6, type: 3}
+  itemRouletteLoop: {fileID: 8300000, guid: 52e6e3ba50adac94590125e4484a9022, type: 3}
+  kartHop: {fileID: 8300000, guid: 85a7c7aad6fe10b45b6b4e1c4be20b63, type: 3}
+  driftTier1: {fileID: 8300000, guid: 6bbf5c51f7fc9da49ab50b6639d05d9c, type: 3}
+  driftTier2: {fileID: 8300000, guid: 262ca67a3923f2a4da8b70251d6d4c7d, type: 3}
+  driftTier3: {fileID: 8300000, guid: 65c8b9958abbc894da9808c00efd6c80, type: 3}
+  boostMini: {fileID: 8300000, guid: ce9e1a8f37273a141bc1e625d2823ab1, type: 3}
+  boostPad: {fileID: 8300000, guid: e317dad8890930945b92831a586adf08, type: 3}
+  startStall: {fileID: 8300000, guid: 1a5a11e1323d9aa4c8c606075e0399b3, type: 3}
+  kartBump: {fileID: 8300000, guid: 026905bd3045b784c95b60bd9eaf863e, type: 3}
+  kartTrick: {fileID: 8300000, guid: 5064360e57490a14c814bee9b584c003, type: 3}
+  starGate: {fileID: 8300000, guid: 93aa8f8bf161bfe4d9c6e61f844d1c1d, type: 3}
+  waterSplash: {fileID: 8300000, guid: 9b74563d0b8767847b031095249d8600, type: 3}
+  propHit: {fileID: 8300000, guid: 82e227ca2df61e848b317996f1ea52d5, type: 3}
+  itemPickup: {fileID: 8300000, guid: 5a4c8e14c3b225e498566309f14323b3, type: 3}
+  itemRouletteDone: {fileID: 8300000, guid: 636557f744e74a2438ba766578baa93f, type: 3}
+  itemBubbleOn: {fileID: 8300000, guid: b62016f6c1478334e903fd3d92b677e2, type: 3}
+  itemBubbleBlock: {fileID: 8300000, guid: ff70a0c747109c94286318d86c4a393f, type: 3}
+  itemHoneyDrop: {fileID: 8300000, guid: 7f3c1bb17a0c82140942b241ce3f4be3, type: 3}
+  itemHoneyHit: {fileID: 8300000, guid: fb2e580e9a0ede042b160bf4c5be7819, type: 3}
+  itemBalloonThrow: {fileID: 8300000, guid: b4664faeead85184d944e5a3a4a77ed8, type: 3}
+  itemBalloonHit: {fileID: 8300000, guid: 2fae34f0352a7c0459f8cd934c9ecafc, type: 3}
+  itemRocketStart: {fileID: 8300000, guid: 690bcddafa47184429b8e643603b3076, type: 3}
+  itemCloudCast: {fileID: 8300000, guid: a2de67d22cc0db44aba224148b6dc1d3, type: 3}
+  itemSpinOut: {fileID: 8300000, guid: 4fe09baee997a554f9ba58791b41b4b1, type: 3}
+  lobbyJoin: {fileID: 8300000, guid: 3d442e16fed67944da728560b487a8b1, type: 3}
+  lobbyShutter: {fileID: 8300000, guid: 59fe2a277a16f294fbe0aafbd788abac, type: 3}

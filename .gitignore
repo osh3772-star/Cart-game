@@ -53,6 +53,11 @@ Thumbs.db
 /Assets/StreamingAssets/relay.txt
 /Assets/StreamingAssets/relay.txt.meta
 
+# Lobby voice clips: extracted from broadcast audio, copied in per PC by the design folder's
+# voice-pack/export_lobby_voice.ps1 (docs/lobby-interactions.md). Never published with the repo.
+/Assets/StreamingAssets/lobby-voice/
+/Assets/StreamingAssets/lobby-voice.meta
+
 # Python
 __pycache__/
 

@@ -80,16 +80,16 @@
 <button class="imgbtn" id="accel"><img src="assets/pedal_accel.png" alt=""><span class="label">가속</span></button>
 <div id="turn">휴대폰을 가로로 돌려 주세요<br>핸들처럼 기울이면 조향됩니다</div>
 
+<script src="lobby.js"></script><!-- Pad: page language (ko/ja) and the waiting-room buttons -->
 <script>
 'use strict';
 // Spec: tilt full lock at ±22°, dead zone 0.07, hold buttons, 30 Hz input, centre reset, steering invert,
 // on-screen ◀ ▶ fallback. Added: drag the wheel to steer when the phone has no usable tilt sensor.
 const FULL_LOCK = 22, DEAD = 0.07, WHEEL_SHOW = 80, SEND_HZ = 30;
-const ITEM_NAMES = { dash: '대시', bubble: '버블', honey: '꿀', balloon: '물풍선', rocket: '로켓 사탕', cloud: '먹구름', tripledash: '트리플 대시' };
 const $ = id => document.getElementById(id);
 const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
-let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false;
+let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', status = [false, 'connecting'];
 $('invert').classList.toggle('on', invert);
 
 function bindHold(id, key, onPress) {
@@ -154,26 +154,32 @@ function steer() {
 }
 
 function connect() {
-  setStatus(false, '연결 중…');
+  setStatus(false, 'connecting');
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'controller', ui: 'course03-v2' }));
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'welcome') { slot = m.slot; setStatus(true, '연결됨 · P' + slot); }
+    if (m.type === 'welcome') { slot = m.slot; setStatus(true, 'connected', slot); }
+    if (m.type === 'lobby') { Pad.lobby.show(m); return; }   // the game's waiting room: interaction buttons
     if (m.type === 'state') {
+      Pad.lobby.hide();
       const ready = !!m.itemReady;
       if (ready && !itemReady) navigator.vibrate?.([20, 40, 20]);
       itemReady = ready;
       $('itemImg').src = ready ? 'assets/btn_item.png' : 'assets/btn_item_disabled.png';
       $('item').classList.toggle('ready', ready);
-      $('itemLabel').textContent = m.item === 'rolling' ? '뽑는 중…' : ready ? (ITEM_NAMES[m.item] || '아이템') : '아이템';
+      itemName = m.item === 'rolling' ? 'rolling' : ready ? m.item : '';
+      showItemName();
       $('drift').className = 'imgbtn' + (held.drift ? ' held' : '') + (m.drift ? ' t' + m.drift : '');
     }
   };
-  ws.onclose = () => { slot = 0; setStatus(false, '끊김 · 다시 연결 중'); setTimeout(connect, 1000); };
+  ws.onclose = () => { slot = 0; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
   ws.onerror = () => ws.close();
 }
-function setStatus(on, text) { $('dot').classList.toggle('on', on); $('status').textContent = text; }
+function setStatus(on, key, n) { status = [on, key, n]; $('dot').classList.toggle('on', on); $('status').textContent = Pad.t(key, n); }
+function showItemName() { $('itemLabel').textContent = itemName === 'rolling' ? Pad.t('rolling') : itemName ? Pad.item(itemName) : Pad.t('item'); }
+Pad.lobby.bind(msg => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); });
+Pad.onChange(() => { setStatus(...status); showItemName(); onFullscreenChange(); });
 
 setInterval(() => {
   const s = steer();
@@ -204,12 +210,13 @@ function exitFullscreen() {
 }
 function onFullscreenChange() {
   const on = !!fsElement();
-  $('fs').textContent = on ? '창 모드' : '전체화면';
+  $('fs').textContent = Pad.t(on ? 'windowed' : 'fullscreen');
   $('fs').classList.toggle('on', on);
   if (on) screen.orientation?.lock?.('landscape').catch(() => {});
   fit();
 }
 $('fs').hidden = !fsCan;
+$('fs').textContent = Pad.t('fullscreen');
 $('fs').addEventListener('click', () => {
   fsAuto = !fsElement();
   localStorage.setItem('c03.fs', fsAuto ? '1' : '0');
