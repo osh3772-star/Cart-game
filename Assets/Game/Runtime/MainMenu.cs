@@ -20,156 +20,9 @@ namespace KartUnity.Game
     //     featuring live stat comparison, voice playback, waiting-room 6-key emotes, personal bests & direct equip/launch!
     public class MainMenu : MonoBehaviour
     {
-        Transform titleStage;
-        Camera titleCam;
-        RenderTexture titleView;
-        readonly GarageRig[] paradeRigs = new GarageRig[4];
-        readonly Vector3[] paradeRestPos = new Vector3[4];
-        readonly Vector3[] paradePilotRest = new Vector3[4];
-        static readonly int[] ParadeVehicles = { 0, 1, 3, 6 };
-        static readonly Color32[] ParadePaints =
-        {
-            new Color32(247, 168, 184, 255), new Color32(121, 195, 251, 255),
-            new Color32(153, 192, 135, 255), new Color32(252, 227, 138, 255)
-        };
-
-
-        static bool titleDismissed;
-        bool showingTitle;
-        int titleSceneIdx;
-        float titleSceneTimer;
-        Texture2D titleBgCur, titleBgPrev, titleLogo;
-        void BuildTitleParade()
-        {
-            if (Application.isBatchMode || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
-            titleStage = new GameObject("Title parade stage").transform;
-            titleStage.position = new Vector3(0f, 540f, 0f);
-            titleCam = new GameObject("Title parade camera").AddComponent<Camera>();
-            titleCam.transform.SetParent(titleStage, false);
-            titleCam.clearFlags = CameraClearFlags.SolidColor;
-            titleCam.backgroundColor = new Color(0, 0, 0, 0);
-            titleCam.fieldOfView = 30f;
-            titleCam.nearClipPlane = 0.2f;
-            titleCam.farClipPlane = 40f;
-            titleCam.allowHDR = false;
-            titleView = new RenderTexture(1600, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
-            titleCam.targetTexture = titleView;
-
-            float[] xs = { -3.15f, -1.08f, 1.08f, 3.15f };
-            float[] zs = { 0.45f, -0.35f, -0.35f, 0.45f };
-            float[] yaws = { 26f, 10f, -10f, -26f };
-            for (int i = 0; i < 4; i++)
-            {
-                if (!catalog) continue;
-                var rig = catalog.Spawn(i, ParadeVehicles[i], titleStage);
-                if (!rig) continue;
-                rig.transform.localPosition = new Vector3(xs[i], 0f, zs[i]);
-                rig.transform.localRotation = Quaternion.Euler(0f, yaws[i], 0f);
-                rig.SetBodyColor(ParadePaints[i]);
-                paradeRigs[i] = rig;
-                paradeRestPos[i] = rig.transform.localPosition;
-                paradePilotRest[i] = rig.pilot ? rig.pilot.transform.localPosition : Vector3.zero;
-            }
-        }
-
-        void LoadTitleBackdrop(int nextIdx)
-        {
-            var list = CourseCatalog.Courses;
-            titleBgPrev = titleBgCur;
-            titleSceneIdx = (nextIdx + list.Length) % list.Length;
-            titleBgCur = Resources.Load<Texture2D>("Scenery/" + list[titleSceneIdx].id);
-            if (!titleBgCur && coursePreviews != null && titleSceneIdx < coursePreviews.Length)
-                titleBgCur = coursePreviews[titleSceneIdx];
-            titleSceneTimer = 0f;
-        }
-
-        void UpdateTitle(float dt)
-        {
-            titleSceneTimer += dt;
-            if (titleSceneTimer >= 7.5f) LoadTitleBackdrop(titleSceneIdx + 1);
-
-            if (titleCam && titleStage)
-            {
-                float t = Time.unscaledTime;
-                float angle = Mathf.Sin(t * 0.22f) * 6f * Mathf.Deg2Rad;
-                float camDist = 9.5f;
-                Vector3 focus = titleStage.position + new Vector3(0f, 0.80f, 0f);
-                titleCam.transform.position = focus + new Vector3(Mathf.Sin(angle) * camDist, 2.05f + 0.12f * Mathf.Sin(t * 0.6f), Mathf.Cos(angle) * camDist);
-                titleCam.transform.LookAt(focus);
-
-                int activeHopper = Mathf.FloorToInt(t / 2.2f) % 4;
-                float hopPhase = Mathf.Repeat(t, 2.2f);
-                for (int i = 0; i < 4; i++)
-                {
-                    var rig = paradeRigs[i];
-                    if (!rig) continue;
-                    float bob = 0.03f * Mathf.Sin(t * 2.5f + i * 1.4f);
-                    rig.transform.localPosition = paradeRestPos[i] + Vector3.up * bob;
-                    if (rig.pilot)
-                    {
-                        float extraY = (i == activeHopper && hopPhase < 0.42f) ? 0.24f * 4f * (hopPhase / 0.42f) * (1f - hopPhase / 0.42f) : 0f;
-                        rig.pilot.transform.localPosition = paradePilotRest[i] + Vector3.up * extraY;
-                    }
-                    rig.Tick(2.5f, Mathf.Sin(t * 0.85f + i * 1.1f) * 0.42f, dt);
-                }
-            }
-
-
-            if (Input.GetKeyDown(KeyCode.Escape)) Application.Quit();
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) ||
-                Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) ||
-                Input.GetKeyDown(KeyCode.JoystickButton7)) OpenGarage();
-        }
-
-        void OpenGarage()
-        {
-            showingTitle = false;
-            titleDismissed = true;
-            if (titleStage) Destroy(titleStage.gameObject);
-            if (titleCam) titleCam.targetTexture = null;
-            if (titleView) { titleView.Release(); Destroy(titleView); }
-            titleBgCur = titleBgPrev = null;
-            studio.enabled = true;
-            KartAudio.PlayUiStart();
-        }
-
-        void DrawTitle()
-        {
-            float t = Time.unscaledTime;
-            var bg = new Rect(-28 + 22 * Mathf.Sin(t * .2f), -16, W + 56, H + 32);
-            float fade = Mathf.Clamp01(titleSceneTimer / 1.1f);
-            if (titleBgPrev && fade < 1) GUI.DrawTexture(bg, titleBgPrev, ScaleMode.ScaleAndCrop, false);
-            if (titleBgCur)
-            {
-                GUI.color = new Color(1, 1, 1, titleBgPrev ? fade : 1);
-                GUI.DrawTexture(bg, titleBgCur, ScaleMode.ScaleAndCrop, true);
-                GUI.color = Color.white;
-            }
-            float y = 8 + Mathf.Sin(t * 2f) * 5;
-            if (titleLogo) GUI.DrawTexture(new Rect(290, y, 700, 302), titleLogo, ScaleMode.ScaleToFit);
-            GameUi.Fill(new Rect(526, y + 242, 228, 48), GameUi.Ink, 24);
-            GameUi.Text(new Rect(526, y + 240, 228, 48), "ちいカート", 28, Color.white, true, TextAnchor.MiddleCenter);
-            var parade = new Rect(0, 189, W, 525);
-            for (int i = 0; i < paradeRigs.Length; i++)
-            {
-                var rig = paradeRigs[i];
-                if (!rig || !titleCam) continue;
-                Vector3 at = titleCam.WorldToViewportPoint(rig.transform.position);
-                float sx = parade.center.x + (at.x - .5f) * parade.height * titleCam.aspect;
-                float sy = parade.yMax - at.y * parade.height;
-                GUI.DrawTexture(new Rect(sx - 114, sy - 23, 228, 46), shadow);
-            }
-            if (titleView) GUI.DrawTexture(parade, titleView, ScaleMode.ScaleToFit, true);
-            var start = new Rect(454, 609 + Mathf.Sin(t * 3) * 3, 372, 68);
-            GameUi.Fill(new Rect(start.x-4, start.y-4, start.width+8, start.height+12), GameUi.Ink, 40);
-            GameUi.Fill(start, GameUi.Sun, 34);
-            GameUi.Text(start, GameLoc.T("시작하기   ▶", "スタート   ▶"), 30, GameUi.Ink, true, TextAnchor.MiddleCenter);
-            if (GUI.Button(new Rect(0,0,W,H), GUIContent.none, GUIStyle.none)) OpenGarage();
-        }
-
         public GarageCatalog catalog;
-        public Texture2D[] driverIcons = new Texture2D[KartRoster.DriverNames.Length];
-        public Texture2D[] vehicleIcons = new Texture2D[KartRoster.VehicleNames.Length];
+        public Texture2D[] driverIcons = new Texture2D[4];
+        public Texture2D[] vehicleIcons = new Texture2D[8];
         public Texture2D[] coursePreviews;
 
         const float W = 1280f, H = 720f;
@@ -286,17 +139,17 @@ namespace KartUnity.Game
 
         static string DrivingTip(string course) => course switch
         {
-            "course01" => GameLoc.T("오른쪽 편지를 받아 왼쪽 우체통에 배달하세요.", "右の手紙を拾って左のポストに届けましょう。"),
-            "course02" => GameLoc.T("물속에서 파란 물살을 29m 이상 따라가면 가속해요.", "水中で青い水流を29m以上たどると加速します。"),
-            "course03" => GameLoc.T("두 곳의 단풍길에서 드리프트해 열쇠를 모으세요.", "2か所の紅葉道でドリフトして鍵を集めましょう。"),
-            "course04" => GameLoc.T("개울에 잠수하면 오른쪽 비눗방울로 보호막을 얻어요.", "小川に潜ると右のシャボン玉でバリアを得られます。"),
-            "course05" => GameLoc.T("움직이는 바위 옆을 아슬아슬하게 지나가면 가속해요.", "動く岩のすぐそばをすり抜けると加速します。"),
-            "course06" => GameLoc.T("오른쪽에서 활공하거나 왼쪽 아이템을 노려 보세요.", "右から滑空するか、左のアイテムを狙ってみましょう。"),
-            "course07" => GameLoc.T("건반을 지날 때마다 드리프트 키를 한 번씩 누르세요.", "鍵盤を通るたびにドリフトキーを1回ずつ押しましょう。"),
-            "course08" => GameLoc.T("활공 중 오른쪽, 왼쪽 순서로 별 고리를 통과하세요.", "滑空中、右・左の順に星リングをくぐりましょう。"),
-            "course09" => GameLoc.T("오른쪽 데크는 바람개비, 왼쪽 길은 아이템이 있어요.", "右のデッキは風車、左の道にはアイテムがあります。"),
-            "course10" => GameLoc.T("세 번의 낙하마다 뜨자마자 드리프트 키를 누르세요.", "3回の落下ごとに浮いた瞬間にドリフトキーを押しましょう。"),
-            "course11" => GameLoc.T("물속 진주를 챙긴 뒤 하늘의 조개 고리를 통과하세요.", "水中の真珠を取ってから空の貝リングをくぐりましょう。"),
+            "course01" => "오른쪽 편지를 받아 왼쪽 우체통에 배달하세요.",
+            "course02" => "물속에서 파란 물살을 29m 이상 따라가면 가속해요.",
+            "course03" => "두 곳의 단풍길에서 드리프트해 열쇠를 모으세요.",
+            "course04" => "개울에 잠수하면 오른쪽 비눗방울로 보호막을 얻어요.",
+            "course05" => "움직이는 바위 옆을 아슬아슬하게 지나가면 가속해요.",
+            "course06" => "오른쪽에서 활공하거나 왼쪽 아이템을 노려 보세요.",
+            "course07" => "건반을 지날 때마다 드리프트 키를 한 번씩 누르세요.",
+            "course08" => "활공 중 오른쪽, 왼쪽 순서로 별 고리를 통과하세요.",
+            "course09" => "오른쪽 데크는 바람개비, 왼쪽 길은 아이템이 있어요.",
+            "course10" => "세 번의 낙하마다 뜨자마자 드리프트 키를 누르세요.",
+            "course11" => "물속 진주를 챙긴 뒤 하늘의 조개 고리를 통과하세요.",
             _ => ""
         };
 
