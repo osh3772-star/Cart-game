@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text;
 using UnityEngine;
 using KartUnity.Audio;
 using KartUnity.Game;
@@ -90,14 +88,30 @@ namespace KartUnity.Online
                     shadow.SetPixel(x, y, new Color(.02f, .12f, .16f, .28f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1f, r)))));
                 }
             shadow.Apply();
-            // Clips are small (under 100 kB each): read them all now so the first press does not hitch.
+            // Clips are small (under 180 kB each): read them all now so the first press does not hitch.
+            KartAudio.VoiceLangChanged += OnVoiceLangChanged;
+            PreloadClips();
+        }
+
+        void PreloadClips()
+        {
             for (int d = 0; d < 4; d++)
                 for (int k = 0; k < LobbyEmotes.Keys; k++)
                     foreach (var name in LobbyEmotes.Get(d, k).clips) Clip(name);
         }
 
+        void OnVoiceLangChanged()
+        {
+            if (voice && voice.isPlaying) voice.Stop();
+            VoiceIsHuman = false;
+            foreach (var c in clips.Values) if (c) Destroy(c);
+            clips.Clear();
+            if (visuals) PreloadClips();
+        }
+
         void OnDestroy()
         {
+            KartAudio.VoiceLangChanged -= OnVoiceLangChanged;
             if (picture) picture.Release();
             if (shadow) Destroy(shadow);
             foreach (var c in clips.Values) if (c) Destroy(c);
@@ -177,7 +191,10 @@ namespace KartUnity.Online
                     voice.time = Mathf.Clamp(e.clipStart, 0f, Mathf.Max(0f, clip.length - .05f));
                     voice.Play();
                     float playLen = (clip.length - e.clipStart) / Mathf.Max(0.5f, voice.pitch);
-                    KartAudio.DuckBgm(Mathf.Min(playLen + .2f, 4f), -6.5f);
+                    if (e.motion == LobbyMotion.Rap)
+                        KartAudio.DuckBgm(Mathf.Min(playLen + .25f, 5.2f), -19f);
+                    else
+                        KartAudio.DuckBgm(Mathf.Min(playLen + .2f, 4f), -6.5f);
                     length = Mathf.Max(length, Mathf.Min(playLen + .2f, 6f));
                 }
             }
@@ -316,9 +333,9 @@ namespace KartUnity.Online
                     p.scale.y = 1f - .14f * c + .2f * up; p.scale.x = p.scale.z = 1f + .07f * c - .06f * up; p.euler.x = -7f * up;
                     Hop(t, .25f, .32f, .25f, ref p); break;
                 }
-                case LobbyMotion.Rap:       // on the beat (about 111 bpm): bounce, twist, step
+                case LobbyMotion.Rap:       // on the official OST beat (~100 bpm): bounce, twist, step
                 {
-                    float beat = t * 1.85f;
+                    float beat = t * 1.67f;
                     p.pos.y = .07f * Mathf.Abs(Mathf.Sin(Mathf.PI * beat)) * k; p.pos.x = .08f * Mathf.Sin(Mathf.PI * beat * .5f) * k;
                     p.euler.y = 18f * Mathf.Sin(Mathf.PI * beat * .5f) * k; p.euler.z = 6f * Mathf.Sin(Mathf.PI * beat) * k; break;
                 }
@@ -390,7 +407,7 @@ namespace KartUnity.Online
                 var column = new Rect(view.x + view.width * i / Columns, view.y, view.width / Columns, view.height);
                 DrawFx(seat, column, head, t, s);
                 float fade = Mathf.Clamp01((seat.length + .4f - t) / .3f) * Mathf.Clamp01(t / .08f);
-                DrawBubble(column, head, seat.emote.line, fade, s, t);
+                DrawBubble(column, head, seat.emote.ActiveLine, fade, s, t);
             }
         }
 
@@ -513,46 +530,14 @@ namespace KartUnity.Online
         // ------------------------------------------------------------------ voice clips
         AudioClip Clip(string name)
         {
-            if (clips.TryGetValue(name, out var known)) return known;
+            string key = KartAudio.VoiceLang + "/" + name;
+            if (clips.TryGetValue(key, out var known)) return known;
             AudioClip clip = null;
-            string path = Path.Combine(Application.streamingAssetsPath, "lobby-voice", name + ".wav");
-            try { clip = LoadWav(path, name); }
-            catch (Exception e) { Debug.LogWarning($"[Lobby] voice {name}: {e.Message}"); }
-            if (!clip) Debug.Log($"[Lobby] no voice clip {name} (StreamingAssets/lobby-voice): that key only moves");
-            clips[name] = clip;
-            return clip;
-        }
-
-        // PCM wav (8/16/24/32-bit, or 32-bit float), any rate and channel count.
-        static AudioClip LoadWav(string path, string name)
-        {
-            if (!File.Exists(path)) return null;
-            byte[] d = File.ReadAllBytes(path);
-            if (d.Length < 44 || Encoding.ASCII.GetString(d, 0, 4) != "RIFF" || Encoding.ASCII.GetString(d, 8, 4) != "WAVE") return null;
-            int pos = 12, format = 0, channels = 0, rate = 0, bits = 0, dataAt = -1, dataLength = 0;
-            while (pos + 8 <= d.Length)
-            {
-                string id = Encoding.ASCII.GetString(d, pos, 4);
-                int length = BitConverter.ToInt32(d, pos + 4), body = pos + 8;
-                if (id == "fmt ") { format = BitConverter.ToUInt16(d, body); channels = BitConverter.ToInt16(d, body + 2); rate = BitConverter.ToInt32(d, body + 4); bits = BitConverter.ToInt16(d, body + 14); }
-                else if (id == "data") { dataAt = body; dataLength = Math.Min(length, d.Length - body); break; }
-                pos = body + length + (length & 1);
-            }
-            int width = bits / 8;
-            if (dataAt < 0 || channels < 1 || rate < 1 || width < 1) return null;
-            int frames = dataLength / (width * channels);
-            var samples = new float[frames * channels];
-            for (int i = 0; i < samples.Length; i++)
-            {
-                int at = dataAt + i * width;
-                samples[i] = format == 3 && bits == 32 ? BitConverter.ToSingle(d, at)
-                    : bits == 16 ? BitConverter.ToInt16(d, at) / 32768f
-                    : bits == 24 ? (d[at] | d[at + 1] << 8 | (sbyte)d[at + 2] << 16) / 8388608f
-                    : bits == 32 ? BitConverter.ToInt32(d, at) / 2147483648f
-                    : (d[at] - 128) / 128f;
-            }
-            var clip = AudioClip.Create(name, frames, channels, rate, false);
-            clip.SetData(samples, 0);
+            string path = KartAudio.ResolveVoicePath(name);
+            try { clip = path != null ? KartAudio.LoadPcmWav(path, key) : null; }
+            catch (Exception e) { Debug.LogWarning($"[Lobby] voice {key}: {e.Message}"); }
+            if (!clip) Debug.Log($"[Lobby] no voice clip {key} (StreamingAssets/lobby-voice): that key only moves");
+            clips[key] = clip;
             return clip;
         }
     }

@@ -1362,7 +1362,7 @@ namespace KartUnity.Online
 
         void DrawPause()
         {
-            var r = Panel(440, LocalPause ? 515 : 475, new Color(0, 0, 0, .35f));
+            var r = Panel(440, LocalPause ? 556 : 516, new Color(0, 0, 0, .35f));
             float x = r.x + 36, w = r.width - 72, y = r.y + 24;
             GameUi.Text(new Rect(x, y, w, 40), "일시정지", 28, GameUi.Ink, true, TextAnchor.MiddleCenter);
             if (!LocalPause) GameUi.Text(new Rect(x, y + 40, w, 22), "온라인 레이스는 멈추지 않습니다", 13, GameUi.Muted, false, TextAnchor.MiddleCenter);

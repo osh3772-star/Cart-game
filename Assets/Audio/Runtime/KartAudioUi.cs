@@ -55,13 +55,46 @@ namespace KartUnity.Audio
                 KartAudio.SetMuted(!KartAudio.Muted);
                 if (!KartAudio.Muted) KartAudio.PlayUiClick();
             }
-            return 4 * rowHeight + 44f;
+
+            float ly = my + 38f;
+            DrawVoiceLangRow(x, ly, width, 32f, playPreview: true);
+            return 4 * rowHeight + 82f;
+        }
+
+        // Reusable Korean / Japanese voice toggle row (used in Sound Settings modal, Pause menu, and Waiting Room).
+        public static bool DrawVoiceLangRow(float x, float y, float width, float height = 32f, bool playPreview = true, int previewDriver = -1)
+        {
+            bool wide = width >= 330f;
+            float labelW = wide ? 86f : 56f;
+            GameUi.Text(new Rect(x, y, labelW, height), wide ? "보이스 언어" : "보이스", 14, GameUi.Ink, true);
+
+            float bx = x + labelW + 6f;
+            float gap = 8f;
+            float bw = (width - labelW - 6f - gap) * 0.5f;
+            bool isKo = !KartAudio.IsJapanese;
+            bool changed = false;
+
+            if (GameUi.Button(new Rect(bx, y, bw, height), "한국어",
+                isKo ? GameUi.Ink : GameUi.Card, isKo ? Color.white : GameUi.Ink, 14))
+            {
+                if (!isKo) { KartAudio.SetVoiceLang(KartAudio.LangKo); changed = true; }
+                KartAudio.PlayUiClick();
+                if (playPreview) KartAudio.PlayDriverVoice(previewDriver >= 0 ? previewDriver : GameSession.Driver, "idle", 2, 0f);
+            }
+            if (GameUi.Button(new Rect(bx + bw + gap, y, bw, height), "일본어",
+                !isKo ? GameUi.Ink : GameUi.Card, !isKo ? Color.white : GameUi.Ink, 14))
+            {
+                if (isKo) { KartAudio.SetVoiceLang(KartAudio.LangJa); changed = true; }
+                KartAudio.PlayUiClick();
+                if (playPreview) KartAudio.PlayDriverVoice(previewDriver >= 0 ? previewDriver : GameSession.Driver, "idle", 2, 0f);
+            }
+            return changed;
         }
 
         // Modal dialog for MainMenu ("사운드" button). Returns false when closed.
         public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
         {
-            var r = new Rect((uiW - 500f) * 0.5f, (uiH - 360f) * 0.5f, 500f, 360f);
+            var r = new Rect((uiW - 500f) * 0.5f, (uiH - 404f) * 0.5f, 500f, 404f);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), new Color(0, 0, 0, .35f));
             GameUi.Fill(new Rect(r.x, r.y + 6, r.width, r.height), new Color(0, 0, 0, .18f), 22);
             GameUi.Fill(r, Color.white, 22);
@@ -73,7 +106,7 @@ namespace KartUnity.Audio
             if (GameUi.Button(new Rect(r.x + 32, by, 180, 38), "효과음 테스트", GameUi.Mint, GameUi.Ink, 15))
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.raceLap, 0.85f, 1f, 0f, 0f);
-                KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 1, 0f);
+                KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 2, 0f);
             }
             if (GameUi.Button(new Rect(r.xMax - 142, r.y + 22, 110, 34), "닫기", GameUi.Ink, Color.white, 15))
             {

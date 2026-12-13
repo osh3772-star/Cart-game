@@ -261,6 +261,7 @@ namespace KartUnity.Online
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), new Color(.89f, .95f, .97f, .97f));
             GameUi.Text(new Rect(40, 16, 700, 40), "대기방  ·  로컬 멀티", 28, GameUi.Ink, true);
             GameUi.Text(new Rect(40, 54, 880, 24), "휴대폰으로 QR을 찍으면 빈자리에 들어갑니다. 대기방에서는 휴대폰 버튼으로 인사하고 감정을 표현할 수 있어요.", 14, GameUi.Muted);
+            KartAudioUi.DrawVoiceLangRow(944f, 22f, 296f, 34f, playPreview: true, previewDriver: localDriver[0]);
             var card = new Rect(40, 88, 880, 382);
             DrawStageCard(card);
             int nv = KartRoster.VehicleNames.Length;
@@ -304,6 +305,8 @@ namespace KartUnity.Online
             string sub = IsHost ? "참가한 사람이 여기 나란히 섭니다. 휴대폰 컨트롤러를 연결하면 버튼으로 인사하고 감정을 표현할 수 있어요."
                        : localSlot >= 0 ? $"{laps}바퀴  ·  호스트가 시작하기를 기다리는 중..." : "레이스 진행 중: 끝나면 다음 판부터 자리에 들어갑니다";
             GameUi.Text(new Rect(40, 54, 880, 24), sub, 14, GameUi.Muted);
+            int previewDrv = localSlot >= 0 && localSlot < slots.Length ? slots[localSlot].driver : GameSession.Driver;
+            KartAudioUi.DrawVoiceLangRow(944f, 22f, 296f, 34f, playPreview: true, previewDriver: previewDrv);
             var card = new Rect(40, 88, 880, 382);
             DrawStageCard(card);
             GameUi.Text(new Rect(40, 488, 880, 22), LobbyRules + "  ·  소리는 각 PC 스피커로", 13, GameUi.Muted);

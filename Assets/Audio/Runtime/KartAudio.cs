@@ -25,11 +25,17 @@ namespace KartUnity.Audio
         const string PrefKey = "kart.audio.";
         const int SfxPoolSize = 18;
 
+        public const string LangKo = "ko";
+        public const string LangJa = "ja";
+
         public static float MasterVolume { get; private set; } = 0.88f;
         public static float BgmVolume { get; private set; } = 0.72f;
         public static float SfxVolume { get; private set; } = 0.88f;
         public static float VoiceVolume { get; private set; } = 0.95f;
         public static bool Muted { get; private set; }
+        public static string VoiceLang { get; private set; } = LangKo;
+        public static bool IsJapanese => VoiceLang == LangJa;
+        public static event Action VoiceLangChanged;
 
         public static float MasterGain => Muted ? 0f : MasterVolume * MasterVolume;
         public static float BgmGain => MasterGain * BgmVolume * BgmVolume;
@@ -78,6 +84,13 @@ namespace KartUnity.Audio
             Instance = go.AddComponent<KartAudio>();
         }
 
+        public static string NormalizeVoiceLang(string lang)
+        {
+            if (string.IsNullOrEmpty(lang)) return LangKo;
+            string s = lang.Trim().ToLowerInvariant();
+            return (s == LangJa || s == "jp" || s.StartsWith("ja")) ? LangJa : LangKo;
+        }
+
         public static void LoadPrefs()
         {
             MasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefKey + "master", 0.88f));
@@ -85,6 +98,18 @@ namespace KartUnity.Audio
             SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefKey + "sfx", 0.88f));
             VoiceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(PrefKey + "voice", 0.95f));
             Muted = PlayerPrefs.GetInt(PrefKey + "muted", 0) != 0;
+            VoiceLang = NormalizeVoiceLang(PlayerPrefs.GetString(PrefKey + "voiceLang", LangKo));
+
+            // Optional CLI override (-kart-voice-lang ko|ja) for automated testing without clobbering saved prefs.
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == "-kart-voice-lang")
+                {
+                    VoiceLang = NormalizeVoiceLang(args[i + 1]);
+                    break;
+                }
+            }
         }
 
         public static void SavePrefs()
@@ -94,6 +119,7 @@ namespace KartUnity.Audio
             PlayerPrefs.SetFloat(PrefKey + "sfx", SfxVolume);
             PlayerPrefs.SetFloat(PrefKey + "voice", VoiceVolume);
             PlayerPrefs.SetInt(PrefKey + "muted", Muted ? 1 : 0);
+            PlayerPrefs.SetString(PrefKey + "voiceLang", VoiceLang);
             PlayerPrefs.Save();
         }
 
@@ -102,6 +128,24 @@ namespace KartUnity.Audio
         public static void SetSfx(float v) { SfxVolume = Mathf.Clamp01(v); SavePrefs(); }
         public static void SetVoice(float v) { VoiceVolume = Mathf.Clamp01(v); SavePrefs(); }
         public static void SetMuted(bool m) { Muted = m; SavePrefs(); }
+
+        public static void SetVoiceLang(string lang)
+        {
+            string norm = NormalizeVoiceLang(lang);
+            if (VoiceLang == norm) return;
+            VoiceLang = norm;
+            SavePrefs();
+            Instance?.ClearVoiceCache();
+            Debug.Log($"[KartAudio] voice language switched to {VoiceLang}");
+            VoiceLangChanged?.Invoke();
+        }
+
+        void ClearVoiceCache()
+        {
+            if (voiceSource && voiceSource.isPlaying) voiceSource.Stop();
+            foreach (var c in voiceCache.Values) if (c) Destroy(c);
+            voiceCache.Clear();
+        }
 
         void Awake()
         {
@@ -283,7 +327,7 @@ namespace KartUnity.Audio
         {
             if (!Instance || Instance.headless) return;
             float linear = Mathf.Pow(10f, db / 20f);
-            Instance.duckTarget = Mathf.Min(Instance.duckTarget, Mathf.Clamp(linear, 0.15f, 1f));
+            Instance.duckTarget = Mathf.Min(Instance.duckTarget, Mathf.Clamp(linear, 0.06f, 1f));
             Instance.duckUntil = Mathf.Max(Instance.duckUntil, Time.unscaledTime + seconds);
         }
 
@@ -423,16 +467,33 @@ namespace KartUnity.Audio
             DuckBgm(Mathf.Min(pick.length + 0.15f, 3.0f), -6.5f);
         }
 
+        // Resolves StreamingAssets/lobby-voice/{VoiceLang}/{clipName}.wav, falling back to ja/ then legacy flat root.
+        public static string ResolveVoicePath(string clipName)
+        {
+            string root = Path.Combine(Application.streamingAssetsPath, "lobby-voice");
+            string file = clipName + ".wav";
+            string primary = Path.Combine(root, VoiceLang, file);
+            if (File.Exists(primary)) return primary;
+            if (VoiceLang != LangJa)
+            {
+                string jaPath = Path.Combine(root, LangJa, file);
+                if (File.Exists(jaPath)) return jaPath;
+            }
+            string legacy = Path.Combine(root, file);
+            return File.Exists(legacy) ? legacy : null;
+        }
+
         AudioClip LoadLocalVoice(string clipName)
         {
-            if (voiceCache.TryGetValue(clipName, out var cached)) return cached;
-            string path = Path.Combine(Application.streamingAssetsPath, "lobby-voice", clipName + ".wav");
-            AudioClip clip = LoadPcmWav(path, clipName);
-            voiceCache[clipName] = clip;
+            string key = VoiceLang + "/" + clipName;
+            if (voiceCache.TryGetValue(key, out var cached)) return cached;
+            string path = ResolveVoicePath(clipName);
+            AudioClip clip = path != null ? LoadPcmWav(path, key) : null;
+            voiceCache[key] = clip;
             return clip;
         }
 
-        static AudioClip LoadPcmWav(string path, string name)
+        public static AudioClip LoadPcmWav(string path, string name)
         {
             if (!File.Exists(path)) return null;
             try
