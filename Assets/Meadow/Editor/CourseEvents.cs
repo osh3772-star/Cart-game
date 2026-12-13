@@ -18,23 +18,10 @@ namespace KartUnity.Meadow
                     m.Face(At(s,left,height),At(e,left,height),At(e,right,height),At(s,right,height),tint);
                 }
             }
+            if(JumpProfile.For(n).Active) Springboard();
             switch(n)
             {
-                case 1:
-                    // A short inside line on grass. Its normal off-road drag makes it a dash decision.
-                    for(int i=0;i<66;i++)
-                    {
-                        float s=92+i*.5f;
-                        float u=Sin(PI*i/66);
-                        Lane(s,s+.5f,5.97f,7.37f,i%8<4?0xA2C75A:0xADD06B,.052f);
-                        Lane(s,s+.5f,7.37f,8.32f,0x9AC15B,.052f);
-                        if(i%10==0)
-                        {
-                            V p=At(s,6.66f+.45f*u,.084f);
-                            m.Triangle(p-Right(s)*.42f,p+t.Forward(s)*1.2f,p+Right(s)*.42f,white);
-                        }
-                    }
-                    break;
+                case 1: return;
                 case 2:
                     // White water points to the original outside panels. Pink petals lead to the inside items.
                     for(int k=0;k<9;k++)
@@ -49,9 +36,7 @@ namespace KartUnity.Meadow
                 case 3:
                     AutumnDrifts(m);
                     break;
-                case 4:
-                    Springboard();
-                    return;
+                case 4: return;
                 case 5:
                     var track=Node("Rock crossing");
                     track.SetPositionAndRotation(At(TourStage.Rock,0),Face(TourStage.Rock));

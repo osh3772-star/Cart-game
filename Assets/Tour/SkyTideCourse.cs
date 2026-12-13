@@ -12,6 +12,7 @@ namespace KartUnity.Courses
         Transform[] school;
         V[] anchors;
         Quaternion[] bearings;
+        static readonly int FinPhase=Shader.PropertyToID("_FinPhase");
 
         public static SkyTideCourse Mount(Course03Track track, TourStage stage)
         {
@@ -33,7 +34,9 @@ namespace KartUnity.Courses
         {
             bool ocean=pool && profile.Ocean;
             int count=ocean?1:pool?156:32;
-            int width=ocean?2:pool?5:17;
+            // Split launches taper over only 78 cm. Subdivide those shoulders
+            // so their rendered edge follows the height the tyres sample.
+            int width=ocean?2:pool?5:profile.Centre==0?17:41;
             var vertices=new V[(count+1)*width];
             var uv=new Vector2[vertices.Length];
             var indices=new int[count*(width-1)*6];
@@ -108,19 +111,23 @@ namespace KartUnity.Courses
         {
             var fish=Resources.Load<GameObject>("SkyTide/Tangerine");
             int count=profile.Ocean?30:18;
+            var block=new MaterialPropertyBlock();
             school=new Transform[count]; anchors=new V[count]; bearings=new Quaternion[count];
             for(int i=0;i<count;i++)
             {
                 int shoal=i/3, member=i%3;
                 float s=Lerp(profile.Start+23,profile.End-24,shoal/(count/3f-1))+member*1.23f;
                 V f=track.Forward(s);
-                float x=(shoal%2==0?1:-1)*(6.47f+.54f*member);
+                float x=(shoal%2==0?1:-1)*(7.19f+.59f*member);
                 var a=school[i]=Instantiate(fish,transform,false).transform;
-                a.GetComponentInChildren<MeshRenderer>().sharedMaterial=SkyTideRig.Enamel;
+                var paint=a.GetComponentInChildren<MeshRenderer>();
+                paint.sharedMaterial=SkyTideRig.Enamel;
+                block.SetFloat(FinPhase,1+Repeat(i*1.77f,PI*2));
+                paint.SetPropertyBlock(block);
                 float h=Min(profile.Level-.78f,track.Sample(s).y+1.92f+.64f*Sin(i*1.45f));
                 anchors[i]=track.Sample(s)+V.Cross(V.up,f).normalized*x;
                 anchors[i].y=h;
-                bearings[i]=Quaternion.LookRotation(f)*Quaternion.Euler(0,shoal%3==0?180:0,0);
+                bearings[i]=Quaternion.LookRotation(V.ProjectOnPlane(f,V.up))*Quaternion.Euler(0,shoal%3==0?180:0,0);
                 a.localScale=V.one*(member==0?1.09f:.71f);
             }
             Swim(0);
@@ -131,9 +138,15 @@ namespace KartUnity.Courses
             if(school==null) return;
             for(int i=0;i<school.Length;i++)
             {
-                float a=time*2+i;
-                school[i].SetPositionAndRotation(anchors[i]+V.up*(.21f*Sin(a))+
-                    bearings[i]*V.forward*(.7f*Sin(a*.45f)),bearings[i]*Quaternion.Euler(6*Cos(a),12*Sin(a*3),0));
+                int group=i/3;
+                float speed=.84f+.12f*Sin(group*3.2f);
+                float a=time*speed+group*2.74f-(i%3)*.38f;
+                // A staggered shoal follows a closed path. The derivative gives
+                // the heading at the turn instead of swimming backwards.
+                var offset=new V(.52f*Cos(a),.251f*Sin(a*2),1.71f*Sin(a));
+                var tangent=new V(-.52f*Sin(a),.502f*Cos(a*2),1.71f*Cos(a));
+                var swivel=Quaternion.LookRotation(tangent)*Quaternion.Euler(0,5*Sin(time*8.46f+i),9*Cos(a));
+                school[i].SetPositionAndRotation(anchors[i]+bearings[i]*offset,bearings[i]*swivel);
             }
         }
 

@@ -74,14 +74,27 @@ namespace KartUnity.Meadow
                 WaterGardens(m,lake);
                 return;
             }
-            for(int i=0;i<3;i++)
+            var shells=stage.performance.shells=new TourMotion.Oyster[3];
+            for(int i=0;i<shells.Length;i++)
             {
                 float s=148+i*15;
                 int sign=i==1?1:-1;
-                var shell=Motion("Lagoon",At(s,sign*7.16f,.42f),Face(s)*Q.Euler(0,sign*44,0),V.zero);
-                var clam=new InkMesh();
-                Scallop(clam,V.zero,1.77f);
-                Part("Clam "+i,clam,shell);
+                var mount=Node("Pearl bed "+i);
+                mount.SetPositionAndRotation(At(s,sign*7.78f,.36f),Face(s)*Q.Euler(0,sign*39,0));
+                var top=new InkMesh();
+                var basePlate=new InkMesh();
+                var pearl=new InkMesh();
+                ShellFan(top,V.zero,1.78f);
+                ShellFan(basePlate,V.zero,1.69f);
+                basePlate.Oval(new V(0,.8f,-.093f),new V(.94f,.76f,.223f),0xFFCEB6,14,7);
+                ShellPearl(pearl,V.zero,1.56f);
+                var hinge=Part("Shell base "+i,basePlate,mount);
+                hinge.localRotation=Q.Euler(-89,0,0);
+                shells[i]=new TourMotion.Oyster
+                {
+                    fan=Part("Shell hinge "+i,top,mount),
+                    pearl=Part("Shell pearl "+i,pearl,mount)
+                };
             }
             // A coral window rises through the surface. The navigable centre stays wide.
             foreach(float s in new[]{156f,186f})

@@ -7,7 +7,10 @@ namespace KartUnity.Courses
     public partial class Course03Drive
     {
         // Progress belongs to one kart. Leave shared scenery intact in split screen.
-        int touched, stamps, forestChain;
+        int touched, stamps, forestChain, trail, centred;
+        public int Shortcuts { get; private set; }
+        public int TrailMarks => trail;
+        bool enteredTrail, pageDraft;
         float currentMetres, leafMetres, furthest;
         bool closeShave;
         float openedAt;
@@ -17,7 +20,8 @@ namespace KartUnity.Courses
 
         void BeginCircuit()
         {
-            touched=stamps=forestChain=0;
+            enteredTrail=pageDraft=false;
+            centred=trail=touched=stamps=forestChain=0;
             currentMetres=leafMetres=furthest=0;
             closeShave=false;
         }
@@ -38,6 +42,12 @@ namespace KartUnity.Courses
         {
             int n=course.Tour.number;
             if(!LapStarted) return;
+            if(wasFlying && !Airborne && pageDraft)
+            {
+                // A paper gate has its own tailwind, never a trick credit.
+                pageDraft=false;
+                if(!trick && !Spinning && Speed>0) Boost(.38f,topSpeed*.12f,2);
+            }
             if(n==10 && wasFlying && !Airborne && (Spinning || Speed<=0 || !trick)) forestChain=0;
             // Only count new metres. Reversing over leaves or the current cannot farm rewards.
             float step=Distance-Max(furthest,previous);
@@ -45,6 +55,28 @@ namespace KartUnity.Courses
             furthest=Distance;
             if(Spinning) return;
             bool Cross(float at)=>previous<at && Distance>=at;
+            var cut=course.Tour.Cut;
+            if(cut.Enabled && Distance>=cut.Split && previous<=cut.Join)
+            {
+                if(Cross(cut.Split)) enteredTrail=cut.Inside(Distance,Lateral);
+                if(enteredTrail && trail<3 && Cross(cut.Gate(trail)) && Abs(Lateral-cut.X(Distance))<cut.Half-.63f &&
+                   !Airborne && (n!=11 || Submerged))
+                {
+                    trail++;
+                    if(Abs(Lateral-cut.X(Distance))<.58f) centred++;
+                    if(Application.isPlaying)
+                        Course03Fx.Burst(transform.position+Vector3.up*.5f,StarColor,6,1.6f,.2f,.25f,1.8f);
+                    if(trail==3)
+                    {
+                        Shortcuts++;
+                        float boost=n==6?1.34f:n==9?1.68f:n==1?0:n==11?.53f:.42f;
+                        // Rub a rail and the line is still shorter. Hold all
+                        // three stars under the chassis for a stronger exit.
+                        if(centred==3) boost+=.29f;
+                        if(boost>0) Boost(boost,topSpeed*.23f,(n==6 || n==9?6:3)+(centred==3?1.15f:0));
+                    }
+                }
+            }
             if(n==2)
             {
                 if(Submerged && InCurrent(Distance,Lateral)) currentMetres+=step;
@@ -87,6 +119,10 @@ namespace KartUnity.Courses
             {
                 if(trick && ++forestChain==3) Award("세 번 연속 착지!",StarColor,1.35f,6);
             }
+            // The low trail has one small acceleration strip after the pods.
+            // The boardwalk still requires two windmills for its longer boost.
+            if(n==9 && Cross(HillFork.Runout) && Abs(Lateral-HillFork.DraftX)<=HillFork.DraftHalf)
+                Boost(.97f,topSpeed*.23f,5.1f);
             var list=For(n);
             for(int i=0;i<list.Length;i++)
             {
@@ -117,7 +153,7 @@ namespace KartUnity.Courses
                         Award("개울의 보호막!",BalloonColor);
                         break;
                     case Kind.Page:
-                        trick=true;
+                        pageDraft=true;
                         Award("종이비행기 · 착지 가속 준비!",StarColor,.63f);
                         break;
                     case Kind.Music:
@@ -140,7 +176,6 @@ namespace KartUnity.Courses
                         Award("진주 발견 · 조개를 찾아요!",BalloonColor,.55f);
                         break;
                     case Kind.Shell:
-                        trick=true;
                         Award(stamps==2?"바다와 하늘 완주!":"조개 활공!",RocketColor,stamps==2?1.44f:.56f,6);
                         break;
                 }

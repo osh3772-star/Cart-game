@@ -13,6 +13,7 @@ namespace KartUnity.Online
         public float heading, speed, distance, lateral, slide;
         public byte laps, nextCheckpoint, flags;
         public sbyte steer;
+        public byte posePhase;                            // normalized spin (FxTrick) or suspension recovery
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
         public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
         public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;
@@ -42,8 +43,7 @@ namespace KartUnity.Online
         Quaternion[] wheelRest;
         Quaternion bodyRest;
         Vector3 bodyRestPos, bodyRestScale = Vector3.one;
-        float roll, trickPlay = -1f;
-        bool wasTricking;
+        float roll;
         public KartNetState Latest { get; private set; }
         public int Received { get; private set; }
         public int GlidePackets { get; private set; }
@@ -132,8 +132,12 @@ namespace KartUnity.Online
                     if (buffer[i].time >= t) { a = buffer[i - 1]; b = buffer[i]; k = (float)((t - a.time) / (b.time - a.time)); break; }
             }
             float heading = Mathf.LerpAngle(a.heading, b.heading, k), speed = Mathf.Lerp(a.speed, b.speed, k);
+            var shown = k < .5f ? a : b;
+            // Interpolate progress, never Euler angles across a 360-degree wrap.
+            if (a.HasFx(KartNetState.FxTrick) == b.HasFx(KartNetState.FxTrick) && b.posePhase >= a.posePhase)
+                shown.posePhase = (byte)Mathf.RoundToInt(Mathf.Lerp(a.posePhase, b.posePhase, k));
             Apply(Present(Vector3.Lerp(a.position, b.position, k), heading, speed, Mathf.Lerp(a.distance, b.distance, Mathf.Abs(b.distance - a.distance) < 50f ? k : 0f), Mathf.Lerp(a.lateral, b.lateral, k), 0f),
-                heading, k < .5f ? a : b, dt);
+                heading, shown, dt);
         }
 
         // The smooth pose is 100 ms old; move it ahead along its heading by that delay (plus any extrapolation) so the kart is
@@ -144,9 +148,21 @@ namespace KartUnity.Online
             Vector3 p = position + Quaternion.Euler(0, heading, 0) * Vector3.forward * (speed * lead);
             if (course)
             {
-                // Carry height above the ribbon through prediction, including a raised ramp, glide or drop.
+                float projected = distance + speed * lead;
                 float lift = Mathf.Max(0, position.y - course.SurfaceHeight(distance, lateral) - .015f);
-                p.y = course.SurfaceHeight(distance + speed * lead, lateral) + .015f + lift;
+                // An approaching kart climbs the slope at its predicted station.
+                // Hold the lip across the last packet interval, then carry the
+                // measured height through the actual jump, glide or drop.
+                if (course.Tour && speed > 0)
+                {
+                    var jump = course.Tour.Jump;
+                    var wing = course.Tour.Travel;
+                    if (jump.Active && distance <= jump.Lip && projected > jump.Lip - JumpProfile.Run)
+                        lift = jump.Height(Mathf.Min(projected, jump.Lip), lateral);
+                    if (wing.Flight && distance <= wing.Lip && projected > wing.Lip - TravelProfile.Run)
+                        lift = wing.Ramp(Mathf.Min(projected, wing.Lip), lateral);
+                }
+                p.y = course.SurfaceHeight(projected, lateral) + .015f + lift;
             }
             return p;
         }
@@ -160,30 +176,28 @@ namespace KartUnity.Online
             Vector3 normal = course ? course.SurfaceNormal(s.distance, s.lateral) : Vector3.up;   // pitch and roll follow the hill road
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal));
             if(course && course.Tour && body)
-                course.Tour.Contact(transform,ref tyreContact,s.HasFx(KartNetState.FxGlide) ||
-                    p.y>course.SurfaceHeight(s.distance,s.lateral)+.41f);
+            {
+                // Compare the original packet with its own road section. The
+                // predicted point may already be uphill of that section.
+                float surface=course.SurfaceHeight(s.distance,s.lateral)+course.Tour.Jump.Height(s.distance,s.lateral)
+                    +course.Tour.Travel.Ramp(s.distance,s.lateral);
+                course.Tour.Contact(transform,ref tyreContact,s.HasFx(KartNetState.FxGlide) || s.position.y>surface+.41f);
+            }
             shownHeading = heading; shownSpeed = s.speed;
             roll += s.speed * dt / .247f * Mathf.Rad2Deg;
             for (int i = 0; i < wheelRest.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);
             if (rig) rig.Tick(s.speed, s.steer / 100f, dt);
             if (body && (gear!=null || s.HasFx(KartNetState.FxGlide | KartNetState.FxDive)))
             {
-                if (gear==null) gear=new SkyTideRig(body);
+                if (gear==null) gear=new SkyTideRig(body,bodyRestPos,bodyRest,bodyRestScale);
                 gear.Tick(s.HasFx(KartNetState.FxGlide),s.HasFx(KartNetState.FxDive),s.speed,s.steer/100f,dt);
             }
             float spin = s.Has(KartNetState.Spinning) ? Time.time * 720f : 0f;
-            // A jump trick starts here when its bit turns on and plays the same curve as on its own PC (visual pivot only).
-            bool tricking = s.HasFx(KartNetState.FxTrick);
-            if (tricking && !wasTricking) trickPlay = 0f;
-            wasTricking = tricking;
             Quaternion turn = Quaternion.identity;
             Vector3 scale = Vector3.one;
-            if (trickPlay >= 0f)
-            {
-                trickPlay += dt;
-                if (trickPlay >= KartTrickPose.SpinSeconds) trickPlay = -1f;
-                else KartTrickPose.Spin(s.HasFx(KartNetState.FxTrickRoll) ? 2 : 1, s.HasFx(KartNetState.FxTrickRight) ? 1 : -1, trickPlay / KartTrickPose.SpinSeconds, out turn, out scale);
-            }
+            if (s.HasFx(KartNetState.FxTrick))
+                KartTrickPose.Spin(s.HasFx(KartNetState.FxTrickRoll) ? 2 : 1, s.HasFx(KartNetState.FxTrickRight) ? 1 : -1, s.posePhase / 255f, out turn, out scale);
+            else if (s.posePhase != 0) scale = KartTrickPose.Squash(s.posePhase / 255f);
             if (body)
             {
                 body.localRotation = turn * Quaternion.Euler(0, s.slide + spin, 0) * bodyRest;

@@ -114,7 +114,7 @@ namespace KartUnity.Meadow
                 }
                 index++;
             }
-            Seabirds(348,5.94f,5.21f,true);
+            Seabirds(318,-8.94f,6.21f,true);
         }
 
         static void WindBell(InkMesh m,V anchor,Q q,float size,int wash,int dye)

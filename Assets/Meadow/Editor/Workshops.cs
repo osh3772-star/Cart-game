@@ -156,6 +156,8 @@ namespace KartUnity.Meadow
                     Part("Copper lift "+id++,gear,wheel);
                 }
             }
+            var lines=stage.performance.lines=new KartUnity.Courses.TourMotion.OreLine[4];
+            int index=0;
             foreach(int start in new[]{10,131,349,457})
             {
                 int sign=start==10 || start==349?-1:1;
@@ -171,54 +173,92 @@ namespace KartUnity.Meadow
                         m.Beam(Rail(s,x,.511f),Rail(s+1,x,.511f),.092f,.04f,0xADAED4);
                     }
                 }
-                for(int s=start+4;s<start+span-2;s+=start==349?8:7)
+                // Resample the authored rail, not the road axis. A single
+                // timetable keeps adjacent trucks spaced even on the bends.
+                var line=lines[index++]=new KartUnity.Courses.TourMotion.OreLine();
+                var points=new V[span+1];
+                var lengths=new float[points.Length];
+                for(int i=0;i<=span;i++)
                 {
-                    if(start==349 && s==369 || start==457 && s==475) continue;
-                    V root=Rail(s,0,.51f);
-                    var q=Face(s);
-                    V P(float x,float y,float z)=>root+q*new V(x,y,z);
-                    foreach(int side in new[]{-1,1})
-                    foreach(int end in new[]{-1,1})
+                    points[i]=Rail(start+i,0,.53f);
+                    if(i>0) lengths[i]=lengths[i-1]+V.Distance(points[i-1],points[i]);
+                }
+                line.length=lengths[span];
+                line.rail=new V[span*8+1];
+                line.phase=start==349?1.26f:start*.412f;
+                int segment=1;
+                for(int i=0;i<line.rail.Length;i++)
+                {
+                    float distance=i*line.length/(line.rail.Length-1);
+                    while(segment<span && lengths[segment]<distance) segment++;
+                    float u=InverseLerp(lengths[segment-1],lengths[segment],distance);
+                    line.rail[i]=V.Lerp(points[segment-1],points[segment],u);
+                }
+                int count=Min(start==131?1:start==349?3:2,Max(1,FloorToInt((line.length-8)/5.15f)+1));
+                line.carts=new Transform[count];
+                line.axles=new Transform[count*2];
+                for(int i=0;i<count;i++)
+                {
+                    int s=start+4+i*6;
+                    string label="Ore truck "+start+"."+i;
+                    var truck=line.carts[i]=Node(label);
+                    var q=Q.identity;
+                    V P(float x,float y,float z)=>new V(x,y,z);
+                    for(int k=0;k<2;k++)
                     {
-                        V c=P(side*.59f,.432f,end*1.06f);
-                        m.Rod(c-q*V.right*.112f,c+q*V.right*.112f,.431f,.431f,0x293553,12);
-                        m.Rod(c+q*V.right*.12f*side,c+q*V.right*.162f*side,.273f,.268f,0xB06135,10);
-                        m.Oval(c+q*V.right*.175f*side,V.one*.108f,gold,6,4);
+                        var wheels=new InkMesh();
+                        foreach(int side in new[]{-1,1})
+                        {
+                            V c=V.right*side*.59f;
+                            wheels.Rod(c-V.right*.112f,c+V.right*.112f,.431f,.431f,0x293553,12);
+                            wheels.Rod(c+V.right*.12f*side,c+V.right*.162f*side,.293f,.286f,0xB06135,10);
+                            wheels.Oval(c+V.right*.175f*side,V.one*.108f,gold,6,4);
+                            for(int j=0;j<5;j++)
+                            {
+                                float a=j*PI*.4f;
+                                V hub=c+V.right*.172f*side;
+                                wheels.Beam(hub,hub+new V(0,Cos(a),Sin(a))*.257f,.051f,.044f,brass);
+                            }
+                        }
+                        var axle=line.axles[2*i+k]=Part(label+" axle "+k,wheels,truck);
+                        axle.localPosition=new V(0,.432f,k==0?-1.06f:1.06f);
                     }
-                    m.Box(P(0,.796f,0),new V(1.67f,.235f,3.19f),metal,q);
+                    var shell=new InkMesh();
+                    shell.Box(P(0,.796f,0),new V(1.67f,.235f,3.19f),metal,q);
                     for(int row=0;row<4;row++)
                     {
-                        m.finish=213;
-                        m.Box(P(0,1.05f+row*.348f,0),new V(1.639f+row*.083f,.318f,3.01f+row*.137f),
+                        shell.finish=213;
+                        shell.Box(P(0,1.05f+row*.348f,0),new V(1.639f+row*.083f,.318f,3.01f+row*.137f),
                             row==3?0xD98854:row%2==0?0xAA5D4D:0x894447,q);
-                        m.finish=255;
+                        shell.finish=255;
                     }
                     foreach(int side in new[]{-1,1})
                     {
                         V stripe=P(side*.878f,1.563f,0);
-                        m.Box(stripe,new V(.098f,.132f,3.51f),brass,q);
+                        shell.Box(stripe,new V(.098f,.132f,3.51f),brass,q);
                         for(int k=-1;k<=1;k++)
                         {
-                            m.Beam(P(side*.815f,.91f,k*1.29f),P(side*.975f,2.256f,k*1.41f),.131f,.173f,metal);
-                            m.Oval(P(side*1.016f,1.56f,k*1.36f),V.one*.101f,brass,6,4);
+                            shell.Beam(P(side*.815f,.91f,k*1.29f),P(side*.975f,2.256f,k*1.41f),.131f,.173f,metal);
+                            shell.Oval(P(side*1.016f,1.56f,k*1.36f),V.one*.101f,brass,6,4);
                         }
                     }
                     // Enamel insignia on the end of the skip.
-                    m.Rod(P(0,1.61f,-1.658f),P(0,1.61f,-1.727f),.529f,.507f,0xF5B455,12);
-                    m.Rod(P(0,1.61f,-1.727f),P(0,1.61f,-1.759f),.446f,.462f,0x284453,12);
+                    shell.Rod(P(0,1.61f,-1.658f),P(0,1.61f,-1.727f),.529f,.507f,0xF5B455,12);
+                    shell.Rod(P(0,1.61f,-1.727f),P(0,1.61f,-1.759f),.446f,.462f,0x284453,12);
                     for(int j=0;j<8;j++)
                     {
                         V Point(int i)=>P(0,1.61f,-1.768f)+q*Rad(i*PI/4)*(i%2==1?.144f:.38f);
-                        m.Triangle(P(0,1.61f,-1.768f),Point(j),Point(j+1),j%2==0?0xFFEDAA:0xFFAE38);
+                        shell.Triangle(P(0,1.61f,-1.768f),Point(j),Point(j+1),j%2==0?0xFFEDAA:0xFFAE38);
                     }
                     for(int k=0;k<7;k++)
                     {
                         var basePoint=P(.43f*Sin(k*2.3f),2.18f,(k-3)*.395f);
                         var spike=q*new V(.171f*Cos(s+k),.743f+.39f*Cos(k*2.31f+s),.22f*Sin(k*3.18f));
-                        Spar(m,basePoint,spike*(1.34f+.28f*Cos(s)),.28f,(s+k)%3==0,s+32*k);
+                        Spar(shell,basePoint,spike*(1.34f+.28f*Cos(s)),.28f,(s+k)%3==0,s+32*k);
                     }
-                    Glow(root+up*2.86f,1.9f,0x54EBFF);
+                    Part(label+" hopper",shell,truck);
                 }
+                line.Sample(0);
             }
 
             Grottoes(m);

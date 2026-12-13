@@ -3,6 +3,8 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using UnityEditor;
+using Unity.Collections;
+using Unity.Netcode;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using KartUnity.Courses;
@@ -10,8 +12,8 @@ using KartUnity.Online;
 using KartUnity.Game;
 using Object = UnityEngine.Object;
 
-// Headless check of the jump trick (Course03Drive.Trick.cs) on the courses with takeoffs: course04 ramp, course08 glider
-// lip, course10 drops. The race bot drives; trick inputs are injected with TriggerJumpTrick at chosen moments.
+// Headless check on every launch profile and forest drop. The race bot
+// drives while the audit injects TriggerJumpTrick at chosen moments.
 //   1. No input: every takeoff is found, no trick happens.
 //   2. Flat road: an input every 0.31 s whenever no takeoff is near: no trick (and the drive does not change).
 //   3. Window: an input at -0.25 / -0.10 / +0.05 / +0.30 / +0.45 s around each takeoff; a trick happens exactly when the
@@ -41,7 +43,7 @@ public static class TrickAudit
         try
         {
             PhoneGestures();
-            foreach (int n in new[] { 4, 8, 10 }) Course(n);
+            foreach (int n in new[] { 1, 3, 4, 5, 6, 7, 8, 9, 10, 11 }) Course(n);
         }
         catch (System.Exception e) { failures++; report.AppendLine("FAIL exception " + e); Debug.LogException(e); }
         report.AppendLine(failures == 0 ? "TRICK_AUDIT_PASS" : $"TRICK_AUDIT_FAIL {failures}");
@@ -85,27 +87,18 @@ public static class TrickAudit
         var track = race.course;
         TourStage.Mount(track);
         var pilot = typeof(OnlineRace).GetMethod("Autopilot", BindingFlags.Instance | BindingFlags.NonPublic);
-        var pilotBot = (System.Func<Course03Drive, KartSlotInput>)pilot.Invoke(race, new object[] { 1, 19f });   // odd slot: no drift presses
-        // course04's ramp covers only lateral 0.9..5.45 m; the bot keeps to the middle, so steer it onto the ramp before the lip.
-        System.Func<Course03Drive, KartSlotInput> bot = kart =>
-        {
-            var input = pilotBot(kart);
-            if (n == 4 && kart.Distance > TourStage.Takeoff - 70f && kart.Distance < TourStage.Takeoff + 2f)
-            {
-                Vector3 along = Vector3.ProjectOnPlane(track.Forward(kart.Distance), Vector3.up);
-                float turned = Vector3.SignedAngle(along, Vector3.ProjectOnPlane(kart.transform.forward, Vector3.up), Vector3.up) * Mathf.Deg2Rad;
-                float want = Mathf.Clamp((3.2f - kart.Lateral) * .12f, -.35f, .35f);
-                input.steer = Mathf.Clamp((want - turned) * 4f, -1f, 1f);
-            }
-            return input;
-        };
+        // Use the racing line that actually takes the launch. DriveLap mutes
+        // all drift presses, including the CPU's, before applying the input.
+        var bot = (System.Func<Course03Drive, KartSlotInput>)pilot.Invoke(race, new object[] { 0, 19f });
+
+        CheckRemote(race, track, bot);
 
         // 1. No input.
         var k = Spawn(race, track, 0);
         var flights = new List<Flight>();
         DriveLap(k, bot, null, flights, out _);
         Check(flights.Count > 0, $"{id}: takeoffs found: {flights.Count} ({Describe(flights)})");
-        Check(k.Tricks == 0 && k.TrickInputs == 0, $"{id}: no input, no trick");
+        Check(k.Tricks == 0 && k.TrickInputs == 0 && k.CleanLandings == 0, $"{id}: no input, no trick");
         Object.DestroyImmediate(k.gameObject);
 
         // 2. Flat road (same vehicle, so the same drive unless a trick happened).
@@ -139,7 +132,11 @@ public static class TrickAudit
                     Object.DestroyImmediate(probe.gameObject);
                     timing[vehicle] = own;
                 }
-                if (i >= own.Count) continue;
+                if (i >= own.Count)
+                {
+                    Check(false, $"{id} missing takeoff {i+1} for vehicle {vehicle+1}");
+                    continue;
+                }
                 var f = own[i];
                 float air = f.landing - f.takeoff;
                 bool expect = offset >= -Course03Drive.TrickLead && offset <= Course03Drive.TrickLate && offset < air - Dt;
@@ -174,9 +171,83 @@ public static class TrickAudit
         float boostAtLanding = -1f;
         bool fired = false;
         k.TrickLanded += kart => boostAtLanding = kart.BoostTime;
-        DriveLap(k, bot, kart => { if (!fired && kart.SimTime >= flights[0].takeoff) { fired = true; kart.TriggerJumpTrick(Vector2.up); } }, new List<Flight>(), out _, 0, .3f);
+        DriveLap(k, bot, kart => { if (!fired && kart.Airborne) { fired = true; kart.TriggerJumpTrick(Vector2.up); } }, new List<Flight>(), out _, 0, .3f);
         Check(boostAtLanding >= Course03Drive.LandingBoostSeconds - .001f, $"{id}: landing boost {boostAtLanding:0.00}s (needs {Course03Drive.LandingBoostSeconds}s)");
         Object.DestroyImmediate(k.gameObject);
+    }
+
+    delegate void WritePacket(ref FastBufferWriter writer, KartNetState state);
+    delegate KartNetState ReadPacket(ref FastBufferReader reader);
+
+    // Use the actual 30 Hz wire codec, including a deliberately dropped pose.
+    // Compare only the trick transform. Road pitch and net prediction are independent.
+    static void CheckRemote(OnlineRace race, Course03Track track, System.Func<Course03Drive,KartSlotInput> pilot)
+    {
+        var capture=typeof(OnlineRace).GetMethod("Capture",BindingFlags.NonPublic|BindingFlags.Instance);
+        const BindingFlags methods=BindingFlags.NonPublic|BindingFlags.Static;
+        var write=typeof(OnlineRace).GetMethod("WriteState",methods).CreateDelegate(typeof(WritePacket)) as WritePacket;
+        var read=typeof(OnlineRace).GetMethod("ReadState",methods).CreateDelegate(typeof(ReadPacket)) as ReadPacket;
+        var peer=new GameObject("Remote trick inspection").AddComponent<RemoteKart>();
+        peer.course=track;
+        peer.body=new GameObject("Body").transform;
+        peer.body.SetParent(peer.transform,false);
+        typeof(RemoteKart).GetMethod("Awake",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(peer,null);
+        var kart=Spawn(race,track,1);
+        bool sawWing=false,stable=true,contact=false,fired=false;
+        float start=-1,turnError=0,wrongScale=0;
+        int phases=0,packets=0;
+        for(int tick=0;tick<6200 && kart.CompletedLaps==0;tick++)
+        {
+            var input=pilot(kart);
+            input.drift=false;
+            if(start>0 && !fired && kart.SimTime-start>=.29f)
+            {
+                fired=true;
+                kart.TriggerJumpTrick(Vector2.left);
+            }
+            kart.Drive(input,Dt);
+            if(kart.Airborne && start<0) start=kart.SimTime;
+            if(start<0) continue;
+            if(tick%2!=0) continue;
+            if(packets++==12) continue;
+            var state=(KartNetState)capture.Invoke(race,new object[]{0,kart,(double)kart.SimTime});
+            var writer=new FastBufferWriter(128,Allocator.Temp);
+            write(ref writer,state);
+            var reader=new FastBufferReader(writer,Allocator.Temp);
+            KartNetState received=read(ref reader);
+            bool exact=reader.Position==writer.Length && state.fx==received.fx && state.posePhase==received.posePhase;
+            reader.Dispose();
+            writer.Dispose();
+            if(!exact) throw new System.Exception("Trick phase lost in transmission");
+            peer.Push(received);
+            peer.Show(received.time+RemoteKart.Delay,2*Dt);
+            var expected=kart.TrickTurn*Quaternion.Euler(0,kart.SlideAngle,0);
+            turnError=Mathf.Max(turnError,Quaternion.Angle(expected,peer.body.localRotation));
+            wrongScale=Mathf.Max(wrongScale,(peer.body.localScale-kart.TrickScale).magnitude);
+            if(kart.TrickKind==2)
+            {
+                phases++;
+                if(kart.Gliding)
+                {
+                    sawWing=true;
+                    var wing=SkyTideRig.Equipment(kart.body,"Sunray(Clone)");
+                    var other=SkyTideRig.Equipment(peer.body,"Sunray(Clone)");
+                    stable &= wing && other && !wing.IsChildOf(kart.body) && !other.IsChildOf(peer.body)
+                        && Vector3.Dot(wing.up,kart.transform.up)>.95f && Vector3.Dot(other.up,peer.transform.up)>.95f;
+                }
+            }
+            if(!kart.Airborne && fired)
+            {
+                contact=kart.CleanLandings==1 && !received.HasFx(KartNetState.FxTrick);
+                break;
+            }
+        }
+        string id=track.CourseId;
+        Check(phases>=2 && contact && turnError<2.25f && wrongScale<.016f,
+            $"{id} remote touchdown phases={phases} rotationError={turnError:F2} scaleError={wrongScale:F4} grounded={contact}");
+        if(track.Tour.Travel.Flight) Check(sawWing && stable,id+" local and remote wings stay upright during barrel roll");
+        Object.DestroyImmediate(peer.gameObject);
+        Object.DestroyImmediate(kart.gameObject);
     }
 
     static string Describe(List<Flight> flights) => string.Join(", ", flights.ConvertAll(f => $"{f.takeoff:0.00}-{f.landing:0.00}"));
@@ -211,6 +282,8 @@ public static class TrickAudit
             if (k.Airborne && !air) flights.Add(new Flight { takeoff = k.SimTime });
             if (!k.Airborne && air)
             {
+                if (k.TrickKind != 0 || k.TrickTurn != Quaternion.identity)
+                    throw new System.InvalidOperationException("A rotation survived wheel contact at " + k.Distance);
                 var f = flights[flights.Count - 1]; f.landing = k.SimTime; flights[flights.Count - 1] = f;
                 if (flights.Count - 1 == until) end = k.SimTime + stopAfter;
             }

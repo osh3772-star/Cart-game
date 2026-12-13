@@ -247,7 +247,9 @@ namespace KartUnity.Meadow
             Q rot=Q.Euler(0,yaw,0);
             for(int k=-1;k<=1;k+=2)
                 supports.Beam(p,p+rot*new V(k*13,-24,0),1.65f,1.65f,0x614884);
-            var wheel=Motion("Lantern wheel",p,rot,V.forward*6.8f);
+            const float spin=6.8f;
+            var wheel=Motion("Lantern wheel",p,rot,V.forward*spin);
+            var pods=stage.performance.gondolas=new Transform[12];
             var m=new InkMesh();
             for(int j=0;j<48;j++)
             {
@@ -259,10 +261,32 @@ namespace KartUnity.Meadow
                 m.finish=255;
                 if(j%4!=0) continue;
                 m.Rod(V.zero,15*a,.16f,.24f,white);
-                m.Oval(a*16,new V(1.9f,1.9f,1.98f),j%12==0?0xF27D70:j%12==4?0x49ABA9:0xFED34E,12,8);
-                m.finish=20;
-                m.Oval(a*16-V.forward*1.34f,V.one*1.18f,0xFFEDD0);
-                m.finish=255;
+                // Independent suspension at each pin. The rim rotates and
+                // the lantern cabins counter-rotate to keep the floor level.
+                int index=j/4;
+                m.Rod(a*15,a*16,.151f,.134f,gold);
+                m.Rod(a*16,a*16+V.back*.93f,.217f,.19f,0x844255);
+                var cabin=new InkMesh();
+                int paint=index%3==0?0xEB4E69:index%3==1?0x109999:0xFD9832;
+                V top=V.down*.296f,foot=V.down*2.709f;
+                cabin.Rod(V.zero,top,.254f,.117f,0x6F3852,10);
+                cabin.Rod(top,top-up*.612f,.49f,1.633f,paint,12);
+                cabin.Rod(top-up*.588f,top-up*.73f,1.658f,1.643f,0xFFD286,12);
+                cabin.finish=28;
+                cabin.Rod(top-up*.687f,foot+up*.459f,1.48f,1.439f,0xFFE7AA,12);
+                cabin.finish=255;
+                cabin.Rod(foot+up*.469f,foot-up*.198f,1.536f,1.391f,paint,12);
+                cabin.Rod(foot-up*.198f,foot-up*.377f,1.434f,1.089f,gold,12);
+                for(int k=0;k<6;k++)
+                {
+                    V rim=Q.Euler(0,60*k,0)*V.forward;
+                    cabin.Rod(top-up*.631f+rim*1.469f,foot+up*.406f+rim*1.428f,.078f,.077f,paint,7);
+                    cabin.Oval(foot+up*.127f+rim*1.475f,V.one*.095f,white,6,4);
+                }
+                var pin=pods[index]=Part("Festival gondola "+index,cabin,wheel);
+                pin.localPosition=a*16+V.back*.91f;
+                moving.Add(pin);
+                motion.Add(V.back*spin);
             }
             m.Oval(V.zero,V.one*3.65f,gold);
             Part("Wheel",m,wheel);

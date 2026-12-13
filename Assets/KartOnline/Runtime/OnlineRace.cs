@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 7;              // bump when messages, state fields or item ids change (5: lobby seats, 6: new course layouts and fork geometry, 7: jump trick fx bits)
+        const int WireRevision = 8;              // bump when messages, state fields or item ids change (5: lobby seats, 6: new course layouts and fork geometry, 7: jump trick fx bits, 8: airborne pose phase and ramps)
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -406,6 +406,7 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.heading); w.WriteValueSafe(s.speed); w.WriteValueSafe(s.distance); w.WriteValueSafe(s.lateral); w.WriteValueSafe(s.slide);
             w.WriteValueSafe(s.laps); w.WriteValueSafe(s.nextCheckpoint); w.WriteValueSafe(s.flags); w.WriteValueSafe(s.steer);
             w.WriteValueSafe(s.fx);
+            w.WriteValueSafe(s.posePhase);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -414,7 +415,8 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.slot); r.ReadValueSafe(out s.time); r.ReadValueSafe(out s.position);
             r.ReadValueSafe(out s.heading); r.ReadValueSafe(out s.speed); r.ReadValueSafe(out s.distance); r.ReadValueSafe(out s.lateral); r.ReadValueSafe(out s.slide);
             r.ReadValueSafe(out s.laps); r.ReadValueSafe(out s.nextCheckpoint); r.ReadValueSafe(out s.flags); r.ReadValueSafe(out s.steer);
-            if (r.TryBeginRead(1)) r.ReadValue(out s.fx);   // last: a peer without effects sends none
+            r.ReadValueSafe(out s.fx);
+            r.ReadValueSafe(out s.posePhase);
             return s;
         }
 
@@ -726,6 +728,7 @@ namespace KartUnity.Online
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,
                 distance = k.Distance, lateral = k.Lateral, slide = k.SlideAngle, laps = (byte)k.CompletedLaps, nextCheckpoint = (byte)k.NextCheckpoint, flags = flags,
                 steer = (sbyte)Mathf.RoundToInt(Mathf.Clamp(k.SteerInput, -1f, 1f) * 100f), fx = fx,
+                posePhase = (byte)Mathf.RoundToInt(255f * (k.TrickKind != 0 ? k.TrickProgress : k.TouchdownProgress)),
             };
         }
 
@@ -1081,7 +1084,7 @@ namespace KartUnity.Online
                             action|=Mathf.Abs(k.Distance-note.station)<1.2f;
                     if(course.Tour.number==3 && TourStage.Apex(k.Distance,k.Lateral))
                     {
-                        action=(k.Distance>315 && k.Distance<324) || (k.Distance>391 && k.Distance<400);
+                        action=(k.Distance>311 && k.Distance<326) || (k.Distance>388 && k.Distance<402);
                         // Give the hop a steering direction even on a settled racing line.
                         if(action && !k.Drifting) steer=k.Distance<360?-.56f:.56f;
                     }

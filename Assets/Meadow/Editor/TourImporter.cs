@@ -12,7 +12,7 @@ using V=UnityEngine.Vector3;
 namespace KartUnity.Meadow
 {
     // Keep the expensive construction in the editor, including the legacy third course.
-    [ScriptedImporter(53,"tour",500)]
+    [ScriptedImporter(64,"tour",500)]
     public sealed class TourImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext context) => new TourBuilder().Build(context);
@@ -49,6 +49,7 @@ namespace KartUnity.Meadow
             ctx.SetMainObject(root);
             stage=root.AddComponent<TourStage>();
             stage.number=n;
+            stage.performance=root.AddComponent<TourMotion>();
             var footprint=new InkMesh();
             footprint.Face(new V(-1.26f,0,-1.62f),new V(-1.26f,0,1.62f),new V(1.26f,0,1.62f),new V(1.26f,0,-1.62f),white);
             stage.tyreFootprint=footprint.Bake("Tyre footprint");
@@ -86,10 +87,13 @@ namespace KartUnity.Meadow
             Weather();
             Specialties();
             Events();
+            SidePath();
+            if(n==4) ValleyRailway();
             Sections();
             Landmarks(panorama);
             Challenges();
             LocalScenes();
+            Wildlife();
             FinishLights();
             stage.moving=moving.ToArray();
             stage.motion=motion.ToArray();

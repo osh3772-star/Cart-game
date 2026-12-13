@@ -61,7 +61,7 @@ public static class SkyTideAudit
                         if(!active) enter=k.Distance;
                         ticks++;
                         peak=Mathf.Max(peak,k.transform.position.y-t.SurfaceHeight(k.Distance,k.Lateral));
-                        Require(k.body.Find(n==4?"BubbleTug(Clone)":"Sunray(Clone)").gameObject.activeSelf,"hidden");
+                        Require(SkyTideRig.Equipment(k.body,n==4?"BubbleTug(Clone)":"Sunray(Clone)").gameObject.activeSelf,"hidden");
                     }
                     if(active&&!deployed) exit=k.Distance;
                     active=deployed;
@@ -89,7 +89,7 @@ public static class SkyTideAudit
                 Debug.Log("SKYTIDE "+result);
                 csv.AppendLine(result);
                 Require(ticks>40 && exit>enter && !active && k.CompletedLaps==1,result);
-                var equipment=k.body.Find(n==4?"BubbleTug(Clone)":"Sunray(Clone)");
+                var equipment=SkyTideRig.Equipment(k.body,n==4?"BubbleTug(Clone)":"Sunray(Clone)");
                 Require(!equipment.gameObject.activeSelf,"not retracted");
                 k.ResetRun();
                 Require(!k.Submerged && !k.Gliding && !equipment.gameObject.activeSelf,"reset");

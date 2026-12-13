@@ -8,6 +8,7 @@ namespace KartUnity.Courses
     {
         public const float Start=96, Divide=108, Join=173, End=187;
         public const float Rise=1.95f;
+        public const float Runout=153, DraftX=-5.27f, DraftHalf=1.36f;
         static float Window(float s,float a,float b,float c,float d)=>
             SmoothStep(0,1,InverseLerp(a,b,s)) * SmoothStep(1,0,InverseLerp(c,d,s));
 

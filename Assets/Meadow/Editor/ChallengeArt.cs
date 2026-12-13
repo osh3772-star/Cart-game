@@ -277,7 +277,7 @@ namespace KartUnity.Meadow
             }
         }
 
-        static void Scallop(InkMesh m,V p,float r)
+        static void ShellFan(InkMesh m,V p,float r)
         {
             for(int i=-4;i<=4;i++)
             {
@@ -287,8 +287,17 @@ namespace KartUnity.Meadow
                 m.Oval(q,V.one*(r*.155f),i%2==0?0xFFC9A6:0xFF94A1);
                 m.Rod(p+V.back*.07f*r,q+V.back*.154f*r,.019f*r,.031f*r,0xFFE6AB,6);
             }
+        }
+
+        static void Scallop(InkMesh m,V p,float r)
+        {
+            ShellFan(m,p,r);
             m.Oval(p+V.up*.06f*r,new V(.61f,.18f,.48f)*r,0xFD7F9D,16);
-            V pearl=p+new V(0,.415f,-.26f)*r;
+            ShellPearl(m,p+new V(0,.415f,-.26f)*r,r);
+        }
+
+        static void ShellPearl(InkMesh m,V pearl,float r)
+        {
             m.finish=21;
             m.Oval(pearl,V.one*(r*.31f),0xCDDEFF,16,10);
             m.Oval(pearl+new V(-.12f,.128f,-.26f)*r,V.one*(r*.066f),0xFFFFFA);

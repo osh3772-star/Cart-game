@@ -8,10 +8,23 @@ Shader "Kart/SkyTide/Enamel"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "Assets/Tour/TourClock.cginc"
+            float _FinPhase;
             struct Data { float4 pos:SV_POSITION; float3 n:TEXCOORD0; float3 v:TEXCOORD1; fixed4 tint:COLOR; };
             Data vert(appdata_full i)
             {
                 Data o;
+                // Tangerine is authored nose +Z. Bend only the rear half of
+                // the fish. The shared kart equipment has a zero phase.
+                if (_FinPhase > 0)
+                {
+                    float rear=saturate((.012-i.vertex.z)*1.78);
+                    float phase=TourSeconds()*8.46+_FinPhase-2.1*rear;
+                    float wave=sin(phase);
+                    i.vertex.x+=.144*rear*rear*wave;
+                    float gradient=-.25632*rear*(2*wave-2.1*rear*cos(phase));
+                    i.normal.z-=gradient*i.normal.x;
+                }
                 o.pos=UnityObjectToClipPos(i.vertex);
                 o.n=UnityObjectToWorldNormal(i.normal);
                 o.v=WorldSpaceViewDir(i.vertex);

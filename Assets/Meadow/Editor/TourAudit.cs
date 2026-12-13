@@ -76,10 +76,11 @@ public static class TourAudit
             // Water and takeoff paint are the travel surfaces. Passable rewards have
             // their own reach checks and must remain visible for the other racers.
             if((mf.name=="Waterline" || mf.name=="Glide ramp") && mf.transform.parent.GetComponent<SkyTideCourse>()) continue;
+            if(mf.name=="Shortcut deck" || mf.name=="Trail inlay") continue;
             if(mf.name=="Wing marks" || mf.name=="Leaf paint" || mf.name=="Challenge paint" || mf.name.StartsWith("Pickup ")) continue;
             if(mf.name=="Road" || mf.name=="Verge" || mf.name=="Ground" || mf.name=="Circuit markings" ||
                mf.name=="Lantern bloom" || mf.name=="BoostPads" || mf.name=="RoadPaint" || mf.name=="Striping" ||
-               mf.name=="Course cues" || mf.name=="Jump ramp" || mf.name=="Quartz" || mf.name=="Lanterns" ||
+               mf.name=="Course cues" || mf.name=="Ramp inlay" || mf.name=="Jump ramp" || mf.name=="Quartz" || mf.name=="Lanterns" ||
                mf.name=="Weather particles" || mf.name.StartsWith("Motes ") || mf.transform.IsChildOf(race.items.transform)) continue;
             var go=new GameObject(mf.name){layer=30};
             go.transform.SetParent(mf.transform,false);
@@ -122,16 +123,76 @@ public static class TourAudit
             {
                 attempts++;
                 V p=t.Sample(s)+r*x;
-                p.y=t.SurfaceHeight(s,x);
+                p.y=t.RoadHeight(s,x);
                 if(road.Raycast(new Ray(p+V.up*.75f,V.down),out var hit,1.5f))
                 {
                     contacts++;
                     gap=Max(gap,Abs(hit.point.y-p.y));
                 }
-                if(n==4) p.y+=TourStage.Launch(s,x);
+                p.y+=stage.Cut.Height(s,x)+stage.Jump.Height(s,x);
                 p.y+=stage.Travel.Ramp(s,x);
                 Check(p,Quaternion.LookRotation(f,t.SurfaceNormal(s,x)),p+V.up*2.45f-V.ProjectOnPlane(f,V.up).normalized*4.8f,s);
             }
+        }
+        if(stage.Cut.Enabled)
+        {
+            var path=stage.Cut;
+            var surface=stage.transform.Find("Shortcut deck").GetComponent<MeshCollider>();
+            int count=0,miss=0;
+            float deviation=0;
+            for(float s=path.Start+.21f;s<path.End;s+=.45f)
+            for(int i=-1;i<=1;i++)
+            {
+                float x=path.X(s)+i*(path.Half-.94f);
+                V f=t.Forward(s),r=V.Cross(V.up,f).normalized;
+                V pos=t.Sample(s)+r*x;
+                pos.y=t.SurfaceHeight(s,x);
+                count++;
+                if(surface.Raycast(new Ray(pos+V.up,V.down),out var hit,2))
+                    deviation=Max(deviation,Abs(hit.point.y-pos.y-.029f));
+                else miss++;
+                Check(pos,Quaternion.LookRotation(f,t.SurfaceNormal(s,x)),pos+V.up*2.45f-V.ProjectOnPlane(f,V.up).normalized*4.8f,s);
+            }
+            Debug.Log($"TRAIL {id} probes={count} misses={miss} gap={deviation:F4}");
+            if(miss>0 || deviation>.055f) errors++;
+        }
+        if(stage.Jump.Active || stage.Travel.Flight)
+        {
+            // Check the actual baked boards and the procedural wing strip,
+            // including the bevel. The latter needs a temporary test collider.
+            var jump=stage.Jump;
+            var flight=stage.Travel;
+            MeshCollider surface;
+            if(jump.Active) surface=stage.transform.Find("Jump ramp").GetComponent<MeshCollider>();
+            else
+            {
+                var ribbon=stage.GetComponentInChildren<SkyTideCourse>().transform.Find("Glide ramp");
+                surface=ribbon.gameObject.AddComponent<MeshCollider>();
+                surface.sharedMesh=ribbon.GetComponent<MeshFilter>().sharedMesh;
+            }
+            Physics.SyncTransforms();
+            float run=jump.Active?JumpProfile.Run:TravelProfile.Run;
+            float end=jump.Active?jump.Lip:flight.Lip;
+            float centre=jump.Active?jump.Centre:flight.Centre;
+            float half=jump.Active?JumpProfile.Half:flight.Half;
+            float overlay=jump.Active?.029f:.051f;
+            float deviation=0;
+            int misses=0, probes=0;
+            for(float s=end-run+.125f;s<end;s+=.25f)
+            foreach(float offset in new[]{0f,half-.98f,.98f-half,half-.25f,.25f-half})
+            {
+                float x=centre+offset;
+                V r=V.Cross(V.up,t.Forward(s)).normalized;
+                V pos=t.Sample(s)+r*x;
+                pos.y=t.SurfaceHeight(s,x)+jump.Height(s,x)+flight.Ramp(s,x)+overlay;
+                probes++;
+                if(surface.Raycast(new Ray(pos+V.up,V.down),out var hit,2))
+                    deviation=Max(deviation,Abs(hit.point.y-pos.y));
+                else misses++;
+            }
+            if(!jump.Active) Object.DestroyImmediate(surface);
+            Debug.Log($"TAKEOFF {id} probes={probes} misses={misses} gap={deviation:F4}");
+            if(misses>0 || deviation>.055f) errors++;
         }
         Debug.Log($"PROBE {id} hits={contacts} gap={gap:F4} body={blocks} camera={cameras}");
         if(contacts!=attempts || gap>.045f || blocks+cameras>0) errors++;
@@ -197,7 +258,7 @@ public static class TourAudit
             Object.DestroyImmediate(k.gameObject);
         }
         Debug.Log($"MOTION {id} props={stage.moving.Length} crew={stage.crew?.number ?? 0} frames={frames} body={blocks} camera={cameras} errors={errors}");
-        if(blocks+cameras>0 || ((n==4 || n==10) && tricks==0) || (n==8 && stars==0)) errors++;
+        if(blocks+cameras>0 || ((stage.Jump.Active || stage.Travel.Flight || n==10) && tricks==0) || (n==8 && stars==0)) errors++;
         return errors;
     }
 }

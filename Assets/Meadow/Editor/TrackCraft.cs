@@ -109,13 +109,27 @@ namespace KartUnity.Meadow
 
         void Springboard()
         {
-            const float end=TourStage.Takeoff;
+            var profile=JumpProfile.For(n);
+            float end=profile.Lip;
+            int enamelEdge=n switch {1=>0xE74E65,3=>0xBC392C,5=>0x4164A7,7=>0xC34187,_=>0x069796};
+            int trim=n switch {1=>0xBE304D,3=>0x94393A,5=>0x153F6C,7=>0x71286E,_=>0x087D87};
+            int cream=n==5?0x78FFF2:n==7?0xFFF3DE:0xFFF1AD;
             // The planking follows the actual curved ramp, with a small bevel on
             // every plank. Keep the collision shell continuous over the joints.
             var art=new InkMesh();
             var deck=new InkMesh();
-            V P(float s,float x,float dh=0)=>At(s,x,.029f+TourStage.Launch(s,x)+dh);
+            // Template x coordinates on the original river ramp. Translate in
+            // track space so even the outside rails follow the bank and curve.
+            V P(float s,float x,float dh=0)
+            {
+                x+=profile.Centre-3.175f;
+                return At(s,x,.029f+profile.Height(s,x)+dh);
+            }
             int[] timber={0xC07740,0xDD9451,0xD08B4B,0xC98243,0xDF9C5B};
+            if(n==1) timber=new[]{0xD59061,0xECA777,0xD6956F,0xE9A976,0xF1B086};
+            if(n==3) timber=new[]{0x8D432B,0xA3512E,0xB16137,0x9D502B,0xB9693E};
+            if(n==5) timber=new[]{0x3D4160,0x474661,0x605675,0x4D4A63,0x635B77};
+            if(n==7) timber=new[]{0x732F59,0x9D4677,0xAB517B,0x783260,0x964471};
             float[] xs={.9f,1.3f,1.7f,2.88f,3.38f,4.65f,5.05f,5.45f};
             for(int i=0;i<16;i++)
             {
@@ -125,7 +139,7 @@ namespace KartUnity.Meadow
                     float a=xs[j-1],b=xs[j];
                     deck.Face(P(s,a),P(e,a),P(e,b),P(s,b),0x744535);
                     if(j<=2 || j>=6) continue;
-                    art.finish=211;
+                    art.finish=(byte)(n==5 || n==7?255:211);
                     int stain=timber[i%5];
                     art.Face(P(s+.013f,a),P(s+.043f,a,.025f),P(s+.043f,b,.025f),P(s+.013f,b),0xF4BB78);
                     art.Face(P(s+.043f,a,.025f),P(e-.049f,a,.025f),P(e-.049f,b,.025f),P(s+.043f,b,.025f),stain);
@@ -142,7 +156,7 @@ namespace KartUnity.Meadow
                     }
                     Rail(-.053f,.054f,.046f,0x75422D);
                     Rail(.054f,.151f,.045f,0xFFE5A1);
-                    Rail(.151f,.683f,.043f,i%4<2?0x069796:0xFFF2C5);
+                    Rail(.151f,.683f,.043f,i%4<2?enamelEdge:0xFFF2C5);
                     Rail(.683f,.77f,.028f,0xF2AB44);
                     Rail(.77f,.805f,.012f,0x784630);
                     V peg=P(s+.277f,x-.161f*side,.047f);
@@ -150,7 +164,42 @@ namespace KartUnity.Meadow
                     art.Oval(peg+up*.015f,new V(.041f,.011f,.041f),0xFFE5AE,8,4);
                 }
             }
-            // A teal double border picks up the bridge rail and the river below it.
+            // Flank the launch line with a local motif, outside the arrowheads.
+            for(int j=0;j<6;j++)
+            foreach(int side in new[]{-1,1})
+            {
+                float s=end-9.05f+1.595f*j,x=3.175f+side*1.268f;
+                V point=P(s,x,.06f);
+                V f=t.Forward(s),r=Right(s);
+                if(n==1)
+                {
+                    for(int petal=0;petal<5;petal++)
+                    {
+                        float a=petal*PI*.4f;
+                        art.Oval(point+(f*Cos(a)+r*Sin(a))*.087f,new V(.075f,.014f,.075f),0xFFF8D8,6,3);
+                    }
+                    art.Oval(point+up*.016f,new V(.064f,.017f,.064f),0xECA028,7,4);
+                }
+                if(n==3)
+                {
+                    art.Beam(P(s-.67f,x,.059f),P(s+.68f,x,.059f),.113f,.079f,0x70382A);
+                    art.Rod(point-r*.093f,point+r*.093f,.063f,.063f,0xFFD06C,8);
+                }
+                if(n==5)
+                {
+                    art.Beam(P(s-.78f,x,.065f),P(s+.78f,x,.065f),.134f,.065f,0x92B3DD);
+                    art.Beam(P(s-.78f,x,.106f),P(s+.78f,x,.106f),.068f,.019f,0xDCF6FF);
+                    art.finish=11;
+                    art.Oval(point+up*.07f,new V(.10f,.035f,.1f),cream,8,4);
+                    art.finish=255;
+                }
+                if(n==7)
+                {
+                    art.finish=11;
+                    art.Oval(point,new V(.116f,.041f,.116f),j%2==0?0xFFE684:0xFF89BC,8,4);
+                    art.finish=255;
+                }
+            }
             for(int j=0;j<3;j++)
             {
                 float mid=end-7.22f+j*2.73f;
@@ -164,20 +213,20 @@ namespace KartUnity.Meadow
                     }
                 }
                 Chevron(1.105f,.452f,.055f,0x79412C);
-                Chevron(1.049f,.38f,.073f,0x087D87);
+                Chevron(1.049f,.38f,.073f,trim);
                 art.finish=46;
-                Chevron(.976f,.209f,.089f,0xFFF1AD);
+                Chevron(.976f,.209f,.089f,cream);
                 art.finish=255;
             }
             for(int j=1;j<xs.Length;j++)
             {
                 float a=xs[j-1],b=xs[j];
-                deck.Face(P(end,a),P(end,b),At(end,b),At(end,a),0x7B4539);
+                deck.Face(P(end,a),P(end,b),P(end,b,-profile.Height(end,b+profile.Centre-3.175f)),P(end,a,-profile.Height(end,a+profile.Centre-3.175f)),0x7B4539);
                 if(j>2 && j<6) art.Beam(P(end,a),P(end,b),.088f,.071f,0xFEB955);
             }
             var surface=Part("Jump ramp",deck);
             surface.gameObject.AddComponent<MeshCollider>().sharedMesh=surface.GetComponent<MeshFilter>().sharedMesh;
-            Layer("Course cues",art.Bake("Springboard inlay"),enamel,null,false);
+            Layer("Ramp inlay",art.Bake("Springboard inlay"),enamel,null,false);
         }
     }
 }

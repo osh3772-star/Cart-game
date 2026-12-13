@@ -3,7 +3,7 @@ using KartUnity.Audio;
 
 namespace KartUnity.Courses
 {
-    // Jump trick: a trick input close to a takeoff (course04 ramp, course08 glider lip, course10 drops) spins the kart in
+    // Jump trick: a trick input close to a takeoff (springboard, glider lip, forest drop) spins the kart in
     // the air, and landing it gives a landing boost.
     //
     // Trick inputs, all through TriggerJumpTrick(flickDir):
@@ -36,6 +36,9 @@ namespace KartUnity.Courses
         // What other PCs draw: 0 none, 1 flat spin, 2 roll; sign +1 right / clockwise from above.
         public int TrickKind => trickPlay >= 0f ? trickKind : 0;
         public int TrickSign => trickSign;
+        public float TrickProgress => trickPlay < 0f ? 0f : Mathf.Clamp01(trickPlay / spinDuration);
+        public float TouchdownProgress => landPlay < 0f ? 0f : Mathf.Clamp01(landPlay / KartTrickPose.SquashSeconds);
+        float spinDuration = KartTrickPose.SpinSeconds;
         // Audits: the trick's part of the body pose right now, and the body's rest pose.
         public Quaternion TrickTurn { get; private set; } = Quaternion.identity;
         public Vector3 TrickScale { get; private set; } = Vector3.one;
@@ -85,10 +88,19 @@ namespace KartUnity.Courses
             if (Airborne)
             {
                 if (!wasFlying) takeoffAt = SimTime;
-                if (!trick && !Spinning && trickInputAt >= takeoffAt - TrickLead && trickInputAt <= takeoffAt + TrickLate) StartTrick(trickInputDir);
+                // A handoff can start mid-flight with both timestamps unset.
+                // The two sentinel values must never count as a matched input.
+                if (!trick && !Spinning && takeoffAt >= 0f && trickInputAt >= 0f &&
+                    trickInputAt >= takeoffAt - TrickLead && trickInputAt <= takeoffAt + TrickLate)
+                    StartTrick(trickInputDir);
                 return;
             }
-            if (wasFlying && trick && !Spinning && Speed > 0f) LandTrick();
+            if (wasFlying)
+            {
+                trickPlay = -1f;
+                TrickTurn = Quaternion.identity;
+                if (trick && !Spinning && Speed > 0f) LandTrick();
+            }
             trick = false;
         }
 
@@ -99,6 +111,16 @@ namespace KartUnity.Courses
             bool roll = Mathf.Abs(dir.x) > .2f && Mathf.Abs(dir.x) > .6f * Mathf.Abs(dir.y);
             trickKind = roll ? 2 : 1;
             trickSign = dir.x < 0f ? -1 : 1;
+            // Preserve the input window even on short jumps. Finish a late
+            // roll before tyre contact, including a 30 Hz presentation frame.
+            float remaining = 1f;
+            if (flight > 0f)
+            {
+                float v = course.Tour.Jump.Kick;
+                remaining = (v + Mathf.Sqrt(v*v + 2f*FallGravity*launchHeight)) / FallGravity - flight;
+            }
+            else if (fallSpeed > 0f) remaining = Mathf.Sqrt(6f/FallGravity) - fallSpeed/FallGravity;
+            spinDuration = Mathf.Clamp(remaining - 1f/30f, .09f, KartTrickPose.SpinSeconds);
             trickPlay = 0f;
             Vector3 at = transform.position + Vector3.up * .9f;
             foreach (var color in Pastel) Course03Fx.Burst(at, color, 5, 3.4f, .3f, .55f, 1.6f, 2.5f);
@@ -134,8 +156,8 @@ namespace KartUnity.Courses
             if (trickPlay >= 0f)
             {
                 trickPlay += dt;
-                if (trickPlay >= KartTrickPose.SpinSeconds) trickPlay = -1f;
-                else KartTrickPose.Spin(trickKind, trickSign, trickPlay / KartTrickPose.SpinSeconds, out turn, out scale);
+                if (trickPlay >= spinDuration) trickPlay = -1f;
+                else KartTrickPose.Spin(trickKind, trickSign, TrickProgress, out turn, out scale);
             }
             if (landPlay >= 0f)
             {
@@ -154,19 +176,12 @@ namespace KartUnity.Courses
         public const float SpinSeconds = .45f, SquashSeconds = .3f;
         static readonly Vector3 Pivot = new Vector3(0f, .55f, 0f);   // turn about the middle of kart and driver, not the wheels
 
-        public static float EaseOutBack(float t)
-        {
-            const float c1 = 1.70158f, c3 = c1 + 1f;
-            float u = t - 1f;
-            return 1f + c3 * u * u * u + c1 * u * u;
-        }
-
-        // t 0..1 of the spin: a full turn with an overshoot (ease-out back) and a small grow-and-shrink.
+        // A Hermite turn with continuous angular velocity and a soft stop.
         // kind 1: flat spin about up; kind 2: barrel roll about forward. sign +1 right.
         public static void Spin(int kind, int sign, float t, out Quaternion turn, out Vector3 scale)
         {
             t = Mathf.Clamp01(t);
-            float angle = 360f * EaseOutBack(t) * sign;
+            float angle = 360f * t * (1f + t - t * t) * sign;
             turn = kind == 2 ? Quaternion.AngleAxis(-angle, Vector3.forward) : kind == 1 ? Quaternion.AngleAxis(angle, Vector3.up) : Quaternion.identity;
             float pop = Mathf.Sin(t * Mathf.PI);
             scale = new Vector3(1f + .10f * pop, 1f + .18f * pop, 1f + .10f * pop);

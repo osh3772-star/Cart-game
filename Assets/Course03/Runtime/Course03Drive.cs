@@ -172,7 +172,7 @@ namespace KartUnity.Courses
         {
             ClearCourseEffects();
             BeginCircuit();
-            RouteRewards=TargetsReached=0;
+            RouteRewards=TargetsReached=Shortcuts=0;
             GlideTime = DiveTime = 0;
             glideHeight = lift = waterDepth = bubbleDebt = 0;
             bendLook = crestLook = horizonRoll = 0f;
@@ -326,7 +326,10 @@ namespace KartUnity.Courses
             }
 
             float asphalt = course.HasFork ? course.HalfWidth(Distance)-.6f : 5.4f;
-            float cap = Mathf.Abs(Lateral) > asphalt ? topSpeed * OffRoadFactor : topSpeed;
+            var cut = course.Tour ? course.Tour.Cut : default;
+            bool inCut = cut.Inside(Distance,Lateral);
+            bool rough = inCut ? cut.Number==1 && cut.Divided(Distance) : Mathf.Abs(Lateral)>asphalt;
+            float cap = rough ? topSpeed * OffRoadFactor : topSpeed;
             boostRemaining = Mathf.Max(0f, boostRemaining - dt);
             if (Boosting) cap = Mathf.Max(cap, boostCap);
             if (Drifting) cap *= .97f;
@@ -385,6 +388,16 @@ namespace KartUnity.Courses
                     float into=Vector3.Dot(bumpVelocity,right)*Mathf.Sign(lateral);
                     if(into<0) bumpVelocity-=right*into*Mathf.Sign(lateral);
                     Speed=Mathf.MoveTowards(Speed,0,9f*dt);
+                }
+            }
+            if (cut.Divided(Distance))
+            {
+                lateral = cut.Contain(Distance,lateral,previousDistance,Lateral);
+                if (rawOffset != lateral)
+                {
+                    float normalSpeed = Vector3.Dot(bumpVelocity,right);
+                    if (normalSpeed * (rawOffset-lateral)>0) bumpVelocity-=normalSpeed*right;
+                    Speed=Mathf.MoveTowards(Speed,0,10f*dt);
                 }
             }
             if (course.Tour) CheckCourse(previousDistance, itemNow, ref lateral);
@@ -750,8 +763,6 @@ namespace KartUnity.Courses
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint)
         {
             fallSpeed = 0f;
-            if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
-                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, course.Sample(distance).y + 3.015f - position.y));
             glideHeight = lift = 0;
             BeginCircuit();
             furthest=lapStarted?distance:0;
@@ -759,10 +770,29 @@ namespace KartUnity.Courses
             flight=launchHeight=0;
             StopTrick();
             Lateral=Vector3.Dot(position-course.Sample(distance),Vector3.Cross(Vector3.up,course.Forward(distance)).normalized);
+            // Resume relative to the surface under these wheels. The forest's
+            // raised shortcut is above the centreline even while fully grounded.
+            float aboveRoad = position.y - course.SurfaceHeight(distance,Lateral) - .015f;
+            if (course.HasLedges && aboveRoad > .035f)
+                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, 3f - aboveRoad));
             var route = course.Tour ? course.Tour.Travel : default;
+            var jump = course.Tour ? course.Tour.Jump : default;
+            if (jump.Active && distance > jump.Lip && distance < jump.Lip + 40f)
+            {
+                float h = aboveRoad;
+                if (h > .01f)
+                {
+                    // Resume the ballistic arc from the packet's height; the kart may
+                    // have moved away from the ramp's lane during flight.
+                    float t = (distance - jump.Lip) / Mathf.Max(speed, 1);
+                    launchHeight = Mathf.Clamp(h - t * (jump.Kick - .5f * FallGravity * t), .24f, jump.Rise);
+                    float v = Mathf.Sqrt(Mathf.Max(0, jump.Kick * jump.Kick + 2f * FallGravity * (launchHeight - h)));
+                    flight = Mathf.Max(.0001f, (jump.Kick + (t < jump.Kick / FallGravity ? -v : v)) / FallGravity);
+                }
+            }
             if (route.InAirspace(distance))
             {
-                glideHeight = Mathf.Max(0, position.y - course.SurfaceHeight(distance,Lateral) - .015f);
+                glideHeight = Mathf.Max(0, aboveRoad);
                 if (glideHeight < .05f) glideHeight = 0;
                 lift = Mathf.Clamp(route.Kick - 3.55f*(distance-route.Lip)/Mathf.Max(speed,8),-6,route.Kick);
             }

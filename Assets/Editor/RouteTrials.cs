@@ -43,6 +43,50 @@ public static class RouteTrials
             Debug.Log(msg);
         }
         const float step=1/60f;
+        var cut=stage.Cut;
+        if(cut.Enabled)
+        {
+            // These are crossed at speed with the same projection and boundary
+            // constraints used in play. A mid-trail spawn cannot claim the prize.
+            float s=cut.Gate(1)-1;
+            foreach(bool onPath in new[]{false,true})
+            {
+                float lane=onPath?cut.X(s):cut.Side*(cut.Median(s)-1.03f);
+                var probe=Enter(s,lane);
+                var p=probe.transform.position;
+                float yaw=probe.transform.eulerAngles.y+(onPath?-1:1)*cut.Side*87;
+                probe.Adopt(p,yaw,18,s,0,true,1);
+                bool kept=!probe.Airborne;
+                for(int i=0;i<12;i++)
+                {
+                    probe.Drive(1,0,step);
+                    kept &= cut.Divided(probe.Distance) && cut.Inside(probe.Distance,probe.Lateral)==onPath;
+                }
+                Expect(probe,onPath?"inside-barrier":"outside-barrier",kept && probe.Shortcuts==0 && probe.TrailMarks==0);
+            }
+            var late=Enter(cut.Gate(2)-1,cut.X(cut.Gate(2)-1));
+            for(int j=0;j<11;j++) late.Drive(1,0,step);
+            Expect(late,"late-entry",late.Distance>cut.Gate(2) && late.Shortcuts==0 && late.TrailMarks==0);
+        }
+        if(stage.Jump.Active || stage.Travel.Flight) VerifyTakeoff(race.course,stage);
+        if(stage.Jump.Active)
+        {
+            var jump=stage.Jump;
+            var handoff=Enter(jump.Lip-.94f,jump.Centre);
+            for(int j=0;j<13;j++) handoff.Drive(1,0,step);
+            bool leftLip=handoff.Airborne;
+            Vector3 pos=handoff.transform.position;
+            handoff.Adopt(pos,handoff.Heading,handoff.Speed,handoff.Distance,0,true,1);
+            bool resumed=handoff.Airborne;
+            handoff.Drive(1,0,step);
+            bool continuous=Mathf.Abs(handoff.transform.position.y-pos.y)<.145f;
+            for(int j=0;j<62;j++) handoff.Drive(1,0,step);
+            Expect(handoff,$"jump-transfer takeoff={leftLip} resume={resumed} steady={continuous} tricks={handoff.Tricks}",
+                leftLip && resumed && continuous && !handoff.Airborne && handoff.Tricks==0 && handoff.CleanLandings==0);
+            var normal=Enter(jump.Lip-.96f,-jump.Centre*.88f);
+            for(int j=0;j<9;j++) normal.Drive(1,0,step);
+            Expect(normal,"bypass",normal.Distance>jump.Lip && !normal.Airborne);
+        }
         switch(stage.number)
         {
             case 1:
@@ -103,6 +147,48 @@ public static class RouteTrials
         }
     }
 
+    // The remote kart is rendered ahead of the received packet. Ascending
+    // at the old height buries the tyres, and lifting too early loses the shade.
+    static void VerifyTakeoff(Course03Track track,TourStage stage)
+    {
+        var jump=stage.Jump;
+        var wing=stage.Travel;
+        float lip=jump.Active?jump.Lip:wing.Lip;
+        float x=jump.Active?jump.Centre:wing.Centre;
+        float Height(float s)=>jump.Height(s,x)+wing.Ramp(s,x);
+        var peer=new GameObject("Takeoff prediction").AddComponent<RemoteKart>();
+        peer.course=track;
+        peer.body=new GameObject("Body").transform;
+        peer.body.SetParent(peer.transform,false);
+        typeof(RemoteKart).GetMethod("Awake",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(peer,null);
+        float worst=0;
+        bool contact=true;
+        int packets=0;
+        foreach(float before in new[]{5.7f,3.6f,2.07f,.79f})
+        {
+            float s=lip-before;
+            var f=track.Forward(s);
+            var p=track.Sample(s)+Vector3.Cross(Vector3.up,f).normalized*x;
+            p.y=track.SurfaceHeight(s,x)+.015f+Height(s);
+            var state=new KartNetState{time=++packets,position=p,speed=18,distance=s,lateral=x,
+                heading=Mathf.Atan2(f.x,f.z)*Mathf.Rad2Deg,flags=KartNetState.LapStarted};
+            peer.Push(state);
+            foreach(float late in new[]{0f,.08f})
+            {
+                // Force a fresh pose rather than testing the smoothing filter.
+                peer.transform.position=p+Vector3.up*10;
+                peer.Show(state.time+RemoteKart.Delay+late,1/60f);
+                float target=s+state.speed*((float)RemoteKart.Delay+late);
+                float floor=track.SurfaceHeight(target,x)+.015f+Height(Mathf.Min(lip,target));
+                worst=Mathf.Max(worst,Mathf.Abs(peer.transform.position.y-floor));
+                contact &= peer.transform.Find("Tyre shade").GetComponent<MeshRenderer>().enabled;
+            }
+        }
+        Object.DestroyImmediate(peer.gameObject);
+        if(worst>.008f || !contact) throw new InvalidOperationException($"Off ramp {track.CourseId} gap={worst} contact={contact}");
+        Debug.Log($"REMOTE TAKEOFF {track.CourseId} gap={worst:F4} contact={contact}");
+    }
+
     // Run real received-state presentation and CPU takeover using a snapshot in the
     // middle of a glide or a dive, with the same course and equipment as the player.
     static void VerifyRemote(Course03Drive k,bool dive)
@@ -124,7 +210,7 @@ public static class RouteTrials
         float lift=pose.position.y-k.course.SurfaceHeight(s,x);
         float ahead=s+k.Speed*(float)RemoteKart.Delay;
         float after=other.transform.position.y-k.course.SurfaceHeight(ahead,x);
-        var equipment=other.body.Find(dive?"BubbleTug(Clone)":"Sunray(Clone)");
+        var equipment=SkyTideRig.Equipment(other.body,dive?"BubbleTug(Clone)":"Sunray(Clone)");
         if(!equipment || !equipment.gameObject.activeInHierarchy || Mathf.Abs(lift-after)>.02f || (!dive && lift<.65f))
             throw new InvalidOperationException($"Remote pose mismatch on {k.course.CourseId} gear={equipment} lift={lift:F2} predicted={after:F2}");
         Object.DestroyImmediate(other.gameObject);
@@ -137,7 +223,7 @@ public static class RouteTrials
     public static void Run()
     {
         Directory.CreateDirectory(folder);
-        var report=new StringBuilder("course,rider,kart,lane,laps,seconds,waterSeconds,airSeconds,reach,awards,tricks,starGates,collisions,route,passed\n");
+        var report=new StringBuilder("course,rider,kart,lane,laps,seconds,waterSeconds,airSeconds,reach,awards,tricks,starGates,collisions,route,shortcuts,passed\n");
         int fails=0,totals=0;
         try
         {
@@ -151,7 +237,7 @@ public static class RouteTrials
                 TourLens.Attach(race.chaseCamera,stage);
                 VerifyDecisions(race,stage);
                 int count=0,issues=0,high=0,low=0;
-                int lanes=route.Flight && route.Centre!=0?2:1;
+                int lanes=2;
                 for(int slot=0;slot<lanes;slot++)
                 for(int rider=0;rider<KartRoster.DriverNames.Length;rider++)
                 for(int kart=0;kart<KartRoster.VehicleNames.Length;kart++)
@@ -174,7 +260,7 @@ public static class RouteTrials
                     float seconds=0,dt=1/60f;
                     bool Active(string name)
                     {
-                        Transform part=k.body.Find(name+"(Clone)");
+                        Transform part=SkyTideRig.Equipment(k.body,name+"(Clone)");
                         return part && part.gameObject.activeInHierarchy;
                     }
                     for(int step=0;step<5100 && k.CompletedLaps==0;step++)
@@ -202,10 +288,11 @@ public static class RouteTrials
                             ok &= side==branch && Mathf.Abs(k.Lateral)+.001f>=HillFork.Clearance(k.Distance);
                         }
                     }
-                    ok &= k.CompletedLaps==1 && (wet>40)==route.Water && (air>40)==(route.Flight && slot==0);
+                    bool flies=route.Flight && (route.Centre==0 || slot==0);
+                    ok &= k.CompletedLaps==1 && (wet>40)==route.Water && (air>40)==flies;
                     ok &= !Active("Sunray") && !Active("BubbleTug") && !k.Gliding && !k.Submerged;
                     ok &= dives==(route.Water?1:0) && surfaces==dives;
-                    ok &= opens==(route.Flight && slot==0?1:0);
+                    ok &= opens==(flies?1:0);
                     if(route.Flight) ok &= lands==opens;
                     int required=stage.number switch
                     {
@@ -216,18 +303,23 @@ public static class RouteTrials
                         5 => 0,
                         _ => 1
                     };
-                    ok &= k.RouteRewards>=required;
-                    if(stage.number==8) ok &= k.StarGates==5;
-                    if(stage.number==10) ok &= k.CleanLandings==3;
+                    if(slot==0)
+                    {
+                        ok &= k.RouteRewards>=required;
+                        if(stage.number==8) ok &= k.StarGates==5;
+                        ok &= k.CleanLandings==(stage.number==10 ? 3 : flies || stage.Jump.Active ? 1 : 0);
+                    }
+                    else ok &= k.CleanLandings==0;
+                    ok &= k.Shortcuts==(stage.Cut.Chooses(slot)?1:0);
                     if(k.course.HasFork)
                     {
                         ok &= branch==(slot==0?1:-1);
                         if(branch==1) high++;
                         if(branch==-1) low++;
                     }
-                    var line=FormattableString.Invariant($"{id},{rider+1},{kart+1},{slot},{k.CompletedLaps},{seconds:F2},{wet*dt:F2},{air*dt:F2},{k.TargetsReached},{k.RouteRewards},{k.CleanLandings},{k.StarGates},{k.CourseHits},{branch}");
+                    var line=FormattableString.Invariant($"{id},{rider+1},{kart+1},{slot},{k.CompletedLaps},{seconds:F2},{wet*dt:F2},{air*dt:F2},{k.TargetsReached},{k.RouteRewards},{k.CleanLandings},{k.StarGates},{k.CourseHits},{branch},{k.Shortcuts}");
                     k.ResetRun();
-                    ok &= k.RouteRewards==0 && k.TargetsReached==0 && k.CleanLandings==0 && k.StarGates==0;
+                    ok &= k.Shortcuts==0 && k.TrailMarks==0 && k.RouteRewards==0 && k.TargetsReached==0 && k.CleanLandings==0 && k.StarGates==0;
                     if(rider==0 && kart==0 && slot==0)
                     {
                         foreach(bool dive in new[]{true,false})

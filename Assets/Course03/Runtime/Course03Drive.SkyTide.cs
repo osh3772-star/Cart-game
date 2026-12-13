@@ -51,6 +51,10 @@ namespace KartUnity.Courses
             if (!Gliding) { pos.y+=route.Ramp(Distance,Lateral); return; }
             // Height relative to the downhill ribbon keeps landings on the right deck.
             float gravity=Spinning || Speed<7 ? FallGravity : Lerp(5.7f,3.55f,InverseLerp(7,23,Speed));
+            // Clearing the last star gives a choice. Banking into the left
+            // chute trades the last part of the glide for a short landing line.
+            if (route.Number==8 && Distance>477 && Distance<503 && Lateral < -1.7f)
+                gravity+=9f*InverseLerp(-1.7f,-3.1f,Lateral);
             glideHeight=Max(0,glideHeight+(lift-.5f*gravity*dt)*dt);
             lift-=gravity*dt;
             // An exit funnel settles a boosted kart smoothly before the next overhead feature.
@@ -67,7 +71,7 @@ namespace KartUnity.Courses
             if (course && course.Tour && body) course.Tour.Contact(transform,ref tyreContact,Airborne);
             if (body && (gear!=null || Gliding || Submerged))
             {
-                if (gear==null) gear=new SkyTideRig(body);
+                if (gear==null) gear=new SkyTideRig(body,bodyRestPos,bodyRest,bodyRestScale);
                 gear.Tick(Gliding,Submerged,Speed,steer,dt);
             }
         }

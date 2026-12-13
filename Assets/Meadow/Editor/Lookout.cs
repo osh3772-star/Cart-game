@@ -88,6 +88,7 @@ namespace KartUnity.Meadow
                     m.Beam(a+up*.76f,b+up*.76f,.131f,.16f,0xD78447);
                 }
             }
+            RunoutMarkings();
             foreach(float s in new[]{122f,140,158})
             {
                 V p=Ridge(s,0), hub=p+up*3.25f;
@@ -112,6 +113,30 @@ namespace KartUnity.Meadow
                 else JewelStar(sign,V.zero,1.26f);
                 Part("Fork trail "+side,sign,icon);
             }
+        }
+
+        void RunoutMarkings()
+        {
+            var m=new InkMesh();
+            // Two-tone downhill insert, clear of the item row at 136 m.
+            for(int j=-6;j<6;j++)
+            {
+                float a=HillFork.Runout+j*.5f,b=a+.5f,x=HillFork.DraftX;
+                for(int side=-1;side<=1;side+=2)
+                {
+                    float edge=HillFork.DraftHalf*side;
+                    m.Face(At(a,x,.044f),At(b,x,.044f),At(b,x+edge,.044f),At(a,x+edge,.044f),0x217E94);
+                    m.Face(At(a,x+edge,.044f),At(b,x+edge,.044f),At(b,x+edge+side*.17f,.044f),
+                        At(a,x+edge+side*.17f,.044f),j%4==0?0xFFC95E:0xFFF3BD);
+                    if(j%4!=0) continue;
+                    float s=a;
+                    m.finish=30;
+                    m.Face(At(s-.21f,x,.079f),At(s+.36f,x,.079f),At(s-.28f,x+side*1.13f,.079f),
+                           At(s-.86f,x+side*1.13f,.079f),0xABFFED);
+                    m.finish=255;
+                }
+            }
+            Layer("BoostPads",m.Bake("Meadow wind"),enamel,null,false);
         }
     }
 }

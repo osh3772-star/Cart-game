@@ -83,7 +83,10 @@ namespace KartUnity.Courses
             return fence[i] != 0 || fence[(i + 1) % Count] != 0;
         }
 
-        public float SurfaceHeight(float station, float rightOffset)
+        public float SurfaceHeight(float station, float rightOffset) =>
+            RoadHeight(station,rightOffset) + (Tour ? Tour.Cut.Height(station,rightOffset) : 0);
+
+        public float RoadHeight(float station, float rightOffset)
         {
             float half = HalfWidth(station);
             float edge = Mathf.Clamp(rightOffset, -half, half);
@@ -92,11 +95,41 @@ namespace KartUnity.Courses
             return y - VergeDrop * Mathf.InverseLerp(half, half + 1.45f, Mathf.Abs(rightOffset));
         }
 
+        static float RampTangent(float s, float lip, float run, float h)
+        {
+            // SurfaceNormal samples a half-metre chord. Height follows h*u^2.
+            float u=Mathf.Clamp01(1+(s-lip)/run);
+            return h*u/run*Mathf.SmoothStep(1,0,Mathf.InverseLerp(lip,lip+4,s));
+        }
+
         public Vector3 SurfaceNormal(float station, float rightOffset)
         {
+            // The tyre contact follows the plane of the lane under the kart,
+            // without tipping the entire vehicle down the curb's short bevel.
+            if (Tour && Tour.Cut.Divided(station))
+            {
+                var cut = Tour.Cut;
+                float u = rightOffset * cut.Side;
+                float edge = cut.Median(station);
+                if (u > edge)
+                    rightOffset = cut.Side * Mathf.Clamp(u, edge+.7f, cut.Centre(station)+cut.Half-.7f);
+                else rightOffset = cut.Side * Mathf.Min(u, edge-.3f);
+            }
             Vector3 along = Sample(station + .25f) - Sample(station - .25f);
             along.y = SurfaceHeight(station + .25f, rightOffset) - SurfaceHeight(station - .25f, rightOffset);
             if (HasLedges && Mathf.Abs(along.y) > 1f) along.y = 0f;
+            if (Tour)
+            {
+                // The tyre plane pitches up to the tangent at the lip, then
+                // relaxes over the first few airborne metres. Sample the lane
+                // profile here too so local and networked karts agree.
+                var j = Tour.Jump;
+                var g = Tour.Travel;
+                if (j.Active && station > j.Lip-JumpProfile.Run && station < j.Lip+4f)
+                    along.y += RampTangent(station,j.Lip,JumpProfile.Run,j.Height(j.Lip,rightOffset));
+                if (g.Flight && station > g.Lip-TravelProfile.Run && station < g.Lip+4f)
+                    along.y += RampTangent(station,g.Lip,TravelProfile.Run,g.Ramp(g.Lip,rightOffset));
+            }
             Vector3 right = Vector3.Cross(Vector3.up, along).normalized;
             right.y = (SurfaceHeight(station, rightOffset + .10f) - SurfaceHeight(station, rightOffset - .10f)) / .2f;
             return Vector3.Cross(along, right).normalized;

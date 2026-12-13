@@ -9,19 +9,34 @@ namespace KartUnity.Courses
         internal static Material Enamel => enamel ? enamel :
             enamel = new Material(Resources.Load<Shader>("SkyTide/Enamel")) { hideFlags = HideFlags.HideAndDontSave };
         Quaternion wingRest;
-        readonly Transform mount;
+        readonly Transform mount, wingMount;
         Transform wing, sub, left, right;
         Quaternion l0, r0;
         float sky, sea, spin, bank;
         public float Open => sky;
         public float Dive => sea;
 
-        public SkyTideRig(Transform mount) { this.mount = mount; }
+        public SkyTideRig(Transform mount) { this.mount = wingMount = mount; }
+
+        // The wing banks with steering, independently of the rider's barrel roll.
+        // Keep the underwater propeller on the original suspension pivot.
+        const string Hanger = "Glider mount";
+        public SkyTideRig(Transform body, Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            mount = body;
+            wingMount = new GameObject(Hanger).transform;
+            wingMount.SetParent(body.parent, false);
+            wingMount.SetLocalPositionAndRotation(position, rotation);
+            wingMount.localScale = scale;
+        }
+
+        public static Transform Equipment(Transform body, string name) =>
+            name == "Sunray(Clone)" && body.parent ? body.parent.Find(Hanger + "/" + name) : body.Find(name);
 
         Transform Model(string id, string rear)
         {
             var prefab = Resources.Load<GameObject>("SkyTide/" + id);
-            var model = Object.Instantiate(prefab, mount, false).transform;
+            var model = Object.Instantiate(prefab, id=="Sunray" ? wingMount : mount, false).transform;
             foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
             {
                 r.sharedMaterial = Enamel;
