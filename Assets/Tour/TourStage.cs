@@ -95,6 +95,7 @@ namespace KartUnity.Courses
                 }
             }
             scene.BindPaint();
+            if(scene.clock) scene.clock.PlacePickupShadows(scene);
             if(scene.number==10) scene.SetMist(GameSession.ForestMist);
             scene.Pose(0);
             return scene;
@@ -171,6 +172,7 @@ namespace KartUnity.Courses
         }
         public void Pose(float time)
         {
+            if(!Application.isPlaying && clock) clock.PosePickups(time);
             if(performance) performance.Sample(time);
             if(travel) travel.Swim(time);
             for(int i=0;i<moving.Length;i++)

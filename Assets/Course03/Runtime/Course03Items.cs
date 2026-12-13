@@ -22,7 +22,7 @@ namespace KartUnity.Courses
         void RequestCloud(Course03Drive kart);                                     // a kart sent a rain cloud ahead
     }
 
-    // Item pods (star candies) across the road, honey puddles dropped on it, and the pick-up / hit rules.
+    // Item pods across the road, honey puddles dropped on it, and the pick-up / hit rules.
     // Pods vanish when collected and come back after a few seconds. Offline the karts decide everything here;
     // online (net set) the host decides pods and puddles and every peer applies the same results.
     public class Course03Items : MonoBehaviour
@@ -37,7 +37,13 @@ namespace KartUnity.Courses
         public ICourse03ItemNet net;
 
         [System.Serializable]
-        public class Pod { public Transform visual; public float station, lateral, hiddenUntil; [System.NonSerialized] public float claimLock; }
+        public class Pod
+        {
+            public Transform visual;
+            public float station, lateral, hiddenUntil;
+            [System.NonSerialized] public float claimLock;
+            [System.NonSerialized] public Transform shade;
+        }
         public List<Pod> pods = new List<Pod>();
 
         public class Puddle { public int id; public Transform visual; public float station, lateral, armedAt; }
@@ -91,15 +97,63 @@ namespace KartUnity.Courses
         void Update()
         {
             FlyBalloons();
-            float t = Time.time;
+            PosePickups(externalClock ? now : Time.time);
+        }
+
+        // Set the footprint on the banked lane once, after the stage's side
+        // routes are mounted. It stays level with the road as the bag turns.
+        internal void PlacePickupShadows(TourStage stage)
+        {
+            if (!stage.tyreFootprint || !stage.tyreShade) return;
+            var paint = new MaterialPropertyBlock();
+            paint.SetFloat("_Hover", 1);
+            foreach (var pod in pods)
+            {
+                if (pod.shade) continue;
+                var go = new GameObject("Parcel shade", typeof(MeshFilter), typeof(MeshRenderer));
+                var r = go.GetComponent<MeshRenderer>();
+                r.sharedMaterial = stage.tyreShade;
+                r.SetPropertyBlock(paint);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                go.GetComponent<MeshFilter>().sharedMesh = stage.tyreFootprint;
+                pod.shade = go.transform;
+                pod.shade.SetParent(transform, false);
+                Vector3 normal = course.SurfaceNormal(pod.station, pod.lateral);
+                Vector3 along = Vector3.ProjectOnPlane(course.Forward(pod.station), normal);
+                pod.shade.SetPositionAndRotation(PodPosition(pod) - Vector3.up * (1.05f - .083f),
+                    Quaternion.LookRotation(along, normal));
+            }
+        }
+
+        // Drive only the artwork. The host still owns availability and the
+        // existing respawn deadline. Repeated packets cannot restart the pop.
+        public void PosePickups(float t)
+        {
             foreach (var pod in pods)
             {
                 bool shown = now >= pod.hiddenUntil;
                 if (pod.visual.gameObject.activeSelf != shown) pod.visual.gameObject.SetActive(shown);
+                if (pod.shade && pod.shade.gameObject.activeSelf != shown) pod.shade.gameObject.SetActive(shown);
                 if (!shown) continue;
-                Vector3 basePos = PodPosition(pod);
-                pod.visual.position = basePos + Vector3.up * (.18f * Mathf.Sin(t * 2.2f + pod.lateral));
-                pod.visual.rotation = Quaternion.Euler(18f * Mathf.Sin(t * 1.3f + pod.station), t * 70f + pod.lateral * 40f, 0);
+                // Keep the bow or the stamp facing approaching racers. Use a
+                // bounded turn instead of showing the blank back at pickup.
+                float phase = pod.station * .082f + pod.lateral * .45f;
+                float bob = Mathf.Sin(t * 2.35f + phase);
+                Vector3 pos = PodPosition(pod) + Vector3.up * (.07f + .126f * bob);
+                Vector3 along = Vector3.ProjectOnPlane(course.Forward(pod.station), Vector3.up);
+                var swivel = Quaternion.Euler(-5f + 3f * bob, 191f + 22f * Mathf.Sin(1.29f * t + phase),
+                    6f * Mathf.Sin(t * 2.05f + phase));
+                pod.visual.SetPositionAndRotation(pos, Quaternion.LookRotation(along) * swivel);
+                float age = now - pod.hiddenUntil;
+                pod.visual.localScale = pod.hiddenUntil > 0f && age < .44f
+                    ? ItemBoxes.ItemBox.EvaluateChiikawaPopScale(Mathf.Max(.035f, age / .44f))
+                    : Vector3.one;
+                if (pod.shade)
+                {
+                    float spread = (.67f - .046f * bob) * pod.visual.localScale.x;
+                    pod.shade.localScale = new Vector3(spread, 1, spread * .75f);
+                }
             }
         }
 

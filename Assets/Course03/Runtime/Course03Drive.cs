@@ -8,7 +8,7 @@ namespace KartUnity.Courses
     // Kart for every course, with arcade racing controls:
     //  - drift: hold drift while steering at speed; the kart slides into the turn and charges sparks
     //    (blue, orange, pink). Releasing gives a mini-boost that grows with the spark tier. Grass does not cancel it.
-    //  - items: drive through a star-candy pod to roll an item (odds depend on race position); the item button uses it.
+    //  - items: drive through a reward pouch or supply crate to roll an item (odds depend on race position); the item button uses it.
     //    Dash, Bubble (shield), Honey (puddle behind), Balloon (homing water balloon), Rocket (4 s ram), Cloud (slows
     //    every kart ahead), TripleDash.
     //  - bumps: karts push each other (two circles per kart, heavier karts win), a rocket spins whatever it touches.

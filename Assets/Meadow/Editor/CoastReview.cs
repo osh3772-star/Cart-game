@@ -85,6 +85,10 @@ public static class CoastReview
                     k.Drive(bot(k),1f/60);
                     k.UpdateCamera(1-Mathf.Exp(-8f/60));
                     if(!k.LapStarted || k.CompletedLaps>0) continue;
+                    // Show collection on the real race clock, without rolling
+                    // a random item into this repeatable driving rehearsal.
+                    race.items.now=k.SimTime;
+                    if(!k.Airborne) race.items.Collect(k.Distance,k.Lateral,k.SimTime);
                     frames.AppendLine(FormattableString.Invariant($"{i},{k.Distance:F2},{k.Lateral:F2},{k.transform.position.y:F2},{k.Speed:F2},{(k.Gliding?1:0)},{(k.Submerged?1:0)},{k.transform.eulerAngles.z:F2},{cam.transform.position.y:F2},{k.RouteRewards},{k.TargetsReached},{k.CleanLandings},{k.StarGates},{k.CourseHits}"));
                     int station=marks[0]<0?mark*interval:mark<marks.Length?marks[mark]:int.MaxValue;
                     if(fps>0 ? i%(60/fps)!=0 : k.Distance<station) continue;

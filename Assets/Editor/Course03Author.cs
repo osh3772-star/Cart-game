@@ -80,7 +80,7 @@ public static class Course03Author
             marker.transform.SetPositionAndRotation(route.Sample(s) + Vector3.up * .9f, Quaternion.LookRotation(route.Forward(s)));
             var trigger = marker.AddComponent<BoxCollider>(); trigger.isTrigger = true; trigger.size = new Vector3(12f, 1.8f, .42f);
         }
-        // Item pods: a row of four star candies across the road at each item station.
+        // Item pods: four pouches or crates across the road at each item station.
         var itemsGo = new GameObject("Items"); itemsGo.transform.SetParent(root.transform, false);
         var items = itemsGo.AddComponent<Course03Items>(); items.course = route; items.honeyMesh = props["Prop_Honey"]; items.material = material;
         foreach (float s in layout.itemRows)
@@ -88,11 +88,11 @@ public static class Course03Author
             {
                 var pod = new GameObject($"Pod {s:0}m {lateral:+0.0;-0.0}", typeof(MeshFilter), typeof(MeshRenderer));
                 pod.transform.SetParent(itemsGo.transform, false);
-                pod.GetComponent<MeshFilter>().sharedMesh = props["Prop_ItemPod"]; pod.GetComponent<MeshRenderer>().sharedMaterial = material;
+                KartUnity.Meadow.CoursePickups.Bind(pod, 3, items.pods.Count);
                 var entry = new Course03Items.Pod { visual = pod.transform, station = s, lateral = lateral };
-                pod.transform.position = items.PodPosition(entry);
                 items.pods.Add(entry);
             }
+        items.PosePickups(0);
         PrefabUtility.SaveAsPrefabAssetAndConnect(root, Root + "/Prefabs/course03.prefab", InteractionMode.AutomatedAction);
         // Lighting is tuned for the course03 shader: authored vertex colours read at their own value in sunlight.
         var sun = new GameObject("Valley morning").AddComponent<Light>(); sun.type = LightType.Directional; sun.shadows = LightShadows.Soft; sun.shadowStrength = 1f; sun.shadowNormalBias = .25f;

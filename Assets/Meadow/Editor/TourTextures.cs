@@ -9,7 +9,7 @@ public sealed class TourTextures : AssetPostprocessor
         var texture = (TextureImporter)assetImporter;
         texture.textureType = TextureImporterType.Default;
         texture.npotScale = TextureImporterNPOTScale.None;
-        texture.maxTextureSize = assetPath.Contains("/Symbols/") ? 512 : 2048;
+        texture.maxTextureSize = assetPath.Contains("/Symbols/") || assetPath.Contains("/Pickups/") ? 512 : 2048;
         texture.mipmapEnabled = true;
         texture.wrapMode = TextureWrapMode.Clamp;
         texture.textureCompression = TextureImporterCompression.CompressedHQ;

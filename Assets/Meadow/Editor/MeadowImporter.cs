@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(45,"kartmap",100)]
+    [ScriptedImporter(46,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -260,13 +260,14 @@ namespace KartUnity.Meadow
             const string art="Assets/Course03/Art/";
             items.honeyMesh=Load<Mesh>(art+"Prop_Honey.asset");
             items.material=Load<Material>(art+"course03.mat");
-            var mesh=Load<Mesh>(art+"Prop_ItemPod.asset");
+            int courseNumber=int.Parse(root.name.Substring(6));
             foreach(float u in plan.itemRows)
                 foreach(float x in new[]{-4.2f,-1.4f,1.4f,4.2f})
                 {
-                    var g=Child("Star "+items.pods.Count,items.transform);
-                    g.AddComponent<MeshFilter>().sharedMesh=mesh;
-                    g.AddComponent<MeshRenderer>().sharedMaterial=items.material;
+                    var g=Child("Pod "+items.pods.Count,items.transform);
+                    g.AddComponent<MeshFilter>();
+                    g.AddComponent<MeshRenderer>();
+                    CoursePickups.Bind(g,courseNumber,items.pods.Count,ctx);
                     var pod=new Course03Items.Pod {visual=g.transform,station=u*len,lateral=x};
                     // Boats mark a choice between the outer boost line and an inside pair of pods.
                     if(Lake && u>.6f && x>0) pod.station=362;
@@ -282,9 +283,9 @@ namespace KartUnity.Meadow
                         pod.station=136;
                         pod.lateral=x< -2?-6.79f:-4.21f;
                     }
-                    g.transform.position=items.PodPosition(pod);
                     items.pods.Add(pod);
                 }
+            items.PosePickups(0);
         }
     }
 }

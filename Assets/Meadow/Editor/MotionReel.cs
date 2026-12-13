@@ -48,6 +48,7 @@ public static class MotionReel
                     for(int f=0;f<105;f+=step)
                     {
                         float time=start+f/30f;
+                        race.items.now=time;
                         stage.Pose(time);
                         Shader.SetGlobalFloat("_TourFrame",time);
                         view(f/104f);
@@ -58,6 +59,35 @@ public static class MotionReel
                         File.WriteAllBytes($"{directory}/{entry.id}-{key}-{f:000}.jpg",canvas.EncodeToJPG(96));
                     }
                 }
+                // Use the same geometry, road plane and race timers as the
+                // pursuit camera, including a real timed respawn in the forest.
+                void Parcel(string key, int index, bool showReturn=false, float water=0)
+                {
+                    var pods=race.items;
+                    var pod=pods.pods[index];
+                    V at=pods.PodPosition(pod);
+                    V forward=V.ProjectOnPlane(track.Forward(pod.station),V.up).normalized;
+                    V right=V.Cross(V.up,forward);
+                    float start=1.2f;
+                    if(showReturn)
+                    {
+                        pods.Collect(pod.station,pod.lateral,1);
+                        start=1+pods.respawnSeconds-.82f;
+                    }
+                    Shoot(key,start,u=>
+                    {
+                        float offset=showReturn?1.37f:0;
+                        float distance=showReturn?6.15f:4.8f-1.1f*u;
+                        var focus=at+right*offset+V.up*.065f;
+                        cam.transform.position=focus-forward*distance+right*(1.75f-2.58f*u)+V.up*(.99f-.54f*u);
+                        cam.transform.LookAt(focus);
+                    },water);
+                    if(showReturn) pods.ClearHazards();
+                }
+                if(stage.number==1) Parcel("pouch",1);
+                if(stage.number==3) Parcel("return",1,true);
+                if(stage.number==5) Parcel("supply",6);
+                if(stage.number==11) Parcel("reef",5,water:1);
                 if(stage.number==4)
                 {
                     var bridge=motion.express.train.parent;
