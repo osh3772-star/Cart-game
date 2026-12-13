@@ -30,7 +30,6 @@ namespace KartUnity.Courses
             }
             pad.enabled=!airborne;
         }
-        public TourMotion performance;
         public Transform[] moving;
         public V[] motion;
         public Transform boulder,arm,treasureLid,treasureStars;
@@ -49,7 +48,7 @@ namespace KartUnity.Courses
             treasureStars.localPosition=new V(0,1.37f+lift*(2.05f+.17f*Sin(age*5)),-.62f);
             treasureStars.localRotation=Quaternion.Euler(0,18*Sin(age*5),9*Cos(age*4));
         }
-        public const float Rock=291, Pivot=207;
+        public const float Rock=291, Pivot=207, Takeoff=342;
         public static readonly Vector2[] Gates={new Vector2(357,-2.45f),new Vector2(385,1.95f),new Vector2(420,-2.4f)};
         public TracksideCrew crew;
         Course03Items clock;
@@ -62,8 +61,12 @@ namespace KartUnity.Courses
             (s>=384 && s<=418 && x>=2.6f && x<=5.1f);
         public static float RockX(float time)=>4.1f*Sin(time*1.38f);
         public static float Angle(float time)=>time*72f;
-        public JumpProfile Jump {get; private set;}
-        public SideRoute Cut {get; private set;}
+        public static float Launch(float s,float x)
+        {
+            if(s<Takeoff-10 || s>Takeoff || x<.9f || x>5.45f) return 0;
+            float f=(s-Takeoff+10)*.1f;
+            return f*f*.91f*Clamp01(Min(x-.9f,5.45f-x)/.8f);
+        }
         public static TourStage Mount(Course03Track track)
         {
             if(track.Tour) return track.Tour;
@@ -73,8 +76,6 @@ namespace KartUnity.Courses
             track.Tour=scene;
             scene.track=track;
             scene.Travel=TravelProfile.For(scene.number);
-            scene.Jump=JumpProfile.For(scene.number);
-            scene.Cut=SideRoute.For(scene.number);
             scene.travel=SkyTideCourse.Mount(track,scene);
             if(CourseCatalog.Find(track.CourseId)?.story != true)
                 scene.crew=TracksideCrew.Place(track,scene.transform);
@@ -95,7 +96,6 @@ namespace KartUnity.Courses
                 }
             }
             scene.BindPaint();
-            if(scene.clock) scene.clock.PlacePickupShadows(scene);
             if(scene.number==10) scene.SetMist(GameSession.ForestMist);
             scene.Pose(0);
             return scene;
@@ -159,21 +159,9 @@ namespace KartUnity.Courses
             }
         }
 
-        static readonly int TourFrame=Shader.PropertyToID("_TourFrame");
-        void Update()
-        {
-            float time=clock && clock.externalClock?clock.now:Time.time;
-            Shader.SetGlobalFloat(TourFrame,Max(.0001f,time));
-            Pose(time);
-        }
-        void OnDisable()
-        {
-            if(Application.isPlaying) Shader.SetGlobalFloat(TourFrame,0);
-        }
+        void Update()=>Pose(clock && clock.externalClock?clock.now:Time.time);
         public void Pose(float time)
         {
-            if(!Application.isPlaying && clock) clock.PosePickups(time);
-            if(performance) performance.Sample(time);
             if(travel) travel.Swim(time);
             for(int i=0;i<moving.Length;i++)
             {
@@ -193,28 +181,17 @@ namespace KartUnity.Courses
         }
 
         public float Aim(float s,float lane,float time,int slot,float distance,float speed)
-            => Cut.Aim(s,ThroughLane(s,lane,time,slot,distance,speed),slot);
-
-        float ThroughLane(float s,float lane,float time,int slot,float distance,float speed)
         {
             float Toward(float at,float x,float span)
                 => Lerp(lane,x,SmoothStep(1,0,InverseLerp(5,span,Abs(s-at))));
-            if(number==3 && slot%2==0 && s>220 && s<Jump.Lip+10)
-                return Jump.Centre-SmoothStep(1.32f,0,InverseLerp(240,254,s));
-            if(Jump.Active && s>Jump.Lip-38 && s<Jump.Lip+24)
-                return Toward(Jump.Lip-5,slot%2==0?Jump.Centre:-Sign(Jump.Centre)*2.15f,31);
             switch(number)
             {
                 case 1: return slot%2!=0?lane:s<193?Toward(163,2.27f,30):Toward(227,-2.36f,32);
                 case 2:
                     if(s>143 && s<246 && slot%2==0) return Lerp(lane,CourseChallenges.CurrentX(s),Clamp01(Min(s-143,246-s)/18));
                     return Toward(363,slot%2==0?-3.36f:3.2f,41);
-                case 3:
-                    // Hold the inside through the first apex even at landing-boost
-                    // pace. Aim receives a look-ahead station, not the front axle.
-                    return s<360?Lerp(lane,-3.92f,SmoothStep(0,1,Clamp01(Min(s-279,355-s)/22))):
-                        Toward(398,3.58f,34);
-                case 4: return Toward(115,slot%2==0?2.46f:-2.5f,29);
+                case 3: return s<360?Toward(324,-3.3f,30):Toward(400,3.3f,30);
+                case 4: return s<200?Toward(115,slot%2==0?2.46f:-2.5f,29):Toward(Takeoff-4,slot%2==0?3.1f:-2.5f,31);
                 case 5:
                     // Two cautious lanes and two that try to skim the moving edge.
                     float arrival=time+Clamp((Rock-distance)/Max(12,speed),0,1.7f);
