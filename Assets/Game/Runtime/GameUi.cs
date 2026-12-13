@@ -75,7 +75,7 @@ namespace KartUnity.Game
         static Texture2D skyGrad, radialGlow, vignette, paperGrain, speedLines, headerGrad, pennantFlag, sunburst;
         static Texture2D titleLogo, slotFrame, countdownCloud, crownGold, trophyGold;
         static Texture2D speedoDial, btnCtaGold, btnPillCream, ribbonBanner, panelParchment, rankEmblem, flagCheckered, stampReady;
-        static Texture2D iconSound, iconGuide, iconGamepad, iconBack;
+        static Texture2D iconSound, iconGuide, iconGamepad, iconBack, iconExit, iconPhone, iconKeyboard, iconGlobe;
         static readonly Texture2D[] driverPortraits = new Texture2D[4];
         static bool artLoaded;
 
@@ -126,6 +126,10 @@ namespace KartUnity.Game
             iconGuide = Resources.Load<Texture2D>("UiArt/icon_guide");
             iconGamepad = Resources.Load<Texture2D>("UiArt/icon_gamepad");
             iconBack = Resources.Load<Texture2D>("UiArt/icon_back");
+            iconExit = Resources.Load<Texture2D>("UiArt/icon_exit");
+            iconPhone = Resources.Load<Texture2D>("UiArt/icon_phone");
+            iconKeyboard = Resources.Load<Texture2D>("UiArt/icon_keyboard");
+            iconGlobe = Resources.Load<Texture2D>("UiArt/icon_globe");
             for (int i = 0; i < 4; i++) driverPortraits[i] = Resources.Load<Texture2D>("UiArt/driver_" + i);
         }
 
@@ -146,6 +150,10 @@ namespace KartUnity.Game
         public static Texture2D IconGuide { get { EnsureArt(); return iconGuide; } }
         public static Texture2D IconGamepad { get { EnsureArt(); return iconGamepad; } }
         public static Texture2D IconBack { get { EnsureArt(); return iconBack; } }
+        public static Texture2D IconExit { get { EnsureArt(); return iconExit; } }
+        public static Texture2D IconPhone { get { EnsureArt(); return iconPhone; } }
+        public static Texture2D IconKeyboard { get { EnsureArt(); return iconKeyboard; } }
+        public static Texture2D IconGlobe { get { EnsureArt(); return iconGlobe; } }
         public static Texture2D DriverPortrait(int idx) { EnsureArt(); return driverPortraits[Mathf.Clamp(idx, 0, 3)]; }
 
         // ------------------------------------------------------------------ Procedural Atmospheric & Utility Textures
@@ -537,14 +545,23 @@ namespace KartUnity.Game
         }
 
         // ------------------------------------------------------------------ Hand-Painted Panels, Cards, Ribbons, Stamps & Portraits
-        // Hand-painted Stitched Parchment 9-Slice Card (replaces flat whiteTexture CardBox!)
+        // Hand-painted Stitched Parchment 9-Slice Card with mathematically proportional corner scaling!
+        public static float CardCornerPx(Rect r) => Mathf.Clamp(Mathf.Min(r.width, r.height) * 0.16f, 18f, 44f);
+
+        // Guaranteed optical safe content rect cleanly INSIDE the stitched parchment border on every card size!
+        public static Rect CardContentRect(Rect r, float extraPad = 4f)
+        {
+            float inset = Mathf.Round(CardCornerPx(r) * 0.52f + extraPad);
+            return new Rect(r.x + inset, r.y + inset, Mathf.Max(0f, r.width - inset * 2f), Mathf.Max(0f, r.height - inset * 2f));
+        }
+
         public static void CardBox(Rect r, Color? fill = null, float radius = 22f, Color? border = null, float shadowY = 6f)
         {
             Fill(new Rect(r.x + 2f, r.y + shadowY, r.width - 2f, r.height), new Color(Cocoa.r, Cocoa.g, Cocoa.b, .20f), Mathf.Min(radius, 26f));
             if (PanelParchment)
             {
                 Color tint = fill.HasValue ? Color.Lerp(Color.white, fill.Value, 0.55f) : Color.white;
-                DrawNineSlice(r, PanelParchment, 0.20f, tint, 46f);
+                DrawNineSlice(r, PanelParchment, 0.20f, tint, CardCornerPx(r));
                 return;
             }
             Fill(r, fill ?? Cream, radius);
@@ -623,24 +640,34 @@ namespace KartUnity.Game
             Outline(r, ringCol ?? Cocoa, r.width >= 48f ? 2.4f : 1.7f, rad);
         }
 
-        // Analog Speedometer Coral Needle with Glossy Hub Cap
+        // Analog Speedometer Watchmaker Coral Needle with Glossy Hub Cap
         public static void DrawSpeedoNeedle(Vector2 center, float length, float angleDeg)
         {
             var prevM = GUI.matrix;
             RotateAroundVirtualPivot(angleDeg, center);
-            // Tapered shadow + cocoa-outlined coral pointer pointing UP at 0 deg
-            var body = new Rect(center.x - 4.5f, center.y - length, 9f, length + 8f);
-            Fill(new Rect(body.x + 1.5f, body.y + 2f, body.width, body.height), new Color(Cocoa.r, Cocoa.g, Cocoa.b, .28f), 4.5f);
-            Fill(body, Coral, 4.5f);
-            Fill(new Rect(center.x - 1.5f, center.y - length + 4f, 3f, length * 0.65f), new Color(1f, .95f, .90f, .55f), 1.5f);
-            Outline(body, Cocoa, 1.8f, 4.5f);
+            // Sleek tapered coral needle pointing UP at 0 deg with soft drop shadow & glossy centerline
+            var body = new Rect(center.x - 3.6f, center.y - length, 7.2f, length + 7f);
+            Fill(new Rect(body.x + 1.4f, body.y + 1.8f, body.width, body.height), new Color(Cocoa.r, Cocoa.g, Cocoa.b, .26f), 3.6f);
+            Fill(body, Coral, 3.6f);
+            Fill(new Rect(center.x - 1.2f, center.y - length + 3.5f, 2.4f, length * 0.68f), new Color(1f, .96f, .90f, .60f), 1.2f);
+            Outline(body, Cocoa, 1.5f, 3.6f);
             GUI.matrix = prevM;
 
             // Glossy honey-gold center hub pin
-            var hub = new Rect(center.x - 9.5f, center.y - 9.5f, 19f, 19f);
-            Fill(hub, Sun, 9.5f);
-            Fill(new Rect(hub.x + 4f, hub.y + 3f, 6f, 4f), new Color(1f, 1f, 1f, .65f), 2f);
-            Outline(hub, Cocoa, 2.2f, 9.5f);
+            var hub = new Rect(center.x - 8.5f, center.y - 8.5f, 17f, 17f);
+            Fill(hub, Sun, 8.5f);
+            Fill(new Rect(hub.x + 3.5f, hub.y + 2.5f, 5.5f, 3.5f), new Color(1f, 1f, 1f, .68f), 1.8f);
+            Outline(hub, Cocoa, 2.0f, 8.5f);
+        }
+
+        // Tactile Storybook Keyboard Keycap Badge (3D cocoa base lip + glossy cream key face)
+        public static void Keycap(Rect r, string label, Color? fill = null, int fontSize = 12)
+        {
+            Fill(new Rect(r.x, r.y + 2.5f, r.width, r.height), Cocoa, 7f);
+            Fill(r, fill ?? Cream, 7f);
+            Fill(new Rect(r.x + 3f, r.y + 2f, Mathf.Max(0f, r.width - 6f), 4f), new Color(1f, 1f, 1f, .55f), 2f);
+            Outline(r, Cocoa, 1.5f, 7f);
+            Text(new Rect(r.x, r.y - 1f, r.width, r.height), label, fontSize, Ink, true, TextAnchor.MiddleCenter);
         }
 
         // ------------------------------------------------------------------ Text Helpers
@@ -811,7 +838,7 @@ namespace KartUnity.Game
             Outline(r, WithAlpha(Cocoa, 0.72f), 1.4f, rad);
         }
 
-        // Arcade Kart-Style Stat Comparison Bar (shows live +Mint / -Coral delta on hover!)
+        // Arcade Kart-Style 5-Tick Stat Comparison Bar (shows live +Mint / -Coral delta on hover!)
         public static void ComparisonBar(Rect r, float current, float compare, Color baseColor)
         {
             float rad = r.height * 0.5f;
@@ -830,9 +857,12 @@ namespace KartUnity.Game
             {
                 float loW = Mathf.Max(r.height, r.width * lo);
                 Fill(new Rect(r.x, r.y, loW, r.height), baseColor, rad);
-                Fill(new Rect(r.x + 2.5f, r.y + 1.5f, Mathf.Max(0f, loW - 5f), Mathf.Max(2f, r.height * 0.34f)), new Color(1f, 1f, 1f, .46f), rad * 0.5f);
+                Fill(new Rect(r.x + 3f, r.y + 2f, Mathf.Max(0f, loW - 6f), Mathf.Max(2.5f, r.height * 0.34f)), new Color(1f, 1f, 1f, .50f), rad * 0.5f);
             }
-            Outline(r, WithAlpha(Cocoa, 0.72f), 1.4f, rad);
+            // 4 subtle internal scale ticks (5-bar studio rhythm for instant visual comparison!)
+            for (int t = 1; t < 5; t++)
+                Fill(new Rect(r.x + r.width * (t * 0.2f), r.y + 2f, 1.3f, r.height - 4f), WithAlpha(Cocoa, 0.28f));
+            Outline(r, WithAlpha(Cocoa, 0.78f), 1.5f, rad);
         }
 
         public static string Time(float seconds) => seconds <= 0f ? "--:--.--" : $"{(int)(seconds / 60)}:{seconds % 60:00.00}";

@@ -20,6 +20,7 @@ namespace KartUnity.Courses
     public static class KartField
     {
         public static readonly List<IKartBody> All = new List<IKartBody>();
+        public static readonly int[] SlotDrivers = { 0, 1, 2, 3, 0, 1, 2, 3 };
 
         public static IKartBody Slot(int slot)
         {
@@ -264,12 +265,12 @@ namespace KartUnity.Courses
                 minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
             }
             float size = Mathf.Max(maxX - minX, maxZ - minZ, 1f);
-            scale = (N - 24) / size;
+            scale = (N - 44) / size;
             origin = new Vector2((minX + maxX) * .5f, (minZ + maxZ) * .5f);
             if (!texture) texture = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "Minimap" };
             var px = new Color32[N * N];
-            Stamp(px, course, 5.4f, new Color32(107, 74, 58, 235));
-            Stamp(px, course, 3.3f, new Color32(255, 249, 237, 245));
+            Stamp(px, course, 5.8f, new Color32(107, 74, 58, 240));
+            Stamp(px, course, 3.5f, new Color32(255, 249, 237, 250));
             if(course.Tour)
             {
                 var travel=course.Tour.Travel;
@@ -281,9 +282,14 @@ namespace KartUnity.Courses
                 if(travel.Water) Band(travel.Start,travel.End,new Color32(14,154,190,255));
                 if(travel.Flight) Band(travel.Lip-TravelProfile.Run,travel.Lip+travel.Span*.71f,new Color32(172,80,170,255));
             }
-            // Start line: a short yellow bar across the road.
-            Vector3 s0 = course.Sample(0f), side = Vector3.Cross(Vector3.up, course.Forward(0f)).normalized * 7f;
-            for (float u = -1f; u <= 1f; u += .05f) Dot(px, ToPixel(s0 + side * u), 1.6f, new Color32(255, 204, 77, 255));
+            // Checkered start / finish bar across the track
+            Vector3 s0 = course.Sample(0f), side = Vector3.Cross(Vector3.up, course.Forward(0f)).normalized * 8f;
+            for (int seg = -4; seg <= 4; seg++)
+            {
+                float u = seg / 4f;
+                Color32 c = (seg & 1) == 0 ? new Color32(74, 48, 36, 255) : new Color32(253, 218, 113, 255);
+                Dot(px, ToPixel(s0 + side * u), 2.1f, c);
+            }
             texture.SetPixels32(px); texture.Apply();
         }
 
@@ -318,28 +324,42 @@ namespace KartUnity.Courses
         {
             if (!course) return;
             if (cached != course || !texture) Build(course);
-            // Hand-painted stitched-parchment minimap scroll matching the rest of the studio HUD!
+            // Hand-painted stitched-parchment minimap scroll with expressive Character Face Portrait Pins!
             var was = GUI.color;
             KartUnity.Game.GameUi.CardBox(r, null, 20f, null, 4f);
+            var inner = KartUnity.Game.GameUi.CardContentRect(r, 0f);
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(r.x + 10, r.y + 10, r.width - 20, r.height - 20), texture, ScaleMode.StretchToFill, true);
-            float k = (r.width - 20f) / N;
-            Vector2 ToGui(Vector3 w) { var p = ToPixel(w); return new Vector2(r.x + 10f + p.x * k, r.yMax - 10f - p.y * k); }
+            GUI.DrawTexture(inner, texture, ScaleMode.StretchToFill, true);
+            float k = inner.width / N;
+            Vector2 ToGui(Vector3 w) { var p = ToPixel(w); return new Vector2(inner.x + p.x * k, inner.yMax - p.y * k); }
             if (balloons != null)
-                foreach (var b in balloons) { var p = ToGui(b); Disc(p, 3.2f, new Color(.97f, .66f, .72f)); }
+                foreach (var b in balloons)
+                {
+                    var p = ToGui(b);
+                    Disc(p, 4.5f, new Color(.42f, .29f, .23f));
+                    Disc(p, 3.2f, new Color(.97f, .52f, .60f));
+                }
+            bool compact = r.width < 130f;
+            float rivalSz = compact ? 15f : 20f;
+            float mySz = compact ? 19f : 26f;
             foreach (var kart in KartField.All)
             {
                 if (kart == me) continue;
                 var pt = ToGui(kart.Position);
-                Disc(pt, 5.0f, new Color(.42f, .29f, .23f));
-                Disc(pt, 3.6f, KartUnity.Game.KartRoster.SlotColors[Mathf.Max(0, kart.RaceSlot) % 4]);
+                int rs = Mathf.Max(0, kart.RaceSlot);
+                int drv = rs < KartField.SlotDrivers.Length ? KartField.SlotDrivers[rs] : rs % 4;
+                Color ring = KartUnity.Game.KartRoster.SlotColors[rs % 4];
+                KartUnity.Game.GameUi.DrawDriverPortrait(new Rect(pt.x - rivalSz * 0.5f, pt.y - rivalSz * 0.5f, rivalSz, rivalSz), drv, ring, false);
             }
             if (me != null)
             {
                 var p = ToGui(me.Position);
-                Disc(p, 7.6f, new Color(.42f, .29f, .23f));
-                Disc(p, 6.0f, Color.white);
-                Disc(p, 4.6f, KartUnity.Game.KartRoster.SlotColors[Mathf.Max(0, me.RaceSlot) % 4]);
+                int ms = Mathf.Max(0, me.RaceSlot);
+                int myDrv = ms < KartField.SlotDrivers.Length ? KartField.SlotDrivers[ms] : ms % 4;
+                float pulse = 1f + 0.08f * Mathf.Sin(Time.unscaledTime * 7f);
+                float sz = mySz * pulse;
+                Disc(p, sz * 0.60f, new Color(.992f, .855f, .445f, .78f));
+                KartUnity.Game.GameUi.DrawDriverPortrait(new Rect(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz), myDrv, KartUnity.Game.GameUi.Cocoa, true);
             }
             GUI.color = was;
         }

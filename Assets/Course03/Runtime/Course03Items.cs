@@ -58,6 +58,21 @@ namespace KartUnity.Courses
         public int BalloonCount => balloons.Count;
         public IEnumerable<Vector3> BalloonPositions { get { foreach (var b in balloons) yield return b.position; } }
 
+        // Reports the nearest homing water balloon currently chasing `raceSlot` (for HUD rear-threat warning!).
+        public bool HasBalloonTargeting(int raceSlot, Vector3 myPos, out float distMetres)
+        {
+            distMetres = float.PositiveInfinity;
+            if (raceSlot < 0) return false;
+            bool found = false;
+            foreach (var b in balloons)
+            {
+                if (b.target != raceSlot) continue;
+                float d = Vector3.Distance(b.position, myPos);
+                if (d < distMetres) { distMetres = d; found = true; }
+            }
+            return found;
+        }
+
         // Item odds by race position: f = 0 leader .. 1 last. Leaders get defence and traps, the back gets catch-up items.
         static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket };
         static readonly float[,] Odds =

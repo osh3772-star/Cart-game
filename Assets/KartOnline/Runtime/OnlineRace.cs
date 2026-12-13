@@ -520,6 +520,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1;
+                if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, 3);
                 if (!s.Active) continue;
                 if (i == localSlot || s.local) s.kart = SpawnDrive(i, true);
                 else if (IsHost && s.cpu) s.kart = SpawnDrive(i, false);
@@ -1388,59 +1389,121 @@ namespace KartUnity.Online
             GameUi.DrawBackdrop(UiW, UiH);
             GameUi.DrawCatenaryBunting(new Vector2(24f, -4f), new Vector2(460f, -6f), 26f, 10, 18f, Time.unscaledTime, 0.90f);
             GameUi.DrawCatenaryBunting(new Vector2(UiW - 460f, -6f), new Vector2(UiW - 24f, -4f), 26f, 10, 18f, Time.unscaledTime + 1.1f, 0.90f);
-            var r = Panel(650, 596);
-            GameUi.DrawRibbon(new Rect(r.center.x - 190f, r.y - 20f, 380f, 58f), "★  온라인 레이스  ★", 22);
-            float x = r.x + 38, w = r.width - 76, y = r.y + 44;
+            var r = Panel(690, 566);
+            var cIn = GameUi.CardContentRect(r, 8f);
+            GameUi.DrawRibbon(new Rect(r.center.x - 196f, r.y - 20f, 392f, 58f), "★  온라인 레이스  ★", 22);
+            float x = cIn.x, w = cIn.width, y = cIn.y + 18f;
             var curCourse = CourseCatalog.Find(CourseId);
-            GameUi.Text(new Rect(x, y + 6, w - 190, 24), $"내 카트  ·  {KartRoster.DriverNames[GameSession.Driver]} · {KartRoster.VehicleNames[GameSession.Vehicle]}", 14, GameUi.Muted, true);
-            if (curCourse != null) GameUi.Chip(new Rect(r.xMax - 220, y + 4, 182, 28), curCourse.name, GameUi.MintSoft, GameUi.Ink, 12);
+
+            // Player Identity + Selected Course Strip
+            var idRow = new Rect(x, y, w, 46f);
+            GameUi.Fill(idRow, GameUi.SunSoft, 14f);
+            GameUi.Outline(idRow, GameUi.CardBorder, 1.4f, 14f);
+            GameUi.DrawDriverPortrait(new Rect(idRow.x + 8f, idRow.center.y - 18f, 36f, 36f), GameSession.Driver, GameUi.Cocoa, false);
+            GameUi.Text(new Rect(idRow.x + 52f, idRow.y + 4f, 250f, 20f), $"{KartRoster.DriverNames[GameSession.Driver]} · {KartRoster.VehicleNames[GameSession.Vehicle]}", 14, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(idRow.x + 52f, idRow.y + 23f, 250f, 18f), "내 카트 세팅 (차고에서 변경)", 11, GameUi.Muted, true);
+            if (curCourse != null) GameUi.Chip(new Rect(idRow.xMax - 190f, idRow.center.y - 14f, 180f, 28f), curCourse.name, GameUi.MintSoft, GameUi.Ink, 12);
 
             bool idle = State == Phase.Menu;
             GUI.enabled = idle;
-            GameUi.Text(new Rect(x, y + 80, 74, 40), "닉네임", 16, GameUi.Ink, true);
-            string typed = Field(new Rect(x + 76, y + 80, w - 76, 40), playerName, 16);
+
+            // Nickname row
+            float yn = y + 58f;
+            GameUi.Text(new Rect(x + 4f, yn, 68f, 38f), "닉네임", 15, GameUi.Ink, true);
+            string typed = Field(new Rect(x + 76f, yn, w - 76f, 38f), playerName, 16);
             if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); }
 
-            GameUi.Text(new Rect(x, y + 140, w, 24), "인터넷 멀티플레이 (참가 코드)", 14, GameUi.Muted, true);
-            if (GameUi.ButtonEx(new Rect(x, y + 168, w, 50), "새 방 만들기   ›", GameUi.Sun, GameUi.Ink, 19, true, 14f, focused: idle)) { KartAudio.PlayUiStart(); HostOnline(); }
-            codeInput = Field(new Rect(x, y + 230, w - 268, 44), codeInput.ToUpperInvariant(), 8);
-            if (GameUi.Button(new Rect(x + w - 258, y + 230, 82, 44), "붙여넣기", GameUi.Card, GameUi.Ink, 13, true, 10f))
+            // Card 1: Internet Multiplayer (Relay Join Code) with IconGlobe!
+            var netCard = new Rect(x, yn + 50f, w, 152f);
+            GameUi.Fill(netCard, GameUi.Card, 16f);
+            GameUi.Outline(netCard, GameUi.CardBorder, 1.5f, 16f);
+            if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(netCard.x + 14f, netCard.y + 10f, 30f, 30f), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(netCard.x + 50f, netCard.y + 12f, netCard.width - 64f, 26f), "인터넷 멀티플레이  (참가 코드 공유)", 15, GameUi.Ink, true);
+            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), "새 온라인 방 만들기   ›", GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle)) { KartAudio.PlayUiStart(); HostOnline(); }
+            float rowW = netCard.width - 28f;
+            var codeR = new Rect(netCard.x + 14f, netCard.y + 100f, rowW - 252f, 40f);
+            codeInput = Field(codeR, codeInput.ToUpperInvariant(), 8);
+            if (string.IsNullOrEmpty(codeInput)) GameUi.BodyText(new Rect(codeR.x + 12f, codeR.y, codeR.width - 20f, codeR.height), "참가 코드 입력 (예: ABCD12)", 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
+            if (GameUi.Button(new Rect(netCard.x + 14f + rowW - 244f, netCard.y + 100f, 78f, 40f), "붙여넣기", GameUi.Cream, GameUi.Ink, 13, true, 16f))
             {
                 string clip = (GUIUtility.systemCopyBuffer ?? "").Trim().ToUpperInvariant();
                 if (clip.Length > 0) { codeInput = clip.Length > 8 ? clip.Substring(0, 8) : clip; KartAudio.PlayUiClick(); }
             }
-            if (GameUi.Button(new Rect(x + w - 168, y + 230, 168, 44), "코드로 참가", GameUi.Mint, GameUi.Ink, 16, true, 12f)) { KartAudio.PlayUiStart(); JoinOnline(codeInput); }
+            if (GameUi.Button(new Rect(netCard.x + 14f + rowW - 158f, netCard.y + 100f, 158f, 40f), "코드로 참가", GameUi.Mint, GameUi.Ink, 15, true, 18f)) { KartAudio.PlayUiStart(); JoinOnline(codeInput); }
 
-            GameUi.Text(new Rect(x, y + 296, w, 24), $"같은 와이파이 (LAN · 내 IP: {Course03PhonePad.LanAddress()})", 14, GameUi.Muted, true);
-            if (GameUi.Button(new Rect(x, y + 326, 168, 42), "LAN 방 열기", GameUi.MintSoft, GameUi.Ink, 15, true, 12f)) { KartAudio.PlayUiClick(); HostLan(); }
-            ipInput = Field(new Rect(x + 178, y + 326, w - 344, 42), ipInput, 15);
-            if (GameUi.Button(new Rect(x + w - 156, y + 326, 156, 42), "IP로 참가", GameUi.Card, GameUi.Ink, 15, true, 12f)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
+            // Card 2: Local Wi-Fi (LAN) with IconPhone!
+            var lanCard = new Rect(x, netCard.yMax + 12f, w, 98f);
+            GameUi.Fill(lanCard, GameUi.Card, 16f);
+            GameUi.Outline(lanCard, GameUi.CardBorder, 1.5f, 16f);
+            if (GameUi.IconPhone) GUI.DrawTexture(new Rect(lanCard.x + 14f, lanCard.y + 10f, 28f, 28f), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(lanCard.x + 48f, lanCard.y + 11f, lanCard.width - 62f, 24f), $"같은 와이파이 LAN   ·   내 IP: {Course03PhonePad.LanAddress()}", 14, GameUi.Ink, true);
+            if (GameUi.Button(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), "LAN 방 열기", GameUi.MintSoft, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); HostLan(); }
+            var ipR = new Rect(lanCard.x + 184f, lanCard.y + 46f, rowW - 332f, 40f);
+            ipInput = Field(ipR, ipInput, 15);
+            if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), "호스트 IP 입력 (예: 192.168.0.10)", 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
+            if (GameUi.Button(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), "IP로 참가", GameUi.Cream, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
             GUI.enabled = true;
 
-            if (!string.IsNullOrEmpty(Status))
+            if (!string.IsNullOrEmpty(Status) && idle)
             {
-                var stR = new Rect(x, y + 384, w, 46);
-                GameUi.Fill(stR, State == Phase.Connecting ? GameUi.MintSoft : new Color(1f, .92f, .90f), 12f);
-                GameUi.Text(new Rect(stR.x + 14, stR.y, stR.width - 28, stR.height), Status, 14, State == Phase.Connecting ? GameUi.Ink : new Color(.75f, .24f, .20f), true);
+                var stR = new Rect(x, lanCard.yMax + 10f, w, 38f);
+                GameUi.Fill(stR, new Color(1f, .92f, .90f), 12f);
+                GameUi.Outline(stR, GameUi.Coral, 1.4f, 12f);
+                GameUi.Text(new Rect(stR.x + 14f, stR.y, stR.width - 28f, stR.height), Status, 13, new Color(.75f, .24f, .20f), true);
             }
-            if (GameUi.Button(new Rect(x, r.yMax - 70, 180, 44), "‹  메인 메뉴", GameUi.Card, GameUi.Ink, 16, true, 12f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            if (GameUi.Button(new Rect(x, cIn.yMax - 44f, 180f, 44f), "‹  메인 메뉴", GameUi.Cream, GameUi.Ink, 15, true, 22f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+
+            // Dedicated Animated Storybook Connecting / Matchmaking Overlay!
+            if (State == Phase.Connecting || Flag("-kart-online-connect")) DrawConnectingOverlay();
+        }
+
+        void DrawConnectingOverlay()
+        {
+            float now = Time.unscaledTime;
+            GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
+            var r = new Rect((UiW - 440f) * 0.5f, (UiH - 290f) * 0.5f, 440f, 290f);
+            GameUi.CardBox(r, null, 28f, null, 8f);
+            var cIn = GameUi.CardContentRect(r, 8f);
+            GameUi.DrawRibbon(new Rect(r.center.x - 148f, r.y - 18f, 296f, 54f), "네트워크 연결 중", 20);
+
+            Vector2 center = new Vector2(cIn.center.x, cIn.y + 72f);
+            GameUi.DrawRotatingSunburst(center, 66f, GameUi.WithAlpha(GameUi.Sun, 0.65f), 28f);
+            float hop = Mathf.Abs(Mathf.Sin(now * 6.5f)) * 7f;
+            if (GameUi.IconGlobe)
+                GameUi.DrawRotated(GameUi.IconGlobe, new Rect(center.x - 36f, center.y - 36f - hop, 72f, 72f), Mathf.Sin(now * 3.5f) * 10f);
+            GameUi.DrawDriverPortrait(new Rect(center.x + 14f, center.y + 2f - hop * 0.6f, 36f, 36f), GameSession.Driver, GameUi.SunDeep, true);
+
+            string dots = new string('.', 1 + (Mathf.FloorToInt(now * 3f) % 3));
+            string msg = string.IsNullOrEmpty(Status) ? $"온라인 방에 연결하는 중{dots}" : Status;
+            GameUi.Text(new Rect(cIn.x, cIn.y + 132f, cIn.width, 28f), msg, 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
+
+            // Animated pastel wave dots
+            for (int d = 0; d < 5; d++)
+            {
+                float wave = Mathf.Sin(now * 6f - d * 0.65f) * 4f;
+                GameUi.Fill(new Rect(cIn.center.x - 40f + d * 18f, cIn.y + 168f + wave, 10f, 10f), GameUi.BuntingPalette[d % GameUi.BuntingPalette.Length], 5f);
+            }
+
+            if (GameUi.Button(new Rect(cIn.center.x - 84f, cIn.yMax - 40f, 168f, 40f), "연결 취소", GameUi.Cream, GameUi.Ink, 14, true, 20f))
+            { KartAudio.PlayUiBack(); Leave(); }
         }
 
         void DrawPause()
         {
-            var r = Panel(484, LocalPause ? 592 : 548, GameUi.Scrim);
-            GameUi.DrawRibbon(new Rect(r.center.x - 150f, r.y - 16f, 300f, 54f), "일시정지", 22);
-            float x = r.x + 36, w = r.width - 72, y = r.y + 38;
-            if (!LocalPause) GameUi.BodyText(new Rect(x, y + 6, w, 20), "온라인 레이스는 멈추지 않습니다", 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
-            float by = y + (LocalPause ? 28 : 44);
-            if (GameUi.ButtonEx(new Rect(x, by, w, 48), "계속하기   (Esc)", GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) SetPaused(false);
-            by += 56;
-            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 44), "처음부터 다시", GameUi.MintSoft, GameUi.Ink, 16, true, 22f)) { KartAudio.PlayUiStart(); Restart(); } by += 52; }
-            if (GameUi.Button(new Rect(x, by, w, 44), "메인 메뉴로 나가기", GameUi.Cream, GameUi.Ink, 16, true, 22f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
-            by += 56;
-            GameUi.Fill(new Rect(x, by - 4, w, 1.8f), GameUi.WithAlpha(GameUi.Cocoa, .35f));
-            GameUi.Text(new Rect(x, by + 4, w, 22), "♪  사운드 · 화면 설정", 14, GameUi.Muted, true);
-            KartAudioUi.DrawSliders(x, by + 28, w, 31f, true);
+            var r = Panel(500, LocalPause ? 614 : 566, GameUi.Scrim);
+            var pIn = GameUi.CardContentRect(r, 8f);
+            GameUi.DrawRibbon(new Rect(r.center.x - 156f, r.y - 18f, 312f, 56f), "일시정지", 22);
+            float x = pIn.x, w = pIn.width, by = pIn.y + 22f;
+            if (!LocalPause) { GameUi.BodyText(new Rect(x, by - 4f, w, 20f), "온라인 레이스는 멈추지 않습니다", 13, GameUi.Muted, true, TextAnchor.MiddleCenter); by += 22f; }
+            if (GameUi.ButtonEx(new Rect(x, by, w, 46f), "계속하기   (Esc)", GameUi.Sun, GameUi.Ink, 18, true, 23f, focused: true)) SetPaused(false);
+            by += 54f;
+            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 42f), "처음부터 다시", GameUi.MintSoft, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
+            if (GameUi.Button(new Rect(x, by, w, 42f), "메인 메뉴로 나가기", GameUi.Cream, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            by += 52f;
+            GameUi.Fill(new Rect(x, by - 4f, w, 1.6f), GameUi.WithAlpha(GameUi.Cocoa, .30f));
+            if (GameUi.IconSound) GUI.DrawTexture(new Rect(x, by + 2f, 24f, 24f), GameUi.IconSound, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(x + 30f, by + 3f, w - 30f, 22f), "사운드 · 화면 설정", 14, GameUi.Ink, true);
+            KartAudioUi.DrawSliders(x, by + 32f, w, 32f, true);
         }
 
         void DrawResults()

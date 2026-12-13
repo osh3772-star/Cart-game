@@ -64,6 +64,7 @@ namespace KartUnity.Game
         readonly Texture2D[] symbols = new Texture2D[CourseCatalog.Courses.Length];
         readonly Texture2D[] sceneries = new Texture2D[CourseCatalog.Courses.Length];
         readonly float[] shownBars = new float[5];
+        readonly float[] paradeClickHopAt = { -99f, -99f, -99f, -99f };
         float driverPopAt = -99f, vehiclePopAt = -99f, coursePopAt = -99f;
         Texture2D shadow, backdrop;
         string backdropId;
@@ -73,7 +74,7 @@ namespace KartUnity.Game
         static readonly GameMode[] TabModes = { GameMode.Solo, GameMode.Local, GameMode.Online };
         static readonly string[] DriverShortTraits = { "균형형", "속도+", "최고속", "고가속" };
         static readonly string[] CpuNames = { "쉬움", "보통", "어려움" };
-        static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
+        static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join", "-kart-online-menu" };
 
         static int Tab(GameMode m) => m == GameMode.Local ? 1 : m == GameMode.Online ? 2 : 0;
         static string ModeTitle(GameMode m) => m == GameMode.TimeAttack ? "타임 어택" : m == GameMode.Solo ? "싱글 · CPU 3대" : ModeNames[Tab(m)];
@@ -138,9 +139,13 @@ namespace KartUnity.Game
             bool forceCourses = System.Array.IndexOf(args, "-kart-courses") >= 0;
             bool forceTitle = System.Array.IndexOf(args, "-kart-title") >= 0;
             bool forceGuide = System.Array.IndexOf(args, "-kart-itemguide") >= 0;
-            showingTitle = forceTitle || (!forceMenu && !forceCourses && !forceGuide && !GameSession.TitleDismissed);
+            bool forceControls = System.Array.IndexOf(args, "-kart-controls") >= 0;
+            bool forceSound = System.Array.IndexOf(args, "-kart-sound") >= 0;
+            showingTitle = forceTitle || (!forceMenu && !forceCourses && !forceGuide && !forceControls && !forceSound && !GameSession.TitleDismissed);
             if (forceCourses) garageTab = 1;
             if (forceGuide) showItemGuide = true;
+            if (forceControls) showControls = true;
+            if (forceSound) showSound = true;
             titleEnteredAt = Time.unscaledTime;
 
             for (int i = 0; i < moteSeed.Length; i++) moteSeed[i] = i * 1.6180339f + 0.37f;
@@ -329,6 +334,12 @@ namespace KartUnity.Game
                     if (rig.pilot)
                     {
                         float extraY = (i == activeHopper && hopPhase < 0.42f) ? 0.24f * 4f * (hopPhase / 0.42f) * (1f - hopPhase / 0.42f) : 0f;
+                        float clickAge = t - paradeClickHopAt[i];
+                        if (clickAge >= 0f && clickAge < 0.52f)
+                        {
+                            float cu = clickAge / 0.52f;
+                            extraY = Mathf.Max(extraY, 0.36f * 4f * cu * (1f - cu));
+                        }
                         rig.pilot.transform.localPosition = paradePilotRest[i] + Vector3.up * extraY;
                     }
                     rig.Tick(2.5f, Mathf.Sin(t * 0.85f + i * 1.1f) * 0.42f, dt);
@@ -514,32 +525,64 @@ namespace KartUnity.Game
                 else GameUi.Fill(new Rect(mx - sz * 0.5f, my - sz * 0.5f, sz, sz), mc, sz * 0.5f);
             }
 
-            // Live 3D 4-kart parade stage across lower-center of the frame
+            // Live 3D 4-kart parade stage across lower-center of the frame (clickable to greet!)
             float paradeY = 232f + (1f - enter) * 26f;
+            float[] sx = { 256f, 496f, 752f, 998f };
+            float[] sy = { 566f, 578f, 578f, 566f };
             if (shadow)
             {
-                float[] sx = { 216f, 474f, 738f, 996f };
-                float[] sy = { 566f, 578f, 578f, 566f };
                 for (int i = 0; i < 4; i++) GUI.DrawTexture(new Rect(sx[i] - 96f, sy[i] - 18f, 192f, 36f), shadow);
             }
             if (titleView) GUI.DrawTexture(new Rect(0f, paradeY, W, 456f), titleView, ScaleMode.ScaleToFit, true);
 
-            // Subtle course postcard tag in top-left
+            // Interactive click-to-greet hit zones on the 4 live 3D racers!
+            if (!showControls && !showSound && !showItemGuide)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    var hit = new Rect(sx[i] - 96f, sy[i] - 190f, 192f, 196f);
+                    if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
+                    {
+                        paradeClickHopAt[i] = now;
+                        KartAudio.PlayDriverVoice(i, "idle", 1, 0.25f);
+                        KartAudio.PlayUiClick();
+                    }
+                    float cAge = now - paradeClickHopAt[i];
+                    if (cAge >= 0f && cAge < 0.56f)
+                    {
+                        float u = cAge / 0.56f;
+                        for (int s = 0; s < 6; s++)
+                        {
+                            float ang = (s * 60f + u * 45f) * Mathf.Deg2Rad;
+                            float rad = 34f + 56f * UiEase.OutCubic(u);
+                            Vector2 sp = new Vector2(sx[i], sy[i] - 110f) + new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad * 0.75f);
+                            float sz = Mathf.Lerp(18f, 7f, u);
+                            GameUi.OutlinedText(new Rect(sp.x - sz, sp.y - sz, sz * 2f, sz * 2f), "★", Mathf.RoundToInt(sz),
+                                GameUi.WithAlpha(moteColors[s % moteColors.Length], 1f - u), GameUi.WithAlpha(GameUi.Cocoa, (1f - u) * 0.85f), TextAnchor.MiddleCenter, 1.4f);
+                        }
+                    }
+                }
+            }
+
+            // Interactive World-Tour Postcard Pill in top-left (click to preview all 11 storybook worlds!)
             var curCourse = CourseCatalog.Courses[titleSceneIdx];
             if (!symbols[titleSceneIdx]) symbols[titleSceneIdx] = Resources.Load<Texture2D>("Symbols/" + curCourse.id);
-            var previewPill = new Rect(22, 46, 232, 38);
-            GameUi.HudBox(previewPill, 19f);
-            if (symbols[titleSceneIdx]) GUI.DrawTexture(new Rect(previewPill.x + 8, previewPill.y + 4, 30, 30), symbols[titleSceneIdx], ScaleMode.ScaleToFit);
-            GameUi.Text(new Rect(previewPill.x + 44, previewPill.y, previewPill.width - 52, previewPill.height), curCourse.name, 14, GameUi.Ink, true);
+            var previewPill = new Rect(22, 42, 248, 42);
+            GameUi.HudBox(previewPill, 21f);
+            if (symbols[titleSceneIdx]) GUI.DrawTexture(new Rect(previewPill.x + 8, previewPill.y + 5, 32, 32), symbols[titleSceneIdx], ScaleMode.ScaleToFit);
+            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.name, 14, GameUi.Ink, true);
+            GameUi.Text(new Rect(previewPill.xMax - 32, previewPill.y, 24, previewPill.height), "›", 18, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            if (!showControls && !showSound && !showItemGuide && GUI.Button(previewPill, GUIContent.none, GUIStyle.none))
+            { LoadTitleBackdrop(titleSceneIdx + 1); KartAudio.PlayUiClick(); }
 
-            // Hand-Painted Circular Toy Icon Tray in top-right (matching btn_item.png & wheel.png!)
-            if (GameUi.IconButton(new Rect(W - 266, 36, 52, 52), GameUi.IconGuide, "아이템 도감", showItemGuide))
+            // Unified 4-Icon Hand-Painted Circular Toy Icon Tray in top-right (100% consistent size, rhythm & captions!)
+            if (GameUi.IconButton(new Rect(W - 282, 34, 52, 52), GameUi.IconGuide, "아이템 도감", showItemGuide))
             { showItemGuide = !showItemGuide; showControls = showSound = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 200, 36, 52, 52), GameUi.IconGamepad, "조작법", showControls))
+            if (GameUi.IconButton(new Rect(W - 214, 34, 52, 52), GameUi.IconGamepad, "조작법", showControls))
             { showControls = !showControls; showSound = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 134, 36, 52, 52), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
+            if (GameUi.IconButton(new Rect(W - 146, 34, 52, 52), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
             { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.Button(new Rect(W - 72, 46, 54, 34), "종료", GameUi.Cream, GameUi.Ink, 12, true, 17f))
+            if (GameUi.IconButton(new Rect(W - 78, 34, 52, 52), GameUi.IconExit, "종료"))
             { KartAudio.PlayUiBack(); Application.Quit(); }
 
             // Rotating sunburst + Floating Hand-Painted Nano Banana Title Emblem!
@@ -645,26 +688,27 @@ namespace KartUnity.Game
                 }
             }
 
-            // 3. FLOATING OPEN-SKY TOP NAVIGATION (Circular Toy Icons + Hand-Painted Mode Pills!)
-            if (GameUi.IconButton(new Rect(20, 18, 48, 48), GameUi.IconBack)) ReturnToTitle();
-            if (GameUi.TitleLogo) GUI.DrawTexture(new Rect(76, 8, 154, 62), GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
+            // 3. FLOATING OPEN-SKY TOP NAVIGATION (Optically center-aligned on centerY=40px!)
+            if (GameUi.IconButton(new Rect(20, 16, 48, 48), GameUi.IconBack)) ReturnToTitle();
+            if (GameUi.TitleLogo) GUI.DrawTexture(new Rect(76, 10, 152, 60), GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
 
-            // 3 Sculpted Hand-Painted Mode Tabs
+            // 3 Sculpted Hand-Painted Mode Tabs with crisp symbolic accents
+            string[] modeTabs = { "★ 싱글", "◎ 로컬 멀티", "✦ 온라인" };
             for (int i = 0; i < 3; i++)
             {
-                var r = new Rect(246 + i * 136, 19, 126, 44);
+                var r = new Rect(242 + i * 138, 18, 128, 44);
                 bool on = Tab(GameSession.Mode) == i;
                 Color tabCol = on ? (i == 0 ? GameUi.Sun : i == 1 ? GameUi.Berry : GameUi.Mint) : GameUi.Cream;
-                if (GameUi.Button(r, ModeNames[i], tabCol, GameUi.Ink, 16, true, 22f) && !on)
+                if (GameUi.Button(r, modeTabs[i], tabCol, GameUi.Ink, 15, true, 22f) && !on)
                 { GameSession.Mode = TabModes[i]; GameSession.Save(); KartAudio.PlayUiClick(); }
             }
 
-            // Right Circular Hand-Painted Toy Icons (NO boxy text-button clutter!)
+            // Right Circular Hand-Painted Toy Icons (exact 64px rhythm matching Title!)
             if (GameUi.IconButton(new Rect(W - 216, 14, 48, 48), GameUi.IconGuide, "도감", showItemGuide))
             { showItemGuide = !showItemGuide; showControls = showSound = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 154, 14, 48, 48), GameUi.IconGamepad, "조작법", showControls))
+            if (GameUi.IconButton(new Rect(W - 152, 14, 48, 48), GameUi.IconGamepad, "조작법", showControls))
             { showControls = !showControls; showSound = showItemGuide = false; KartAudio.PlayUiClick(); }
-            if (GameUi.IconButton(new Rect(W - 92, 14, 48, 48), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
+            if (GameUi.IconButton(new Rect(W - 88, 14, 48, 48), GameUi.IconSound, KartAudio.Muted ? "음소거" : "사운드", showSound, KartAudio.Muted))
             { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); }
 
             // 4. LEFT-BOTTOM FLOATING VEHICLE & COURSE SHOWCASE RIBBON (Directly over open sunlit stage!)
@@ -699,77 +743,84 @@ namespace KartUnity.Game
             }
 
             // 5. RIGHT FLOATING HAND-PAINTED STITCHED PARCHMENT DRAWER (2 Spacious Progressive-Disclosure Tabs!)
-            var drawer = new Rect(618, 76, 634, 624);
+            var drawer = new Rect(614, 78, 640, 624);
             GameUi.CardBox(drawer, null, 28f, null, 8f);
-            float px = drawer.x + 30, pw = drawer.width - 60;
+            var dIn = GameUi.CardContentRect(drawer, 6f);
+            float px = dIn.x, pw = dIn.width;
 
-            // Spacious 2-Step Drawer Tabs: [ ① 카트 꾸미기 ]  [ ② 코스 · 규칙 ]
-            float tabW = (pw - 10f) * 0.5f;
-            if (GameUi.Button(new Rect(px, drawer.y + 22, tabW, 42), "①  카트 꾸미기", garageTab == 0 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 0)
+            // Spacious 2-Step Drawer Tabs cleanly inset inside top stitch
+            float tabW = (pw - 12f) * 0.5f;
+            if (GameUi.Button(new Rect(px, dIn.y, tabW, 40), "①  카트 꾸미기", garageTab == 0 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 0)
             { garageTab = 0; KartAudio.PlayUiClick(); }
-            if (GameUi.Button(new Rect(px + tabW + 10f, drawer.y + 22, tabW, 42), "②  코스 · 규칙", garageTab == 1 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 1)
+            if (GameUi.Button(new Rect(px + tabW + 12f, dIn.y, tabW, 40), "②  코스 · 규칙", garageTab == 1 ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 16, true, 20f) && garageTab != 1)
             { garageTab = 1; KartAudio.PlayUiClick(); }
 
-            if (garageTab == 0) DrawKartTab(drawer, px, pw);
-            else DrawCourseTab(drawer, px, pw, courses, selected, ci);
+            if (garageTab == 0) DrawKartTab(dIn, px, pw);
+            else DrawCourseTab(dIn, px, pw, courses, selected, ci);
         }
 
-        // --- Drawer Tab 1: Racer, Vehicle, Paint & Live Stat Comparison Bars! ---
-        void DrawKartTab(Rect drawer, float px, float pw)
+        // --- Drawer Tab 1: Racer, Vehicle, Paint & Balanced 5-Tick Live Stat Comparison Bars! ---
+        void DrawKartTab(Rect dIn, float px, float pw)
         {
-            float y0 = drawer.y + 76;
+            float y0 = dIn.y + 50f;
             hoverDriver = -1; hoverVehicle = -1;
 
-            // 1. Characters (4 spacious circular-portrait cards!)
-            GameUi.Text(new Rect(px, y0, 200, 24), "캐릭터 선택", 17, GameUi.Ink, true);
-            GameUi.Text(new Rect(px + pw - 140, y0, 140, 24), "Q / E · LB / RB", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            // 1. Characters (4 spacious circular-portrait cards with FULL Name + Colored Archetype Pill!)
+            GameUi.Text(new Rect(px, y0, 200, 22), "캐릭터 선택", 16, GameUi.Ink, true);
+            GameUi.Text(new Rect(px + pw - 140, y0, 140, 22), "Q / E · LB / RB", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             float dPop = Mathf.Clamp01((Time.unscaledTime - driverPopAt) / 0.24f);
             float cw4 = (pw - 24f) * 0.25f;
             for (int i = 0; i < 4; i++)
             {
                 bool on = GameSession.Driver == i;
-                var baseR = new Rect(px + i * (cw4 + 8f), y0 + 28, cw4, 96);
+                var baseR = new Rect(px + i * (cw4 + 8f), y0 + 26, cw4, 102);
                 bool hov = !showControls && !showSound && !showItemGuide && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverDriver = i;
                 float sc = (on && dPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(dPop)) : hov ? 1.03f : 1f;
                 var r = ScaleCentered(baseR, sc);
-                Color cardCol = on ? Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.52f) : hov ? GameUi.SunSoft : GameUi.Card;
+                Color cardCol = on ? Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.54f) : hov ? GameUi.SunSoft : GameUi.Card;
+                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 4, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 18f);
                 GameUi.Fill(r, cardCol, 18f);
-                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.8f : 1.4f, 18f);
-                GameUi.DrawDriverPortrait(new Rect(r.center.x - 28f, r.y + 8f, 56f, 56f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
-                GameUi.Text(new Rect(r.x, r.yMax - 26, r.width, 22), DriverShortTraits[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 18f);
+                GameUi.DrawDriverPortrait(new Rect(r.center.x - 26f, r.y + 6f, 52f, 52f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
+                GameUi.Text(new Rect(r.x + 2, r.y + 60f, r.width - 4, 18), KartRoster.DriverNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                var pill = new Rect(r.center.x - 34f, r.yMax - 22f, 68f, 17f);
+                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.58f), 8.5f);
+                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 8.5f);
+                GameUi.Text(pill, DriverShortTraits[i], 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
 
-            // 2. Vehicles (8 spacious cards in 4x2 grid!)
+            // 2. Vehicles (8 spacious showroom cards in 4x2 grid!)
             float yv = y0 + 136;
-            GameUi.Text(new Rect(px, yv, 200, 24), "탈것 선택", 17, GameUi.Ink, true);
-            GameUi.Text(new Rect(px + pw - 140, yv, 140, 24), "1 - 8 · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(px, yv, 200, 22), "탈것 선택", 16, GameUi.Ink, true);
+            GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), "1 - 8 · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             float vPop = Mathf.Clamp01((Time.unscaledTime - vehiclePopAt) / 0.24f);
             for (int i = 0; i < 8; i++)
             {
                 bool on = GameSession.Vehicle == i;
-                var baseR = new Rect(px + (i % 4) * (cw4 + 8f), yv + 28 + (i / 4) * 86, cw4, 78);
+                var baseR = new Rect(px + (i % 4) * (cw4 + 8f), yv + 26 + (i / 4) * 82, cw4, 75);
                 bool hov = !showControls && !showSound && !showItemGuide && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverVehicle = i;
                 float sc = (on && vPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(vPop)) : hov ? 1.03f : 1f;
                 var r = ScaleCentered(baseR, sc);
+                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 3.5f, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .16f), 16f);
                 GameUi.Fill(r, on ? GameUi.MintSoft : hov ? GameUi.SunSoft : GameUi.Card, 16f);
                 GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.3f, 16f);
                 if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i])
-                    GUI.DrawTexture(new Rect(r.x + 8, r.y + 3, r.width - 16, r.height - 25), vehicleIcons[i], ScaleMode.ScaleToFit);
-                GameUi.Text(new Rect(r.x, r.yMax - 22, r.width, 20), KartRoster.VehicleNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                    GUI.DrawTexture(new Rect(r.x + 10, r.y + 4, r.width - 20, r.height - 26), vehicleIcons[i], ScaleMode.ScaleToFit);
+                GameUi.Text(new Rect(r.x, r.yMax - 21, r.width, 19), KartRoster.VehicleNames[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }
 
             // 3. Glossy Paint-Drop Swatches (for Basic Kart)
-            float yc = yv + 206;
+            float yc = yv + 196;
             if (GameSession.Vehicle == 0)
             {
-                GameUi.Text(new Rect(px, yc, 74, 26), "차체 색", 14, GameUi.Ink, true);
+                GameUi.Text(new Rect(px, yc, 74, 24), "차체 색", 14, GameUi.Ink, true);
                 for (int i = 0; i < KartRoster.PaintPresets.Length; i++)
                 {
-                    var r = new Rect(px + 78 + i * 40, yc + 1, 28, 24);
+                    var r = new Rect(px + 78 + i * 40, yc, 28, 24);
                     Color32 c = KartRoster.PaintPresets[i];
                     bool on = c.r == GameSession.Paint.r && c.g == GameSession.Paint.g && c.b == GameSession.Paint.b;
                     if (on) GameUi.Fill(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), GameUi.Sun, 12f);
@@ -779,11 +830,11 @@ namespace KartUnity.Game
                     if (GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); KartAudio.PlayUiClick(); }
                 }
             }
-            else GameUi.BodyText(new Rect(px, yc + 2, pw, 22), "※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", 12, GameUi.Muted, true);
+            else GameUi.BodyText(new Rect(px, yc + 1, pw, 22), "※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", 12, GameUi.Muted, true);
 
-            // 4. Arcade Live Comparison Stat Panel!
-            float ys = yc + 34;
-            var statR = new Rect(px, ys, pw, 86);
+            // 4. Balanced 2-Column 5-Tick Arcade Stat Comparison Panel (zero blank holes!)
+            float ys = yc + 30;
+            var statR = new Rect(px, ys, pw, 98);
             GameUi.Fill(statR, GameUi.Card, 16f);
             GameUi.Outline(statR, GameUi.CardBorder, 1.5f, 16f);
 
@@ -795,27 +846,45 @@ namespace KartUnity.Game
             string[] labels = { "최고 속도", "가속", "핸들링", "드리프트", "무게" };
             Color[] barCols = { GameUi.Coral, GameUi.Sun, GameUi.Mint, GameUi.SkyTop, GameUi.Lavender };
 
+            float halfCol = (statR.width - 36f) * 0.5f;
             for (int i = 0; i < 5; i++)
             {
-                float bx = statR.x + 14 + (i % 3) * 186, by = statR.y + 16 + (i / 3) * 34;
-                GameUi.Text(new Rect(bx, by, 62, 22), labels[i], 13, GameUi.Ink, true);
-                GameUi.ComparisonBar(new Rect(bx + 64, by + 5, 108, 12), shownBars[i], comparing ? cmpBars[i] : shownBars[i], barCols[i]);
+                int col = i < 3 ? 0 : 1;
+                int row = i < 3 ? i : i - 3;
+                float bx = statR.x + 14f + col * (halfCol + 14f);
+                float by = statR.y + 11f + row * 27f;
+                GameUi.Text(new Rect(bx, by, 64f, 22f), labels[i], 13, GameUi.Ink, true);
+                GameUi.ComparisonBar(new Rect(bx + 68f, by + 4f, halfCol - 74f, 14f), shownBars[i], comparing ? cmpBars[i] : shownBars[i], barCols[i]);
             }
+            // Slot 6 (bottom-right of 2x3 stat grid): Live hover delta legend OR overall balance score pill!
+            var ratingR = new Rect(statR.x + 14f + (halfCol + 14f), statR.y + 65f, halfCol - 6f, 24f);
             if (comparing)
-                GameUi.Text(new Rect(statR.xMax - 190, statR.y + 50, 176, 22), "● 상승(녹색)  ● 하락(산호)", 11, GameUi.Muted, true, TextAnchor.MiddleRight);
+            {
+                GameUi.Fill(ratingR, GameUi.SunSoft, 12f);
+                GameUi.Outline(ratingR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 12f);
+                GameUi.Text(ratingR, "▲ 상승(녹색)   ▼ 하락(산호)", 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            }
+            else
+            {
+                float avg = (shownBars[0] + shownBars[1] + shownBars[2] + shownBars[3]) * 0.25f;
+                int score = Mathf.RoundToInt(Mathf.Lerp(68f, 96f, Mathf.Clamp01(avg)));
+                GameUi.Fill(ratingR, GameUi.SunSoft, 12f);
+                GameUi.Outline(ratingR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 12f);
+                GameUi.Text(ratingR, $"★  종합 주행 레이팅   {score}점", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            }
 
-            // 5. Bottom Dual CTA: [ 코스 고르기 › ]  +  [ 바로 출발! › ]
-            float yBtn = drawer.yMax - 76;
-            if (GameUi.Button(new Rect(px, yBtn, 198, 52), "코스 · 규칙 고르기 ›", GameUi.MintSoft, GameUi.Ink, 15, true, 24f))
+            // 5. Bottom Dual CTA cleanly inset above bottom stitch
+            float yBtn = dIn.yMax - 52f;
+            if (GameUi.Button(new Rect(px, yBtn, 198, 50), "코스 · 규칙 고르기 ›", GameUi.MintSoft, GameUi.Ink, 15, true, 24f))
             { garageTab = 1; KartAudio.PlayUiClick(); }
-            if (GameUi.ButtonEx(new Rect(px + 210, yBtn, pw - 210, 52), $"출발하기   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 19, true, 26f, focused: !showControls && !showSound && !showItemGuide))
+            if (GameUi.ButtonEx(new Rect(px + 210, yBtn, pw - 210, 50), $"출발하기   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 19, true, 26f, focused: !showControls && !showSound && !showItemGuide))
                 StartRace();
         }
 
         // --- Drawer Tab 2: Spacious Illustrated 11-Course Postcard Atlas & Race Rules! ---
-        void DrawCourseTab(Rect drawer, float px, float pw, CourseCatalog.Course[] courses, CourseCatalog.Course selected, int ci)
+        void DrawCourseTab(Rect dIn, float px, float pw, CourseCatalog.Course[] courses, CourseCatalog.Course selected, int ci)
         {
-            float y0 = drawer.y + 74;
+            float y0 = dIn.y + 50f;
 
             // 1. Selected Course Hero Postcard Header
             var hero = new Rect(px, y0, pw, 72);
@@ -834,15 +903,15 @@ namespace KartUnity.Game
                     GameSession.ForestMist ? GameUi.Mint : GameUi.Card, GameUi.Ink, 11, true, 12f))
             { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
 
-            // 2. Spacious 11-Course Illustrated Postcard Grid (4 cols x 3 rows with real Scenery paintings!)
-            float yg = y0 + 82;
+            // 2. Spacious 11-Course Illustrated Postcard Grid (with difficulty stars & best-record trophy badge!)
+            float yg = y0 + 80;
             float cPop = Mathf.Clamp01((Time.unscaledTime - coursePopAt) / 0.24f);
             const int Cols = 4;
             float gap = 8f, cw = (pw - gap * (Cols - 1)) / Cols, ch = 88f;
             for (int i = 0; i < courses.Length; i++)
             {
                 int row = i / Cols, col = i % Cols;
-                float rowOffset = row == 2 ? (cw + gap) * 0.5f : 0f; // center final 3 postcards on row 3
+                float rowOffset = row == 2 ? (cw + gap) * 0.5f : 0f;
                 var baseR = new Rect(px + rowOffset + col * (cw + gap), yg + row * (ch + gap), cw, ch);
                 bool on = GameSession.Course == courses[i].id;
                 bool hov = !showControls && !showSound && !showItemGuide && baseR.Contains(Event.current.mousePosition);
@@ -852,7 +921,7 @@ namespace KartUnity.Game
                 if (!sceneries[i]) sceneries[i] = Resources.Load<Texture2D>("Scenery/" + courses[i].id);
                 if (!symbols[i]) symbols[i] = Resources.Load<Texture2D>("Symbols/" + courses[i].id);
 
-                // Postcard frame + real painted scenery photo + bottom cream name band + corner crest sticker!
+                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 4, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 14f);
                 GameUi.Fill(r, on ? GameUi.Sun : GameUi.Cream, 14f);
                 var thumbR = new Rect(r.x + 3, r.y + 3, r.width - 6, r.height - 26);
                 if (sceneries[i])
@@ -865,6 +934,14 @@ namespace KartUnity.Game
                     GameUi.Fill(cr, GameUi.WithAlpha(GameUi.Cream, .92f), 8f);
                     GUI.DrawTexture(new Rect(cr.x + 2, cr.y + 2, 22, 22), symbols[i], ScaleMode.ScaleToFit);
                 }
+                // Difficulty star pill at bottom-right of photo + Trophy star if player has a record!
+                int cs = CourseStars(courses[i].id);
+                var stR = new Rect(thumbR.xMax - (14 + cs * 9), thumbR.yMax - 17, 11 + cs * 9, 15);
+                GameUi.Fill(stR, GameUi.WithAlpha(GameUi.Cocoa, 0.72f), 7f);
+                GameUi.Text(stR, new string('★', cs), 9, GameUi.Sun, true, TextAnchor.MiddleCenter);
+                if (GameSession.BestLap(courses[i].id) > 0f && GameUi.TrophyGold)
+                    GUI.DrawTexture(new Rect(thumbR.xMax - 22, thumbR.y + 3, 20, 20), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
+
                 GameUi.Text(new Rect(r.x + 4, r.yMax - 23, r.width - 8, 21), $"{i + 1:00} {ShortCourseName(courses[i].id)}", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.8f : 1.4f, 14f);
 
@@ -872,8 +949,9 @@ namespace KartUnity.Game
                 { GameSession.Course = courses[i].id; coursePopAt = Time.unscaledTime; GameSession.Save(); KartAudio.PlayUiSelect(); }
             }
 
-            // 3. Mode Rules Row (Laps + CPU Difficulty)
-            float yo = yg + 3 * (ch + gap) + 8f;
+            // 3. Mode Rules Row with subtle divider
+            float yo = yg + 3 * (ch + gap) + 10f;
+            GameUi.Fill(new Rect(px, yo - 6f, pw, 1.5f), GameUi.WithAlpha(GameUi.Cocoa, 0.22f));
             if (GameSession.Mode != GameMode.Online)
             {
                 GameUi.Text(new Rect(px, yo, 64, 34), "바퀴 수", 14, GameUi.Ink, true);
@@ -901,10 +979,10 @@ namespace KartUnity.Game
             else GameUi.BodyText(new Rect(px, yo + 4, pw, 26), "다음 화면에서 온라인 방을 만들거나 참가 코드로 합류합니다", 13, GameUi.Muted, true);
 
             // 4. Bottom Action Bar
-            float yBtn = drawer.yMax - 76;
-            if (GameUi.Button(new Rect(px, yBtn, 168, 52), "‹ 카트 꾸미기", GameUi.Cream, GameUi.Ink, 15, true, 24f))
+            float yBtn = dIn.yMax - 52f;
+            if (GameUi.Button(new Rect(px, yBtn, 168, 50), "‹ 카트 꾸미기", GameUi.Cream, GameUi.Ink, 15, true, 24f))
             { garageTab = 0; KartAudio.PlayUiClick(); }
-            if (GameUi.ButtonEx(new Rect(px + 180, yBtn, pw - 180, 52), $"출발하기   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 20, true, 26f, focused: !showControls && !showSound && !showItemGuide))
+            if (GameUi.ButtonEx(new Rect(px + 180, yBtn, pw - 180, 50), $"출발하기   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 20, true, 26f, focused: !showControls && !showSound && !showItemGuide))
                 StartRace();
         }
 
@@ -917,24 +995,25 @@ namespace KartUnity.Game
         // ------------------------------------------------------------------ 3) Star-Candy Item Encyclopedia Modal
         void DrawItemGuideModal()
         {
-            var r = new Rect(146, 56, 988, 608);
+            var r = new Rect(142, 42, 996, 636);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
+            var cIn = GameUi.CardContentRect(r, 6f);
 
-            GameUi.DrawRibbon(new Rect(r.center.x - 210, r.y - 16, 420, 56), "★  별사탕 아이템 도감  ★", 22);
-            if (GameUi.Button(new Rect(r.xMax - 134, r.y + 24, 100, 36), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 18f))
+            GameUi.DrawRibbon(new Rect(r.center.x - 216, r.y - 18, 432, 56), "★  별사탕 아이템 도감  ★", 22);
+            if (GameUi.Button(new Rect(cIn.xMax - 98, cIn.y - 2, 98, 34), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 17f))
             { showItemGuide = false; KartAudio.PlayUiBack(); }
 
-            GameUi.BodyText(new Rect(r.x + 36, r.y + 50, r.width - 72, 22), "별사탕 상자를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요!  주 슬롯 + 예비 슬롯 최대 2개 보관 가능!", 14, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            GameUi.BodyText(new Rect(cIn.x, cIn.y + 18, cIn.width - 108, 22), "별사탕 상자를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요!  주 슬롯 + 예비 슬롯 최대 2개 보관 가능!", 13, GameUi.Muted, true, TextAnchor.MiddleLeft);
 
             Course03Item[] order = { Course03Item.Dash, Course03Item.TripleDash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.Rocket, Course03Item.Cloud };
-            float startX = r.x + 32, startY = r.y + 84;
-            float colW = (r.width - 80) * 0.5f, rowH = 108f;
+            float startX = cIn.x, startY = cIn.y + 48f;
+            float colW = (cIn.width - 14f) * 0.5f, rowH = 108f;
             for (int i = 0; i < order.Length; i++)
             {
                 var item = order[i];
                 int col = i % 2, row = i / 2;
-                var card = new Rect(startX + col * (colW + 16f), startY + row * (rowH + 10f), colW, rowH);
+                var card = new Rect(startX + col * (colW + 14f), startY + row * (rowH + 10f), colW, rowH);
                 GameUi.Fill(card, GameUi.Card, 18f);
                 GameUi.Outline(card, GameUi.WithAlpha(GameUi.Cocoa, 0.65f), 1.8f, 18f);
 
@@ -945,11 +1024,11 @@ namespace KartUnity.Game
                 if (GameUi.SlotFrame) GUI.DrawTexture(iconBox, GameUi.SlotFrame, ScaleMode.StretchToFill, true);
 
                 GameUi.Text(new Rect(card.x + 104, card.y + 12, 170, 26), Course03Drive.ItemNames[(int)item], 18, GameUi.Ink, true);
-                GameUi.Chip(new Rect(card.xMax - 122, card.y + 12, 108, 24), Course03ItemIcons.DropBand(item), Course03ItemIcons.DropColor(item), GameUi.Ink, 11);
+                GameUi.Chip(new Rect(card.xMax - 120, card.y + 12, 108, 24), Course03ItemIcons.DropBand(item), Course03ItemIcons.DropColor(item), GameUi.Ink, 11);
                 GameUi.WrappedText(new Rect(card.x + 104, card.y + 42, card.width - 118, 56), Course03ItemIcons.Describe(item), 13, GameUi.Muted);
             }
 
-            var tipCard = new Rect(startX + (colW + 16f), startY + 3 * (rowH + 10f), colW, rowH);
+            var tipCard = new Rect(startX + (colW + 14f), startY + 3 * (rowH + 10f), colW, rowH);
             GameUi.Fill(tipCard, GameUi.SunSoft, 18f);
             GameUi.Outline(tipCard, GameUi.Cocoa, 2f, 18f);
             var qTex = Course03ItemIcons.Mystery();
@@ -958,43 +1037,72 @@ namespace KartUnity.Game
             GameUi.WrappedText(new Rect(tipCard.x + 104, tipCard.y + 42, tipCard.width - 118, 56),
                 "주 슬롯을 쓰면 예비 슬롯이 자동으로 올라와요. 룰렛이 돌아갈 때 아이템 버튼을 한 번 더 누르면 더 빨리 멈출 수 있어요!", 13, GameUi.Ink);
 
-            if (GameUi.Button(new Rect(r.x + 32, r.yMax - 52, 176, 36), "‹ 조작법 안내 보기", GameUi.MintSoft, GameUi.Ink, 13, true, 18f))
+            if (GameUi.Button(new Rect(cIn.x, cIn.yMax - 38f, 184, 38), "‹ 조작법 안내 보기", GameUi.MintSoft, GameUi.Ink, 13, true, 19f))
             { showItemGuide = false; showControls = true; KartAudio.PlayUiClick(); }
         }
 
-        // ------------------------------------------------------------------ 4) Controls Modal
+        // ------------------------------------------------------------------ 4) Controls Modal (Hand-Painted Device Icons + Tactile Keycaps!)
         void DrawControlsModal()
         {
-            var r = new Rect(216, 76, 848, 568);
+            var r = new Rect(186, 54, 908, 612);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
-            GameUi.DrawRibbon(new Rect(r.center.x - 160, r.y - 16, 320, 54), "조작법 안내", 22);
+            var cIn = GameUi.CardContentRect(r, 8f);
+            GameUi.DrawRibbon(new Rect(r.center.x - 168, r.y - 18, 336, 56), "조작법 안내", 22);
 
-            if (GameUi.Button(new Rect(r.xMax - 274, r.y + 28, 132, 36), "★ 아이템 도감 ›", GameUi.SunSoft, GameUi.Ink, 13, true, 18f))
+            if (GameUi.Button(new Rect(cIn.xMax - 242, cIn.y - 2, 134, 34), "★ 아이템 도감 ›", GameUi.SunSoft, GameUi.Ink, 13, true, 17f))
             { showControls = false; showItemGuide = true; KartAudio.PlayUiClick(); }
-            if (GameUi.Button(new Rect(r.xMax - 134, r.y + 28, 100, 36), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 18f))
+            if (GameUi.Button(new Rect(cIn.xMax - 98, cIn.y - 2, 98, 34), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 17f))
             { showControls = false; KartAudio.PlayUiBack(); }
+
+            // Column headers with matching circular hand-painted device toy icons!
+            float col0 = cIn.x + 8f, col1 = cIn.x + 188f, col2 = cIn.x + 412f, col3 = cIn.x + 610f;
+            float hy = cIn.y + 42f;
+            DrawControlHeader(col1, hy, GameUi.IconKeyboard, "키보드");
+            DrawControlHeader(col2, hy, GameUi.IconGamepad, "게임패드");
+            DrawControlHeader(col3, hy, GameUi.IconPhone, "휴대폰 (대기방 QR)");
 
             string[,] rows =
             {
-                { "가속 / 브레이크·후진", "W, ↑ / S, ↓", "A / B, X (RT / LT)", "가속 페달 / 브레이크 페달" },
-                { "조향", "A, D, ←, →", "왼쪽 스틱", "기울이기, 핸들 드래그, ◀ ▶" },
-                { "드리프트 · 공중 액션", "Space, Shift", "RB", "드리프트 버튼" },
-                { "아이템 (최대 2슬롯)", "E, Ctrl", "LB", "아이템 버튼" },
-                { "뒤 보기", "C, Q", "Y", "뒤 보기 버튼" },
+                { "가속 / 브레이크", "W / S", "A / B · RT / LT", "가속 · 브레이크 페달" },
+                { "조향", "A / D · ◀ ▶", "왼쪽 스틱", "기울이기 · 핸들 드래그" },
+                { "드리프트 · 점프", "Space · Shift", "RB", "드리프트 버튼" },
+                { "아이템 (2슬롯)", "E · Ctrl", "LB", "아이템 버튼" },
+                { "뒤 보기", "C · Q", "Y", "뒤 보기 버튼" },
                 { "일시정지 · 메뉴", "Esc", "Start", "—" },
             };
-            string[] head = { "", "키보드", "게임패드", "휴대폰 (대기방 QR)" };
-            float[] cols = { 34, 236, 416, 584 };
-            for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 82, 220, 24), head[c], 14, GameUi.Muted, true);
+            float ry0 = hy + 46f;
             for (int i = 0; i < rows.GetLength(0); i++)
             {
-                if (i % 2 == 0) GameUi.Fill(new Rect(r.x + 26, r.y + 112 + i * 46, r.width - 52, 40), GameUi.Card, 12f);
-                for (int c = 0; c < 4; c++) GameUi.BodyText(new Rect(r.x + cols[c], r.y + 116 + i * 46, 230, 30), rows[i, c], 15, GameUi.Ink, c == 0);
+                var rowR = new Rect(cIn.x, ry0 + i * 48f, cIn.width, 42f);
+                GameUi.Fill(rowR, i % 2 == 0 ? GameUi.Card : GameUi.WithAlpha(GameUi.Cream, 0.65f), 12f);
+                if (i % 2 == 0) GameUi.Outline(rowR, GameUi.WithAlpha(GameUi.CardBorder, 0.55f), 1.1f, 12f);
+
+                GameUi.Text(new Rect(col0, rowR.y, 176f, rowR.height), rows[i, 0], 15, GameUi.Ink, true);
+
+                // Tactile storybook 3D keycap badge for Keyboard column!
+                string kLabel = rows[i, 1];
+                float kw = Mathf.Clamp(kLabel.Length * 10.5f + 26f, 68f, 168f);
+                GameUi.Keycap(new Rect(col1, rowR.center.y - 14f, kw, 28f), kLabel, i == 2 ? GameUi.SunSoft : i == 3 ? GameUi.MintSoft : GameUi.Cream, 13);
+
+                GameUi.BodyText(new Rect(col2, rowR.y, 190f, rowR.height), rows[i, 2], 14, GameUi.Ink, true);
+                GameUi.BodyText(new Rect(col3, rowR.y, cIn.xMax - col3 - 6f, rowR.height), rows[i, 3], 14, GameUi.Muted, true);
             }
-            GameUi.BodyText(new Rect(r.x + 34, r.yMax - 114, 780, 24), "코너에서 드리프트를 모았다가 떼면 가속 · 1 이후에 가속하면 스타트 대시 · 앞 카트 뒤 1초면 슬립스트림", 13, GameUi.Muted, true);
-            GameUi.Text(new Rect(r.x + 34, r.yMax - 84, 780, 24), "★ 아이템은 주 슬롯 + 예비 슬롯 최대 2개 보유 가능! 주 슬롯 사용 시 예비 아이템이 자동으로 올라옵니다.", 14, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(r.x + 34, r.yMax - 54, 780, 24), "대시 · 버블 · 꿀 · 물풍선 · 로켓 사탕 · 먹구름 · 트리플 대시   (뒤처질수록 역전 아이템 확률 상승)", 13, GameUi.Muted, true);
+
+            // Bottom Golden Pro-Tips Banner Card
+            var tipBox = new Rect(cIn.x, cIn.yMax - 102f, cIn.width, 98f);
+            GameUi.Fill(tipBox, GameUi.SunSoft, 16f);
+            GameUi.Outline(tipBox, GameUi.Cocoa, 1.8f, 16f);
+            if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(tipBox.x + 14f, tipBox.center.y - 28f, 56f, 56f), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(tipBox.x + 82f, tipBox.y + 10f, tipBox.width - 96f, 24f), "★  프로 레이서 핵심 테크닉 3가지!", 15, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(tipBox.x + 82f, tipBox.y + 36f, tipBox.width - 96f, 24f), "• 스타트 대시: 카운트다운 1 직후 가속!   • 드리프트 3단계: 미니 → 슈퍼 → 울트라(★★★)!", 13, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(tipBox.x + 82f, tipBox.y + 62f, tipBox.width - 96f, 24f), "• 슬립스트림: 앞 카트 뒤 1초 추월 가속!   • 듀얼 아이템: 주 슬롯 사용 시 예비 슬롯 자동 승격!", 13, GameUi.Muted, true);
+        }
+
+        static void DrawControlHeader(float x, float y, Texture2D icon, string title)
+        {
+            if (icon) GUI.DrawTexture(new Rect(x, y, 36f, 36f), icon, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(x + 42f, y, 168f, 36f), title, 15, GameUi.Ink, true);
         }
     }
 }

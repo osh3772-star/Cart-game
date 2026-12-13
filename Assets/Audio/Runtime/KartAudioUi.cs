@@ -108,20 +108,24 @@ namespace KartUnity.Audio
         // Storybook Settings modal dialog for Title / Garage / Lobby. Returns false when closed.
         public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
         {
-            var r = new Rect((uiW - 556f) * 0.5f, (uiH - 446f) * 0.5f, 556f, 446f);
+            var r = new Rect((uiW - 564f) * 0.5f, (uiH - 468f) * 0.5f, 564f, 468f);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
-            GameUi.DrawRibbon(new Rect(r.center.x - 190f, r.y - 16f, 380f, 54f), "♪  사운드 · 화면 설정", 21);
+            var cIn = GameUi.CardContentRect(r, 8f);
+            GameUi.DrawRibbon(new Rect(r.center.x - 196f, r.y - 18f, 392f, 56f), "♪  사운드 · 화면 설정", 21);
 
-            float used = DrawSliders(r.x + 36, r.y + 66, r.width - 72, 39f, true);
-            float by = r.y + 66 + used + 14f;
+            if (GameUi.IconSound) GUI.DrawTexture(new Rect(cIn.x, cIn.y + 14f, 32f, 32f), GameUi.IconSound, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(cIn.x + 38f, cIn.y + 18f, cIn.width - 42f, 24f), "볼륨 및 시각 피드백 설정", 14, GameUi.Muted, true);
 
-            if (GameUi.Button(new Rect(r.x + 36, by, 200, 44), "♪  효과음 테스트", GameUi.Mint, GameUi.Ink, 15, true, 22f))
+            DrawSliders(cIn.x, cIn.y + 54f, cIn.width, 40f, true);
+            float by = cIn.yMax - 44f;
+
+            if (GameUi.Button(new Rect(cIn.x, by, 206f, 44f), "♪  효과음 테스트", GameUi.Mint, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.raceLap, 0.85f, 1f, 0f, 0f);
                 KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 1, 0f);
             }
-            if (GameUi.Button(new Rect(r.xMax - 156, by, 120, 44), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 22f))
+            if (GameUi.Button(new Rect(cIn.xMax - 128f, by, 128f, 44f), "닫기", GameUi.Sun, GameUi.Ink, 15, true, 22f))
             {
                 KartAudio.PlayUiBack();
                 return false;
