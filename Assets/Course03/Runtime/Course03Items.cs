@@ -37,7 +37,7 @@ namespace KartUnity.Courses
         public ICourse03ItemNet net;
 
         [System.Serializable]
-        public class Pod { public Transform visual; public float station, lateral, hiddenUntil; [System.NonSerialized] public float claimLock, shownSince, gleamNext; [System.NonSerialized] public Vector3 baseScale; }
+        public class Pod { public Transform visual; public float station, lateral, hiddenUntil; [System.NonSerialized] public float claimLock, shownSince, gleamNext; [System.NonSerialized] public Vector3 baseScale; [System.NonSerialized] public Transform shade; }
         public List<Pod> pods = new List<Pod>();
 
         public class Puddle { public int id; public Transform visual; public float station, lateral, armedAt; }

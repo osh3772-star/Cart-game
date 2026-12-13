@@ -6,6 +6,14 @@ namespace KartUnity.Audio
     // Cozy storybook 4-channel volume + accessibility controls (Master / BGM / SFX / Voice + Mute + Shake + Reduce Flash).
     public static class KartAudioUi
     {
+        static string GetLabel(int i) => i switch
+        {
+            0 => GameLoc.T("?꾩껜", "?ⓧ퐪"),
+            1 => GameLoc.T("諛곌꼍??, "BGM"),
+            2 => GameLoc.T("?④낵??, "?방옖??),
+            _ => GameLoc.T("蹂댁씠??, "?쒌궎??),
+        };
+
         static readonly string[] Labels = { "전체 음량", "배경음", "효과음", "보이스" };
 
         // Compact inline sliders for Pause & Settings modals. Returns height used.
