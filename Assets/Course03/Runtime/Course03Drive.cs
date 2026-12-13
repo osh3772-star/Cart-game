@@ -147,6 +147,7 @@ namespace KartUnity.Courses
 
         protected void Awake()
         {
+            BindFeedback();
             wheelRest = Capture(wheels);
             steeringRest = Capture(frontSteering);
             helmRest = steeringWheel ? steeringWheel.localRotation : Quaternion.identity;
@@ -159,7 +160,12 @@ namespace KartUnity.Courses
         }
 
         void OnEnable() { if (!KartField.All.Contains(this)) KartField.All.Add(this); }
-        void OnDisable() => KartField.All.Remove(this);
+        void OnDisable()
+        {
+            StopRumble();
+            accents.Hide();
+            KartField.All.Remove(this);
+        }
 
         private static Quaternion[] Capture(Transform[] nodes)
         {
@@ -170,6 +176,7 @@ namespace KartUnity.Courses
 
         public void ResetRun()
         {
+            ResetHandling();
             ClearCourseEffects();
             BeginCircuit();
             RouteRewards=TargetsReached=Shortcuts=0;
@@ -190,7 +197,7 @@ namespace KartUnity.Courses
             bumpVelocity = stepVelocity = Vector3.zero; contactUntil.Clear(); ramUntil.Clear(); Drafting = false;
             startArmed = startGas = false;
             Drifting = false; driftWasHeld = itemWasHeld = false; lastPad = -1;
-            CurrentItem = Course03Item.None; dashCharges = 0; dice = new System.Random(3);
+            CurrentItem = pendingItem = Course03Item.None; dashCharges = 0; dice = new System.Random(3);
             LapStarted = false;
             NextCheckpoint = 1;
             flashUntil = hitUntil = 0f;
@@ -203,23 +210,26 @@ namespace KartUnity.Courses
         protected void Update()
         {
             var input = humanInput ? Course03Controls.ReadLocal(keys) : autopilot != null ? autopilot(this) : default;
-            int phonePresses = 0;
-            PhoneDriving = humanInput && phone && phone.TryGetInput(slot, out var fromPhone);
+            bool driftEdge = false, itemEdge = false;
+            KartSlotInput fromPhone = default;
+            PhoneDriving = humanInput && phone && phone.ReadDrivingFrame(slot, out fromPhone, out driftEdge, out itemEdge);
             if (PhoneDriving)
             {
-                phone.TryGetInput(slot, out fromPhone);
                 input = KartSlotInput.Merge(input, fromPhone);
-                input.drift |= phone.ConsumeDriftTap(slot);
-                phonePresses = phone.ConsumeItemPresses(slot);
+                input.drift |= driftEdge;
+                input.item |= itemEdge;
+                // Release and press can both arrive between render frames.
+                if (itemEdge) itemWasHeld = false;
+                if (driftEdge) driftWasHeld = false;
                 // A shake (strong enough) or a swipe up on the phone is a trick input; taken even while frozen so it
                 // cannot fire later.
                 if (phone.TakeTrickGesture(slot, shakeThreshold, out var flick) && !frozen) TriggerJumpTrick(flick);
             }
-            if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
+            if (steerAssist && humanInput && autopilot != null) { input.steer = autopilot(this).steer; input.digitalSteer = false; }
             if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
+            SelectDevice(input);
             WatchStart(input);
-            if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
-            if (phonePresses > 0 && !input.item && !itemWasHeld) UseItem();   // a tap shorter than a frame
+            if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; }
             float remaining = Mathf.Min(Time.deltaTime, .15f);
             while (remaining > .00001f)
             {
@@ -258,6 +268,7 @@ namespace KartUnity.Courses
             else if (startGasSince < -StartTooEarly)
             {
                 stallRemaining = .9f; StartStalls++;
+                Cue(KartCue.Stall);
                 Flash("헛바퀴!", new Color(.75f, .78f, .85f));
                 if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.startStall, 0.9f, 1f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "hit", 1, 0.6f); }
             }
@@ -266,6 +277,7 @@ namespace KartUnity.Courses
         void StartDash()
         {
             Boost(1.3f, 6f, 9f);
+            Cue(KartCue.Launch);
             StartBoosts++; fovKick = Mathf.Max(fovKick, 7f); AddTrauma(.18f);
             Flash("스타트 대시!", new Color(1f, .82f, .3f));
             Course03Fx.Burst(transform.position - transform.forward * .9f + Vector3.up * .3f, new Color(1f, .78f, .35f), 12, 3f, .55f, .4f, 1f, 2f);
@@ -282,28 +294,21 @@ namespace KartUnity.Courses
             if (items && !items.externalClock) items.now = SimTime;
             float itemNow = items ? items.now : SimTime;
             float previousDistance = Distance;
-            bool wasFlying = Airborne, press = input.drift && !driftWasHeld;
-            float throttle = input.throttle, steer = Mathf.Clamp(input.steer, -1f, 1f);
+            bool wasFlying = Airborne, wasWet = Submerged, press = input.drift && !driftWasHeld;
+            float throttle = Mathf.Clamp(input.throttle, -1f, 1f), steer = Mathf.Clamp(input.steer, -1f, 1f);
             LookingBack = input.lookback;
             if (stallRemaining > 0f) { stallRemaining = Mathf.Max(0f, stallRemaining - dt); throttle = 0f; }
             if (Slowed) steer *= .71f;
             if (Spinning) { throttle = 0f; steer = 0f; }
 
-            // Item button: use on press.
-            if (input.item && !itemWasHeld) UseItem();
+            AdvanceItem(input.item && !itemWasHeld, dt);
             itemWasHeld = input.item;
-            if (rollRemaining > 0f && (rollRemaining -= dt) <= 0f)
-            {
-                CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
-                dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
-                pendingItem = Course03Item.None;
-            }
             shieldRemaining = Mathf.Max(0f, shieldRemaining - dt);
             rocketRemaining = Mathf.Max(0f, rocketRemaining - dt);
             cloudRemaining = Mathf.Max(0f, cloudRemaining - dt);
 
             // Drift: a press hops; holding it while steering at speed starts the slide. Grass does not end it.
-            if (!Airborne && input.drift && !driftWasHeld) { hop = .2f; if (humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartHop, 0.68f, 1f, 0.06f); }
+            if (!Airborne && !Spinning && input.drift && !driftWasHeld) { hop = .2f; Cue(KartCue.Hop); if (humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartHop, 0.68f, 1f, 0.06f); }
             driftWasHeld = input.drift;
             if (!Airborne && !Drifting && input.drift && Mathf.Abs(steer) > .35f && Speed > 8f && !Spinning)
             {
@@ -342,25 +347,28 @@ namespace KartUnity.Courses
                 if (!Boosting) power *= current ? 1.28f : .75f;
             }
             if (Clouded && !Rocket) cap *= .65f;
-            float target = throttle > 0f ? cap * throttle : throttle < 0f ? -4.5f : 0f;
-            float accel = throttle < 0f && Speed > 0f ? 24f : throttle != 0f ? power : 5f;
-            if (Boosting && throttle >= 0f && (!Clouded || Rocket)) { target = cap; accel = 16f; }
-            if (Clouded && Speed > cap) accel = Mathf.Max(accel, 14f);
-            if (Spinning) { target = 0f; accel = 14f; }
-            Speed = Mathf.MoveTowards(Speed, target, accel * dt);
+            float travelSpeed = Accelerate(throttle, input.stopOnly, cap, power, dt);
+            // Keep the raw direction for drift entry and trick selection.
+            float turn = KeyTurn(steer, input.digitalSteer, dt);
 
             if (Drifting)
             {
                 float into = steer * driftDir;   // -1 counter-steer .. +1 into the turn
                 heading += driftDir * Mathf.Lerp(30f, 95f, (into + 1f) * .5f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
                 bool apex = course.Tour && course.Tour.number == 3 && TourStage.Apex(Distance,Lateral);
+                int priorTier = DriftTier;
                 driftCharge += dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (Submerged ? .8f : 1f) * (apex ? 1.5f : 1);
+                if (DriftTier > priorTier)
+                {
+                    Cue(DriftTier == 3 ? KartCue.Spark3 : DriftTier == 2 ? KartCue.Spark2 : KartCue.Spark1);
+                    KartImpactFx.Tyres(transform, TierColor[DriftTier], 4, stepVelocity);
+                }
             }
-            else heading += steer * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
+            else heading += turn * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
 
             Vector3 direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             stepVelocity = direction * Speed + bumpVelocity;       // what other karts see this step (before bumps)
-            Vector3 position = transform.position + stepVelocity * dt;
+            Vector3 position = transform.position + (direction * travelSpeed + bumpVelocity) * dt;
             if (!frozen) Collide(ref position, direction);
             bumpVelocity *= Mathf.Exp(-4.5f * dt);
             int previousSegment = segment;
@@ -400,10 +408,12 @@ namespace KartUnity.Courses
                     Speed=Mathf.MoveTowards(Speed,0,10f*dt);
                 }
             }
+            if (rawOffset != lateral) Rail(rawOffset - lateral, right);
             if (course.Tour) CheckCourse(previousDistance, itemNow, ref lateral);
             if (rawOffset != lateral) position = center + right * lateral;
             if (Mathf.Abs(lateral) > maxOffset)
             {
+                Rail(lateral, right);
                 lateral = Mathf.Clamp(lateral, -maxOffset, maxOffset);
                 position = center + right * lateral;
                 Speed = Mathf.MoveTowards(Speed, 0f, 16f * dt);
@@ -454,6 +464,7 @@ namespace KartUnity.Courses
                 else if (items.Collect(Distance, Lateral, itemNow) > 0 && CurrentItem == Course03Item.None && !Rolling)
                 {
                     rollRemaining = 1.1f; PodRolls++;
+                    Cue(KartCue.Pickup);
                     if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.85f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f); }
                 }
                 int puddle = items.HitHoneyId(Distance, Lateral, itemNow);
@@ -472,15 +483,19 @@ namespace KartUnity.Courses
                     }
                 }
             }
-            if (spinRemaining > 0f) { spinRemaining = Mathf.Max(0f, spinRemaining - dt); spinAngle += 720f * dt; } else spinAngle = 0f;
+            StepSpin(dt);
+            DriveFeedback(throttle, rough, wasFlying, wasWet, dt);
 
             UpdateLap(previousDistance, Distance, dt);
-            ApplyVisuals(steer, dt);
+            ApplyVisuals(Drifting ? steer : turn, dt);
         }
 
         // Sets a boost of `seconds` with a top speed `over` m/s above normal and an instant `kick`; never lowers a bigger boost.
         void Boost(float seconds, float over, float kick)
         {
+            float impulse = Mathf.InverseLerp(2f, 8f, kick);
+            Cue(KartCue.Boost, Mathf.Lerp(.52f, 1, impulse));
+            fovKick = Mathf.Max(fovKick, Mathf.Lerp(1.8f, 4.5f, impulse));
             boostCap = Boosting ? Mathf.Max(boostCap, topSpeed + over) : topSpeed + over;
             boostRemaining = Mathf.Max(boostRemaining, seconds);
             Speed = Mathf.Max(Speed, Mathf.Min((topSpeed + over) * (Submerged ? .90f : 1f), Speed + kick));
@@ -518,8 +533,8 @@ namespace KartUnity.Courses
                 me = Flat(position);
 
                 Vector3 contact = new Vector3((pa.x + pb.x) * .5f, position.y + .5f, (pa.y + pb.y) * .5f);
-                if (other.Rocket && !Rocket && !Spinning && TakeHit(Course03Hit.Rocket) && otherLocal) otherLocal.RocketRams++;   // a remote rammer counts on its own PC
-                if (Rocket && otherLocal && !otherLocal.Rocket && !otherLocal.Spinning && otherLocal.TakeHit(Course03Hit.Rocket)) RocketRams++;
+                if (other.Rocket && !Rocket && !Spinning && TakeHit(Course03Hit.Rocket, Vector3.Dot(transform.right, n3)) && otherLocal) otherLocal.RocketRams++;   // a remote rammer counts on its own PC
+                if (Rocket && otherLocal && !otherLocal.Rocket && !otherLocal.Spinning && otherLocal.TakeHit(Course03Hit.Rocket, -Vector3.Dot(otherLocal.transform.right, n3))) RocketRams++;
                 else if (Rocket && !otherLocal && !other.Rocket && NewRam(other)) RocketRams++;      // its own PC spins it
 
                 float closing = Vector2.Dot(Flat(stepVelocity) - Flat(other.Velocity), n);
@@ -544,6 +559,7 @@ namespace KartUnity.Courses
             if (bumpVelocity.sqrMagnitude > 81f) bumpVelocity = bumpVelocity.normalized * 9f;
             Bumps++;
             float side = Vector3.Dot(Vector3.Cross(Vector3.up, direction), dv);
+            Contact(KartContact.Bump, side, Mathf.Clamp(strength / 7f, .32f, 1f));
             wobble = Mathf.Clamp(strength * 3f, 4f, 16f) * (side >= 0f ? 1f : -1f); wobbleTime = 0f;
             AddTrauma(Mathf.Clamp(strength / 9f, .12f, .45f));
             Course03Fx.Burst(contact, StarColor, Mathf.Clamp(Mathf.RoundToInt(strength * 2f), 5, 14), 4f, .38f, .45f, 2.2f, 7f);
@@ -617,6 +633,7 @@ namespace KartUnity.Courses
         public void UseItem()
         {
             if (CurrentItem == Course03Item.None || Rolling) return;
+            Cue(KartCue.Use);
             var c = KartAudio.Clips;
             switch (CurrentItem)
             {
@@ -675,6 +692,7 @@ namespace KartUnity.Courses
             if (shieldRemaining > 0f)
             {
                 shieldRemaining = 0f; ShieldBlocks++;
+                Contact(KartContact.Block, 1);
                 Course03Fx.Burst(transform.position + Vector3.up * .8f, new Color(.75f, .92f, 1f), 14, 4f, .4f, .4f, 1f, 3f);
                 if (humanInput) { Flash("버블이 막았다!", new Color(.7f, .9f, 1f)); KartAudio.PlaySfx(KartAudio.Clips?.itemBubbleBlock, 0.92f, 1f, 0.04f); }
                 else KartAudio.PlaySfxWorld(KartAudio.Clips?.itemBubbleBlock, transform.position, 0.65f);
@@ -684,7 +702,9 @@ namespace KartUnity.Courses
         }
 
         // Applies a hit to this kart. A rocket ignores everything; a bubble blocks one hit. Returns true if it landed.
-        public bool TakeHit(Course03Hit kind)
+        public bool TakeHit(Course03Hit kind) => TakeHit(kind, Lateral < 0f ? 1 : -1);
+
+        bool TakeHit(Course03Hit kind, float side)
         {
             if (Rocket) return false;
             if (kind == Course03Hit.Rocket)
@@ -699,6 +719,7 @@ namespace KartUnity.Courses
             {
                 case Course03Hit.Honey:
                     Spin(1f, .4f); HoneyHits++;
+                    Contact(KartContact.Honey, side);
                     Course03Fx.Burst(at, HoneyColor, 12, 3f, .45f, .5f, 1.5f, 8f);
                     Hit("꿀에 걸렸다!", HoneyColor, .5f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemHoneyHit, 0.90f); KartAudio.PlaySfx(c?.itemSpinOut, 0.65f); }
@@ -706,6 +727,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Hit.Balloon:
                     Spin(1.2f, .3f); BalloonHits++;
+                    Contact(KartContact.Balloon, side);
                     Course03Fx.Burst(at, BalloonColor, 20, 5f, .5f, .6f, 2.5f, 9f);
                     Hit("물풍선!", BalloonColor, .65f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemBalloonHit, 0.95f); KartAudio.PlaySfx(c?.itemSpinOut, 0.70f); }
@@ -713,6 +735,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Hit.Rocket:
                     Spin(1.1f, .35f);
+                    Contact(KartContact.Ram, side);
                     Course03Fx.Burst(at, StarColor, 16, 6f, .45f, .5f, 3f, 8f);
                     Hit("로켓에 받혔다!", RocketColor, .7f);
                     if (humanInput) { KartAudio.PlaySfx(c?.propHit, 0.95f); KartAudio.PlaySfx(c?.itemSpinOut, 0.72f); }
@@ -720,6 +743,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Hit.Cloud:
                     cloudRemaining = 3f; CloudHits++;
+                    Contact(KartContact.Cloud, side);
                     Hit("먹구름!", CloudColor, .3f);
                     if (humanInput) KartAudio.PlaySfx(c?.itemCloudCast, 0.88f, 0.95f);
                     break;
@@ -730,7 +754,10 @@ namespace KartUnity.Courses
 
         void Spin(float seconds, float keep)
         {
-            spinRemaining = Mathf.Max(spinRemaining, seconds); Speed *= keep;
+            spinDurationHit = spinRemaining = Mathf.Max(spinRemaining, seconds);
+            spinFrom = spinAngle;
+            spinTarget = (Mathf.Floor(spinFrom / 360f) + Mathf.Round(spinDurationHit * 2f)) * 360f;
+            Speed *= keep;
             Drifting = false; driftCharge = 0f;
         }
 
@@ -749,19 +776,21 @@ namespace KartUnity.Courses
         }
 
         // For tests and tutorials.
-        public void GiveItem(Course03Item item) { CurrentItem = item; rollRemaining = 0f; dashCharges = item == Course03Item.TripleDash ? 3 : 0; }
+        public void GiveItem(Course03Item item) { waitingToUse = false; pendingItem = Course03Item.None; CurrentItem = item; rollRemaining = 0f; dashCharges = item == Course03Item.TripleDash ? 3 : 0; }
 
         // Online: the host granted a pod's item; it appears after the usual roll.
         public void GrantItem(Course03Item item)
         {
             if (!CanTakeItem) return;
             pendingItem = item; rollRemaining = 1.1f; PodRolls++; ItemsGranted++;
+            Cue(KartCue.Pickup);
             if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.85f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f); }
         }
 
         // Continue from another peer's kart state (a CPU takes over a slot whose player left).
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint)
         {
+            ResetHandling();
             fallSpeed = 0f;
             glideHeight = lift = 0;
             BeginCircuit();
@@ -802,6 +831,7 @@ namespace KartUnity.Courses
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
             Drifting = false; driftCharge = 0f; spinRemaining = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
+            ApplyVisuals(0f, 0f);
         }
 
         // ------------------------------------------------------------------ visuals
@@ -820,11 +850,13 @@ namespace KartUnity.Courses
             wobbleTime += dt;
             float shake = wobble * Mathf.Exp(-wobbleTime * 6f) * Mathf.Sin(wobbleTime * 38f);
             AdvanceTrickPose(dt);
+            VisualYaw = slide + spinAngle + shake;
+            React(steer, dt);
             if (body)
             {
                 // The trick turns and scales the visual pivot only (Course03Drive.Trick.cs); at rest TrickTurn is identity
                 // and TrickScale one, so the pose is exactly the one without it.
-                body.localRotation = TrickTurn * Quaternion.Euler(0, slide + spinAngle + shake, 0) * bodyRest;
+                body.localRotation = TrickTurn * Quaternion.Euler(0, VisualYaw, 0) * bodyRest;
                 Vector3 at = bodyRestPos + Vector3.up * (Mathf.Sin(hop / .2f * Mathf.PI) * .22f + (Rocket ? .04f * Mathf.Sin(SimTime * 60f) : 0f));
                 body.localPosition = at + KartTrickPose.PivotOffset(TrickTurn, at);
                 body.localScale = Vector3.Scale(bodyRestScale, TrickScale);
@@ -935,7 +967,10 @@ namespace KartUnity.Courses
 
         protected void LateUpdate()
         {
+            UpdateRumble();
             float dt = Time.deltaTime;
+            bumpLift *= Mathf.Exp(-13f * dt);
+            bumpRoll *= Mathf.Exp(-9f * dt);
             trauma = Mathf.Max(0f, trauma - 1.5f * dt);
             fovKick = Mathf.MoveTowards(fovKick, 0f, 12f * dt);
             UpdateCamera(1f - Mathf.Exp(-8f * dt));
@@ -974,7 +1009,7 @@ namespace KartUnity.Courses
                     var ahead = course.Forward(Distance + 8f);
                     float curve = Vector3.Dot(side, ahead) * speed;
                     float grade = Mathf.Clamp(ahead.y, -.21f, .18f) * speed;
-                    float response = blend * .65f;
+                    float response = 1f - Mathf.Pow(Mathf.Clamp01(1f - blend), .65f);
                     bendLook = Mathf.Lerp(bendLook, Mathf.Clamp(curve, -.48f, .48f), response);
                     crestLook = Mathf.Lerp(crestLook, grade, response);
                     horizonRoll = Mathf.Lerp(horizonRoll, Mathf.Clamp(course.Bank(Distance) * 12f - curve * 2.1f, -2.4f, 2.4f) * speed, response);
@@ -1019,17 +1054,18 @@ namespace KartUnity.Courses
                 }
             }
             cameraBase = next;
-            Vector3 shake = Vector3.zero;
-            if (trauma > 0f)
+            float motion = LookingBack ? 0f : cameraMotion;
+            Vector3 shake = Vector3.down * (bumpLift * motion);
+            if (trauma > 0f && motion > 0f)
             {
-                float t = Time.time * 22f, k = trauma * trauma * .4f;
-                shake = (side * (Mathf.PerlinNoise(t, 1.3f) - .5f) + Vector3.up * (Mathf.PerlinNoise(4.7f, t) - .5f)) * 2f * k;
+                float t = Time.time * 19f, k = trauma * trauma * .22f * motion;
+                shake += (side * (Mathf.PerlinNoise(t, 1.3f) - .5f) + Vector3.up * (Mathf.PerlinNoise(4.7f, t) - .5f)) * 2f * k;
             }
             chaseCamera.transform.position = next + shake;
             chaseCamera.transform.LookAt(look + shake * .5f);
-            if (course.Tour && !LookingBack) chaseCamera.transform.Rotate(0, 0, horizonRoll, Space.Self);
+            if (motion > 0f) chaseCamera.transform.Rotate(0, 0, motion * (horizonRoll + bumpRoll), Space.Self);
             float cruise = course.Tour ? Mathf.Lerp(61f, 67f, Mathf.InverseLerp(8f, 25f, Speed)) : 64f;
-            float fov = (Rocket ? 76f : Boosting ? 72f : cruise) + fovKick;
+            float fov = Mathf.Lerp(64f, Mathf.Min(78f, (Rocket ? 75f : Boosting ? 71f : cruise) + fovKick), cameraMotion);
             chaseCamera.fieldOfView = Mathf.Lerp(chaseCamera.fieldOfView, fov, blend);
         }
 

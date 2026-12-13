@@ -108,6 +108,7 @@ namespace KartUnity.Courses
         {
             trick = true;
             Tricks++;
+            Cue(KartCue.Trick);
             bool roll = Mathf.Abs(dir.x) > .2f && Mathf.Abs(dir.x) > .6f * Mathf.Abs(dir.y);
             trickKind = roll ? 2 : 1;
             trickSign = dir.x < 0f ? -1 : 1;
@@ -127,7 +128,7 @@ namespace KartUnity.Courses
             if (humanInput)
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.kartTrick, 0.80f, 1.04f, 0.04f);
-                stateSent = -1f;   // the phone's buzz goes out with the next frame's state
+                stateSent = -1f;   // refresh the counter for older phone clients
             }
             else KartAudio.PlaySfxWorld(KartAudio.Clips?.kartTrick, transform.position, 0.5f);
             TrickStarted?.Invoke(this, dir);

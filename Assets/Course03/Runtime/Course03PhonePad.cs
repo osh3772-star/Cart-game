@@ -64,7 +64,9 @@ namespace KartUnity.Courses
             public bool flicksSeen;
             public float shakePeak, flickX;
             public Vector2 shakeDir;
-            public int tricks;
+            public string pulse;
+            public int pulsePriority;
+            public long pulseAt;
             public string state = "";
             public int messages;
             public readonly Queue<int> emotes = new Queue<int>();
@@ -192,6 +194,23 @@ namespace KartUnity.Courses
         }
 
         // A piano tap or trick can start and end between frames on slower PCs.
+        public bool ReadDrivingFrame(int slot, out KartSlotInput input, out bool driftEdge, out bool itemEdge)
+        {
+            // Snapshot the levels and the edges together. The socket thread
+            // may receive both a press and its release before Update runs.
+            lock (gate)
+            {
+                var s = slots[slot];
+                bool live = s.taken && Seconds(s.lastSeenTicks) < Timeout;
+                input = live ? s.input : default;
+                driftEdge = live && s.driftTap;
+                itemEdge = live && s.itemPresses > 0;
+                s.driftTap = false;
+                s.itemPresses = 0;
+                return live;
+            }
+        }
+
         public bool ConsumeDriftTap(int slot)
         {
             lock (gate) { bool tap = slots[slot].driftTap; slots[slot].driftTap = false; return tap; }
@@ -205,7 +224,7 @@ namespace KartUnity.Courses
 
         public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost, int tricks = 0)
         {
-            string json = $"{{\"type\":\"state\",\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")},\"trick\":{tricks}}}";
+            string json = $"{{\"type\":\"state\",\"pulses\":true,\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")},\"trick\":{tricks}}}";
             lock (gate) slots[slot].state = json;
         }
 
@@ -231,6 +250,38 @@ namespace KartUnity.Courses
                 }
                 direction = default;
                 return false;
+            }
+        }
+
+        // A single pending pulse per player. A landing wins over a trail
+        // marker on the same frame. Do not replay stale events on reconnect.
+        public void Pulse(int slot, int ms, bool echo, int priority)
+        {
+            if (ms <= 0) return;
+            lock (gate)
+            {
+                var s = slots[slot];
+                if (!s.taken || Seconds(s.lastSeenTicks) > Timeout) return;
+                if (s.pulse != null && s.pulsePriority > priority && Seconds(s.pulseAt) < .12) return;
+                s.pulseAt = clock.ElapsedTicks;
+                s.pulsePriority = priority;
+                s.pulse = $"{{\"type\":\"pulse\",\"ms\":{Math.Min(ms, 75)},\"echo\":{(echo ? "true" : "false")}}}";
+            }
+        }
+
+        public void ClearPulse(int slot)
+        {
+            lock (gate) slots[slot].pulse = null;
+        }
+
+        string TakePulse(int slot)
+        {
+            lock (gate)
+            {
+                var s = slots[slot];
+                string pulse = s.pulse;
+                s.pulse = null;
+                return pulse != null && Seconds(s.pulseAt) < .12 ? pulse : null;
             }
         }
 
@@ -272,6 +323,7 @@ namespace KartUnity.Courses
         void Serve(TcpClient client)
         {
             int slot = 0;
+            Slot connection = null;
             try
             {
                 client.NoDelay = true;
@@ -310,12 +362,12 @@ namespace KartUnity.Courses
                 }
                 if (headers.TryGetValue("Upgrade", out var up) && up.IndexOf("websocket", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    slot = Claim();
+                    slot = Claim(out connection);
                     if (slot == 0) { WriteHttp(stream, "503 Service Unavailable", "text/plain", Encoding.UTF8.GetBytes("All four slots are taken")); return; }
                     headers.TryGetValue("User-Agent", out var agent);
                     Debug.Log($"[Phone] P{slot} connected from {client.Client.RemoteEndPoint} ({agent})");
                     Handshake(stream, headers["Sec-WebSocket-Key"]);
-                    SocketLoop(stream, slot);
+                    SocketLoop(stream, slot, connection);
                 }
                 else ServeFile(stream, first.Length > 1 ? first[1] : "/");
             }
@@ -323,21 +375,28 @@ namespace KartUnity.Courses
             catch (Exception) { }
             finally
             {
-                if (slot != 0) { lock (gate) { slots[slot].taken = false; slots[slot].input = default; slots[slot].itemHeld = false; } Debug.Log($"[Phone] P{slot} disconnected"); }
+                if (slot != 0)
+                {
+                    lock (gate)
+                    {
+                        if (slots[slot] == connection) slots[slot] = new Slot();
+                    }
+                    Debug.Log($"[Phone] P{slot} disconnected");
+                }
                 try { client.Close(); } catch { }
             }
         }
 
-        int Claim()
+        int Claim(out Slot connection)
         {
+            connection = null;
             lock (gate)
             {
                 for (int i = 1; i <= MaxSlots; i++)
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
-                    s.driftTap = false;
-                    s.taken = true; s.lastSeenTicks = clock.ElapsedTicks; s.input = default; s.itemPresses = 0; s.itemHeld = false; s.messages = 0; s.emotes.Clear();
+                    slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks };
                     return i;
                 }
             }
@@ -366,7 +425,7 @@ namespace KartUnity.Courses
             stream.Write(reply, 0, reply.Length);
         }
 
-        void SocketLoop(Stream stream, int slot)
+        void SocketLoop(Stream stream, int slot, Slot connection)
         {
             stream.ReadTimeout = (int)(Timeout * 1000) + 500;
             long lastState = 0;
@@ -389,11 +448,21 @@ namespace KartUnity.Courses
                 message.AddRange(payload);
                 if (!fin) continue;
                 string text = Encoding.UTF8.GetString(message.ToArray()); message.Clear();
-                string reply = Handle(slot, text);
+                // A timed-out socket can still be unwinding after another
+                // phone has claimed its slot. Never route that socket's input
+                // or a queued buzz to the replacement.
+                string reply, pulse, state;
+                lock (gate)
+                {
+                    if (slots[slot] != connection) return;
+                    reply = Handle(slot, text);
+                    pulse = TakePulse(slot);
+                    state = connection.state;
+                }
                 if (reply != null) SendText(stream, reply);
+                if (pulse != null) SendText(stream, pulse);
                 if (Seconds(lastState) > .2)
                 {
-                    string state; lock (gate) state = slots[slot].state;
                     if (!string.IsNullOrEmpty(state)) SendText(stream, state);
                     lastState = clock.ElapsedTicks;
                 }
@@ -431,11 +500,27 @@ namespace KartUnity.Courses
                     return null;
                 }
                 if (type != null && type != "input" && type != "controls") return null;
+                if (f.TryGetValue("cancel", out var cancel) && Num(cancel) > .5f)
+                {
+                    s.input = default;
+                    s.itemHeld = s.driftTap = s.flicksSeen = false;
+                    s.itemPresses = s.flicksPending = 0;
+                    s.shakeTaken = s.shakeId;
+                    s.shakePeak = 0;
+                    s.pulse = null;
+                    return null;
+                }
                 var input = s.input;
                 if (f.TryGetValue("steer", out var v)) input.steer = Mathf.Clamp(Num(v), -1f, 1f);
-                if (f.TryGetValue("throttle", out v)) input.throttle = Mathf.Clamp(Num(v), -1f, 1f);
-                else if (f.ContainsKey("accel") || f.ContainsKey("brake"))
-                    input.throttle = (f.TryGetValue("accel", out v) && Num(v) > .5f ? 1f : 0f) - (f.TryGetValue("brake", out v) && Num(v) > .5f ? 1f : 0f);
+                if (f.TryGetValue("digital", out v)) input.digitalSteer = Num(v) > .5f;
+                if (f.ContainsKey("accel") || f.ContainsKey("brake"))
+                    input.Pedals(f.TryGetValue("accel", out v) ? Mathf.Clamp01(Num(v)) : 0,
+                        f.TryGetValue("brake", out v) ? Mathf.Clamp01(Num(v)) : 0);
+                else if (f.TryGetValue("throttle", out v))
+                {
+                    input.stopOnly = false;
+                    input.throttle = Mathf.Clamp(Num(v), -1f, 1f);
+                }
                 if (f.TryGetValue("drift", out v))
                 {
                     bool held = Num(v) > .5f;

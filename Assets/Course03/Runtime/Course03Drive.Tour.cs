@@ -31,11 +31,12 @@ namespace KartUnity.Courses
             return limit*Clamp(1-grade,.91f,1.15f);
         }
 
-        void HitProp(bool spin)
+        void HitProp(bool spin, float side)
         {
             if(Rocket || immunity>0 || Spinning || Slowed) return;
             if(AbsorbWithBubble()) { immunity=1; return; }
             CourseHits++;
+            Contact(spin ? KartContact.Lantern : KartContact.Rock, side);
             boostRemaining=0;
             Drifting=false;
             driftCharge=0;
@@ -62,7 +63,7 @@ namespace KartUnity.Courses
                 const float radius=1.86f;
                 if(!Rocket && ds*ds+delta*delta<radius*radius)
                 {
-                    HitProp(false);
+                    HitProp(false, delta);
                     float side=delta<0?-1:1;
                     if(Abs(TourStage.RockX(time)+side*radius)>5.15f) side=-side;
                     lateral=TourStage.RockX(time)+side*Sqrt(Max(0,radius*radius-ds*ds));
@@ -78,7 +79,7 @@ namespace KartUnity.Courses
                 if(v.sqrMagnitude<1.25f) lateral=Min(lateral,4.68f);
                 V bar=Quaternion.AngleAxis(TourStage.Angle(time),V.up)*(-r);
                 float along=V.Dot(v,bar);
-                if(along>.6f && (v-bar*Min(along,4.5f)).sqrMagnitude<1.21f) HitProp(true);
+                if(along>.6f && (v-bar*Min(along,4.5f)).sqrMagnitude<1.21f) HitProp(true, -1);
             }
             if(n!=8 || Distance<prev || Distance-prev>5 || Spinning || Speed<=0) return;
             for(int i=0;i<TourStage.Gates.Length;i++)

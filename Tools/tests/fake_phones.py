@@ -7,7 +7,8 @@ The game's address is read from the log line "Phone controller server listening 
 --drop-after closes the last phone after that many seconds, to check that a CPU takes its kart over.
 --emote-every S presses a waiting-room interaction key every S seconds while the game shows its waiting room
 (it sends "lobby" states then); each phone cycles through the six keys from a different start.
-Prints one JSON line per phone at the end: slot, messages sent, state and lobby messages received, keys pressed.
+Prints one JSON line per phone at the end: slot, messages sent, state and lobby messages received, keys pressed,
+and a histogram of requested haptic pulses (milliseconds and optional echo).
 """
 import argparse, base64, json, os, re, socket, ssl, struct, sys, threading, time
 
@@ -58,6 +59,7 @@ class Phone(threading.Thread):
         super().__init__(daemon=True)
         self.index, self.scheme, self.port, self.seconds, self.drop_at, self.emote_every = index, scheme, port, seconds, drop_at, emote_every
         self.slot, self.sent, self.states, self.lobby, self.emotes, self.driver, self.error = 0, 0, 0, 0, 0, None, None
+        self.pulses = {}
 
     def run(self):
         try:
@@ -96,6 +98,10 @@ class Phone(threading.Thread):
                         op, data = read_frame(raw)
                         if op == 1 and b'"state"' in data:
                             self.states += 1; in_lobby = False
+                        elif op == 1 and b'"pulse"' in data:
+                            haptic = json.loads(data)
+                            label = str(haptic['ms']) + ('x2' if haptic['echo'] else '')
+                            self.pulses[label] = self.pulses.get(label, 0) + 1
                         elif op == 1 and b'"lobby"' in data:
                             self.lobby += 1; in_lobby = True
                             self.driver = json.loads(data).get('driver')
@@ -127,7 +133,7 @@ def main():
         p.join()
     for p in phones:
         print(json.dumps({'phone': p.index, 'slot': p.slot, 'sent': p.sent, 'states': p.states, 'lobby': p.lobby, 'driver': p.driver,
-                          'emotes': p.emotes, 'dropped': bool(p.drop_at), 'error': p.error}), flush=True)
+                          'emotes': p.emotes, 'pulses': p.pulses, 'dropped': bool(p.drop_at), 'error': p.error}), flush=True)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,118 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace KartUnity.Courses
+{
+    public partial class Course03Drive
+    {
+        const float ItemBuffer = .14f;
+        float keyAge, keyDirection, keyFloor, reverseDelay;
+        float spinFrom, spinTarget, spinDurationHit;
+        bool waitingToUse;
+
+        void ResetHandling()
+        {
+            ResetFeedback();
+            keyAge = keyDirection = reverseDelay = spinAngle = spinDurationHit = 0;
+            waitingToUse = driftWasHeld = itemWasHeld = false;
+        }
+
+        // Average the linear turn-in ramp over this time step. Tapping for 50 ms
+        // changes the heading equally at 30 and 144 Hz. The first step still
+        // turns, a countersteer bites sooner, and release has no tail.
+        float KeyTurn(float steer, bool digital, float dt)
+        {
+            if (!digital || steer == 0 || dt <= 0)
+            {
+                keyDirection = keyAge = 0;
+                return steer;
+            }
+            float sign = Sign(steer);
+            if (keyDirection != sign)
+            {
+                keyFloor = keyDirection == 0 ? .30f : .56f;
+                keyDirection = sign;
+                keyAge = 0;
+            }
+            float ramp = keyFloor > .5f ? .066f : Lerp(.068f, .112f, InverseLerp(7, 24, Abs(Speed)));
+            float left = ramp - keyAge;
+            // Keep aging through lock. Otherwise the speed-dependent ramp can
+            // catch the frozen timer again while a key is continuously held.
+            keyAge = Min(keyAge + dt, .2f);
+            if (left <= 0) return steer;
+            float moving = Min(left, dt);
+            float deficit = (1 - keyFloor) * moving * (left - .5f * moving) / (ramp * dt);
+            return steer * (1 - deficit);
+        }
+
+        // An early press belongs only to the item already rolling. A held
+        // button cannot consume more charges, nor carry over to the next box.
+        void AdvanceItem(bool pressed, float dt)
+        {
+            if (frozen) waitingToUse = false;
+            else if (pressed)
+            {
+                if (!Rolling) UseItem();
+                else if (rollRemaining <= ItemBuffer + .00001f) waitingToUse = true;
+            }
+            if (!Rolling || (rollRemaining -= dt) > .00001f) return;
+            rollRemaining = 0;
+            CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
+            dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
+            pendingItem = Course03Item.None;
+            if (!waitingToUse) { Cue(KartCue.Ready); return; }
+            waitingToUse = false;
+            UseItem();
+        }
+
+        // Returns the time-averaged speed for displacement while braking.
+        // Keep the exact end speed for the velocity seen by the next kart.
+        float Accelerate(float throttle, bool stopOnly, float cap, float power, float dt)
+        {
+            if (throttle >= 0 || Spinning) reverseDelay = 0;
+            if (throttle < 0 && !Spinning)
+            {
+                float pressure = -throttle;
+                if (Speed > 0)
+                {
+                    float before = Speed;
+                    float brake = Lerp(5, 28, pressure);
+                    float stoppedAfter = before / brake;
+                    Speed = Max(0, before - brake * dt);
+                    if (Speed == 0) reverseDelay = Max(0, .105f - (dt - stoppedAfter));
+                    return .5f * (before + Speed) * (dt > 0 ? Min(1, stoppedAfter / dt) : 1);
+                }
+                if (stopOnly) { Speed = MoveTowards(Speed, 0, 28 * dt); return Speed; }
+                // Holding brake after a stop engages reverse. Starting in
+                // reverse from rest is immediate, including after a reset.
+                if (reverseDelay > 0)
+                {
+                    float wait = Min(dt, reverseDelay);
+                    reverseDelay -= wait;
+                    dt -= wait;
+                }
+                Speed = MoveTowards(Speed, -4.5f * pressure, power * dt);
+                return Speed;
+            }
+            float target = cap * throttle;
+            float accel = throttle > 0 ? power : 5f;
+            if (throttle > 0 && Speed >= 0 && Speed < 10f && !Airborne)
+                accel *= 1 + .20f * (1 - SmoothStep(0, 1, Speed / 10f));
+            if (Boosting && (!Clouded || Rocket)) { target = cap; accel = 16f; }
+            if (Clouded && Speed > cap) accel = Max(accel, 14f);
+            if (Spinning) { target = 0; accel = 14f; }
+            Speed = MoveTowards(Speed, target, accel * dt);
+            return Speed;
+        }
+
+        // Finish an integral number of turns even when a hit lasts 1.2 s.
+        // A second hit continues from the displayed heading, not from zero.
+        void StepSpin(float dt)
+        {
+            spinRemaining = Max(0f, spinRemaining - dt);
+            if (spinRemaining < .00001f) { spinRemaining = spinAngle = 0; return; }
+            float t = 1 - spinRemaining / spinDurationHit;
+            spinAngle = Lerp(spinFrom, spinTarget, t * (1 + t * (1 - t)));
+        }
+    }
+}

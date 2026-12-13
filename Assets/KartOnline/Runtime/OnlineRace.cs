@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 8;              // bump when messages, state fields or item ids change (5: lobby seats, 6: new course layouts and fork geometry, 7: jump trick fx bits, 8: airborne pose phase and ramps)
+        const int WireRevision = 9;              // 8 added trick phase, 9 sends visual yaw, posture and contact phase
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -407,6 +407,7 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.laps); w.WriteValueSafe(s.nextCheckpoint); w.WriteValueSafe(s.flags); w.WriteValueSafe(s.steer);
             w.WriteValueSafe(s.fx);
             w.WriteValueSafe(s.posePhase);
+            w.WriteValueSafe(s.posture); w.WriteValueSafe(s.contact); w.WriteValueSafe(s.contactPhase);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -417,6 +418,7 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.laps); r.ReadValueSafe(out s.nextCheckpoint); r.ReadValueSafe(out s.flags); r.ReadValueSafe(out s.steer);
             r.ReadValueSafe(out s.fx);
             r.ReadValueSafe(out s.posePhase);
+            r.ReadValueSafe(out s.posture); r.ReadValueSafe(out s.contact); r.ReadValueSafe(out s.contactPhase);
             return s;
         }
 
@@ -723,10 +725,12 @@ namespace KartUnity.Online
             if (k.Gliding) fx |= KartNetState.FxGlide;
             if (k.Submerged) fx |= KartNetState.FxDive;
             if (k.TrickKind != 0) fx |= (byte)(KartNetState.FxTrick | (k.TrickKind == 2 ? KartNetState.FxTrickRoll : 0) | (k.TrickSign > 0 ? KartNetState.FxTrickRight : 0));
+            var impact = k.Impact;
             return new KartNetState
             {
+                posture = (byte)k.Posture, contact = impact.Code, contactPhase = impact.Phase,
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,
-                distance = k.Distance, lateral = k.Lateral, slide = k.SlideAngle, laps = (byte)k.CompletedLaps, nextCheckpoint = (byte)k.NextCheckpoint, flags = flags,
+                distance = k.Distance, lateral = k.Lateral, slide = k.VisualYaw, laps = (byte)k.CompletedLaps, nextCheckpoint = (byte)k.NextCheckpoint, flags = flags,
                 steer = (sbyte)Mathf.RoundToInt(Mathf.Clamp(k.SteerInput, -1f, 1f) * 100f), fx = fx,
                 posePhase = (byte)Mathf.RoundToInt(255f * (k.TrickKind != 0 ? k.TrickProgress : k.TouchdownProgress)),
             };

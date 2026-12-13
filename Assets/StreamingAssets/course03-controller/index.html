@@ -83,25 +83,42 @@
 <script src="lobby.js"></script><!-- Pad: page language (ko/ja) and the waiting-room buttons -->
 <script>
 'use strict';
-// Spec: tilt full lock at ±22°, dead zone 0.07, hold buttons, 30 Hz input, centre reset, steering invert,
-// on-screen ◀ ▶ fallback. Added: drag the wheel to steer when the phone has no usable tilt sensor.
-const FULL_LOCK = 22, DEAD = 0.07, WHEEL_SHOW = 80, SEND_HZ = 30;
+// Tilt uses the tested wheel curve. Drag is already proportional and the
+// arrows use the kart's digital turn-in, so neither goes through this curve.
+const FULL_LOCK = 35, DEAD = .06, EXPONENT = 1.4, WHEEL_SHOW = 80, SEND_HZ = 30;
+const vibration = new URLSearchParams(location.search).get('rumble') !== '0';
+function buzz(pattern) {
+  if (!vibration || !navigator.vibrate) return;
+  try { navigator.vibrate(pattern); } catch { /* Optional on mobile browsers. */ }
+}
 const $ = id => document.getElementById(id);
 const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
+let suspended = document.hidden;
 let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', status = [false, 'connecting'], tricksSeen = null;
 $('invert').classList.toggle('on', invert);
 
 function bindHold(id, key, onPress) {
   const el = $(id);
-  const down = e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); if (!held[key]) { held[key] = true; el.classList.add('held'); navigator.vibrate?.(12); onPress?.(); } };
-  const up = () => { held[key] = false; el.classList.remove('held'); };
+  let owner = null;
+  const down = e => {
+    e.preventDefault();
+    if (owner !== null || suspended || document.hidden) return;
+    owner = e.pointerId; el.setPointerCapture?.(owner);
+    held[key] = true; el.classList.add('held'); onPress?.();
+    sendInput(); buzz(12);
+  };
+  const up = e => {
+    if (owner === null || (e.pointerId != null && owner !== e.pointerId)) return;
+    owner = null; held[key] = false; el.classList.remove('held'); sendInput();
+  };
+  releases.push(up);
   el.addEventListener('pointerdown', down);
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => el.addEventListener(t, up));
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
-let driftTap = false;
-bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift', () => { if (ws?.readyState === 1) driftTap = true; });
+const releases = [];
+bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift');
 bindHold('item', 'item'); bindHold('lookback', 'lookback'); bindHold('left', 'left'); bindHold('right', 'right');
 bindHold('center', 'center', () => { tiltZero = tiltAngle; dragSteer = 0; });
 $('invert').addEventListener('click', () => { invert = !invert; localStorage.setItem('c03.invert', invert ? '1' : '0'); $('invert').classList.toggle('on', invert); });
@@ -109,6 +126,7 @@ $('invert').addEventListener('click', () => { invert = !invert; localStorage.set
 // Tilt: the wheel angle is the roll of the screen about its own normal, from the gravity direction.
 function screenAngle() { return (screen.orientation && screen.orientation.angle) || window.orientation || 0; }
 function onOrientation(e) {
+  if (suspended || document.hidden) return;
   if (e.beta == null || e.gamma == null) return;
   const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
   const ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);             // world "up" in device axes
@@ -131,6 +149,7 @@ const SHAKE_FLOOR = 1.2, SHAKE_CALM = 0.6, GRAVITY = 9.81;
 const shake = { id: 0, peak: 0, x: 0, y: 0, on: false, start: 0, calm: 0 };
 let upDev = null, motionSign = 1, grav = null, flicks = 0, flickX = 0;
 function onMotion(e) {
+  if (suspended || document.hidden) return;
   const g = e.accelerationIncludingGravity, a = e.acceleration;
   const hasG = g && g.x != null;
   if (hasG) {
@@ -150,9 +169,14 @@ function onMotion(e) {
     const r = screenAngle() * Math.PI / 180, dx = x * motionSign, dy = y * motionSign;
     const sx = dx * Math.cos(r) - dy * Math.sin(r), sy = dx * Math.sin(r) + dy * Math.cos(r), n = Math.hypot(sx, sy) || 1;
     Object.assign(shake, { id: shake.id + 1, peak: m, x: sx / n, y: sy / n, on: true, start: now, calm: 0 });
+    sendInput();
     return;
   }
-  shake.peak = Math.max(shake.peak, m);
+  if (m > shake.peak) {
+    const crossed = shake.peak < 2 && m >= 2;
+    shake.peak = m;
+    if (crossed) sendInput();
+  }
   if (m >= SHAKE_CALM) shake.calm = 0;
   else if (!shake.calm) shake.calm = now;
   if ((shake.calm && now - shake.calm > 150) || now - shake.start > 700) shake.on = false;
@@ -162,6 +186,7 @@ function onMotion(e) {
 // buttons (the drift button is a trick press by itself) or the top bar.
 const swipes = new Map();
 document.addEventListener('pointerdown', e => {
+  if (suspended || document.hidden) return;
   const t = e.target;
   if (!t.closest || (!t.closest('#accel, #brake') && t.closest('button, #wheelBox, #bar, #turn'))) return;
   swipes.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
@@ -171,7 +196,7 @@ document.addEventListener('pointermove', e => {
   if (!s) return;
   if (e.timeStamp - s.t > 350) { swipes.delete(e.pointerId); return; }
   const up = s.y - e.clientY, side = e.clientX - s.x;
-  if (up >= 40 && up > Math.abs(side) * 1.5) { swipes.delete(e.pointerId); flicks++; flickX = Math.max(-1, Math.min(1, side / up)); }
+  if (up >= 40 && up > Math.abs(side) * 1.5) { swipes.delete(e.pointerId); flicks++; flickX = Math.max(-1, Math.min(1, side / up)); sendInput(); }
 }, true);
 ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, e => swipes.delete(e.pointerId), true));
 
@@ -193,18 +218,28 @@ setTimeout(() => { if (!tiltOk) $('wheelHint').style.opacity = .8; }, 2500);
 // Drag the wheel to steer (works without sensors); it springs back on release.
 const box = $('wheelBox');
 function pointerAngle(e) { const r = box.getBoundingClientRect(); return Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI; }
-box.addEventListener('pointerdown', e => { e.preventDefault(); box.setPointerCapture(e.pointerId); drag = { id: e.pointerId, last: pointerAngle(e), total: dragSteer * WHEEL_SHOW }; });
+box.addEventListener('pointerdown', e => {
+  if (drag || suspended || document.hidden) return;
+  e.preventDefault(); box.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, last: pointerAngle(e), total: dragSteer * WHEEL_SHOW };
+});
 box.addEventListener('pointermove', e => {
   if (!drag || e.pointerId !== drag.id) return;
   let a = pointerAngle(e), d = a - drag.last; if (d > 180) d -= 360; if (d < -180) d += 360;
   drag.last = a; drag.total = Math.max(-WHEEL_SHOW, Math.min(WHEEL_SHOW, drag.total + d)); dragSteer = drag.total / WHEEL_SHOW;
 });
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => box.addEventListener(t, () => { drag = null; dragSteer = 0; }));
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => box.addEventListener(t, e => {
+  if (!drag || drag.id !== e.pointerId) return;
+  drag = null; dragSteer = 0; sendInput();
+}));
 
-function deadzone(v) { const m = Math.abs(v); return m <= DEAD ? 0 : Math.sign(v) * (m - DEAD) / (1 - DEAD); }
+function deadzone(v) {
+  const m = Math.abs(v);
+  return m <= DEAD ? 0 : Math.sign(v) * Math.pow((m - DEAD) / (1 - DEAD), EXPONENT);
+}
 function steer() {
   let s;
-  if (held.left !== held.right) s = held.left ? -1 : 1;            // buttons override
+  if (held.left || held.right) s = Number(held.right) - Number(held.left);            // buttons override
   else if (drag) s = dragSteer;
   else if (tiltOk) {
     let d = tiltAngle - tiltZero; if (d > 180) d -= 360; if (d < -180) d += 360;
@@ -220,12 +255,17 @@ function connect() {
   ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'controller', ui: 'course03-v2' }));
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'welcome') { slot = m.slot; setStatus(true, 'connected', slot); }
+    if (m.type === 'welcome') { slot = m.slot; setStatus(true, 'connected', slot); sendInput(); }
+    if (m.type === 'pulse') {
+      const ms = Math.min(75, Math.max(0, m.ms | 0));
+      if (ms && !suspended && !document.hidden) buzz(m.echo ? [ms, 32, Math.ceil(ms * .62)] : ms);
+      return;
+    }
     if (m.type === 'lobby') { Pad.lobby.show(m); return; }   // the game's waiting room: interaction buttons
     if (m.type === 'state') {
       Pad.lobby.hide();
       const ready = !!m.itemReady;
-      if (ready && !itemReady) navigator.vibrate?.([20, 40, 20]);
+      if (!m.pulses && ready && !itemReady) buzz([20, 40, 20]);
       itemReady = ready;
       $('itemImg').src = ready ? 'assets/btn_item.png' : 'assets/btn_item_disabled.png';
       $('item').classList.toggle('ready', ready);
@@ -233,12 +273,12 @@ function connect() {
       showItemName();
       $('drift').className = 'imgbtn' + (held.drift ? ' held' : '') + (m.drift ? ' t' + m.drift : '');
       if (m.trick != null) {   // tricks landed in a jump's window: one short buzz each
-        if (tricksSeen != null && m.trick > tricksSeen) navigator.vibrate?.(35);
+        if (!m.pulses && tricksSeen != null && m.trick > tricksSeen) buzz(35);
         tricksSeen = m.trick;
       }
     }
   };
-  ws.onclose = () => { slot = 0; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
+  ws.onclose = () => { slot = 0; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
   ws.onerror = () => ws.close();
 }
 function setStatus(on, key, n) { status = [on, key, n]; $('dot').classList.toggle('on', on); $('status').textContent = Pad.t(key, n); }
@@ -250,13 +290,37 @@ setInterval(() => {
   const s = steer();
   $('wheel').style.transform = `rotate(${s * WHEEL_SHOW}deg)`;
   $('needle').style.left = (50 + s * 50) + '%';
-  if (!ws || ws.readyState !== 1) { driftTap = false; return; }
-  ws.send(JSON.stringify({ type: 'input', steer: +s.toFixed(3), throttle: (held.accel ? 1 : 0) - (held.brake ? 1 : 0),
-    accel: held.accel, brake: held.brake, drift: held.drift || driftTap, item: held.item, lookback: held.lookback,
+  if (!document.hidden && !suspended) sendInput(s);
+}, 1000 / SEND_HZ);
+
+// Sample tilt at 30 Hz, but transmit button edges and gestures immediately.
+// The receiver latches a short press even if both edges arrive in one frame.
+function sendInput(s = steer(), cancel = false) {
+  if ((!cancel && (suspended || document.hidden)) || !ws || ws.readyState !== 1 || !slot || releasing) return;
+  ws.send(JSON.stringify({ type: 'input', cancel, steer: +s.toFixed(3), digital: held.left !== held.right,
+    throttle: held.brake ? -1 : held.accel ? 1 : 0,
+    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback,
     shk: shake.id, shkG: +shake.peak.toFixed(2), shkX: +shake.x.toFixed(2), shkY: +shake.y.toFixed(2), flick: flicks, flickX: +flickX.toFixed(2),
     seq: ++seq }));
-  driftTap = false;
-}, 1000 / SEND_HZ);
+}
+
+let releasing = false;
+function releaseControls() {
+  releasing = true;
+  for (const up of releases) up({});
+  swipes.clear(); drag = null; dragSteer = 0;
+  tiltAngle = tiltZero; shake.on = false; shake.peak = 0;
+  releasing = false;
+  sendInput(0, true);
+  buzz(0);
+}
+function suspend() { suspended = true; releaseControls(); }
+window.addEventListener('blur', suspend);
+window.addEventListener('focus', () => { suspended = document.hidden; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspend();
+  else suspended = false;
+});
 
 // Full screen. Browsers allow it only right after a tap is released (pointerup / touchend / click), not on
 // pointerdown, so the old pointerdown attempt always failed on phones. Every tap re-enters it (back gestures and app

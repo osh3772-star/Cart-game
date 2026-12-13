@@ -13,6 +13,7 @@ namespace KartUnity.Online
         public float heading, speed, distance, lateral, slide;
         public byte laps, nextCheckpoint, flags;
         public sbyte steer;
+        public byte posture, contact, contactPhase;       // KartReactions.Motion, KartImpact.Code and Phase
         public byte posePhase;                            // normalized spin (FxTrick) or suspension recovery
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
         public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
@@ -52,7 +53,9 @@ namespace KartUnity.Online
 
         // Shown heading and speed (Velocity), item props and particle debts.
         float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt;
-        bool wasSpinning;
+        KartReactions reactions;
+        readonly KartImpactFx accents = new KartImpactFx();
+        float hopAge;
         MeshRenderer tyreContact;
         SkyTideRig gear;
         Transform rocketProp, cloudProp;
@@ -74,6 +77,8 @@ namespace KartUnity.Online
             wheelRest = new Quaternion[wheels?.Length ?? 0];
             for (int i = 0; i < wheelRest.Length; i++) wheelRest[i] = wheels[i].localRotation;
             if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; bodyRestScale = body.localScale; }
+            if (Application.isPlaying) KartImpactFx.Prepare();
+            if (rig) reactions = new KartReactions(rig, this);
             shownHeading = transform.eulerAngles.y;
             if (nameTag) tagY = nameTag.transform.localPosition.y;
             if (propMaterial)
@@ -84,7 +89,11 @@ namespace KartUnity.Online
         }
 
         void OnEnable() { if (!KartField.All.Contains(this)) KartField.All.Add(this); }
-        void OnDisable() => KartField.All.Remove(this);
+        void OnDisable()
+        {
+            accents.Hide();
+            KartField.All.Remove(this);
+        }
 
         Transform Prop(string name, Mesh mesh, Vector3 at)
         {
@@ -133,6 +142,11 @@ namespace KartUnity.Online
             }
             float heading = Mathf.LerpAngle(a.heading, b.heading, k), speed = Mathf.Lerp(a.speed, b.speed, k);
             var shown = k < .5f ? a : b;
+            // The sender supplies drift, spin and bounce yaw. Never synthesize
+            // yaw from the spectator's wall clock at the end of a spin.
+            shown.slide = Mathf.LerpAngle(a.slide, b.slide, k);
+            if (a.contact == b.contact && b.contactPhase >= a.contactPhase)
+                shown.contactPhase = (byte)Mathf.RoundToInt(Mathf.Lerp(a.contactPhase, b.contactPhase, k));
             // Interpolate progress, never Euler angles across a 360-degree wrap.
             if (a.HasFx(KartNetState.FxTrick) == b.HasFx(KartNetState.FxTrick) && b.posePhase >= a.posePhase)
                 shown.posePhase = (byte)Mathf.RoundToInt(Mathf.Lerp(a.posePhase, b.posePhase, k));
@@ -186,13 +200,25 @@ namespace KartUnity.Online
             shownHeading = heading; shownSpeed = s.speed;
             roll += s.speed * dt / .247f * Mathf.Rad2Deg;
             for (int i = 0; i < wheelRest.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);
-            if (rig) rig.Tick(s.speed, s.steer / 100f, dt);
+            var motion = (KartReactions.Motion)s.posture;
+            var impact = KartImpact.Decode(s.contact, s.contactPhase);
+            if (rig)
+            {
+                rig.Tick((motion & KartReactions.Motion.Stalled) != 0 ? 6 : s.speed, s.steer / 100f, dt);
+                reactions.Step(new KartReactions.Frame {
+                    motion = motion, speed = s.speed, steer = s.steer / 100f, boosting = s.Has(KartNetState.Boosting),
+                    drifting = s.Has(KartNetState.Drifting), gliding = s.HasFx(KartNetState.FxGlide),
+                    wet = s.HasFx(KartNetState.FxDive), trick = s.HasFx(KartNetState.FxTrick),
+                    landing = !s.HasFx(KartNetState.FxTrick) && s.posePhase != 0, impact = impact
+                }, dt);
+            }
+            accents.Show(transform, impact);
             if (body && (gear!=null || s.HasFx(KartNetState.FxGlide | KartNetState.FxDive)))
             {
                 if (gear==null) gear=new SkyTideRig(body,bodyRestPos,bodyRest,bodyRestScale);
                 gear.Tick(s.HasFx(KartNetState.FxGlide),s.HasFx(KartNetState.FxDive),s.speed,s.steer/100f,dt);
             }
-            float spin = s.Has(KartNetState.Spinning) ? Time.time * 720f : 0f;
+            hopAge = (motion & KartReactions.Motion.Hop) != 0 ? Mathf.Min(.2f, hopAge + dt) : 0;
             Quaternion turn = Quaternion.identity;
             Vector3 scale = Vector3.one;
             if (s.HasFx(KartNetState.FxTrick))
@@ -200,8 +226,9 @@ namespace KartUnity.Online
             else if (s.posePhase != 0) scale = KartTrickPose.Squash(s.posePhase / 255f);
             if (body)
             {
-                body.localRotation = turn * Quaternion.Euler(0, s.slide + spin, 0) * bodyRest;
-                body.localPosition = bodyRestPos + KartTrickPose.PivotOffset(turn, bodyRestPos);
+                body.localRotation = turn * Quaternion.Euler(0, s.slide, 0) * bodyRest;
+                var at = bodyRestPos + Vector3.up * (.22f * Mathf.Sin(hopAge / .2f * Mathf.PI));
+                body.localPosition = at + KartTrickPose.PivotOffset(turn, at);
                 body.localScale = Vector3.Scale(bodyRestScale, scale);
             }
             if (bubble && bubble.gameObject.activeSelf != s.Has(KartNetState.Shield)) bubble.gameObject.SetActive(s.Has(KartNetState.Shield));
@@ -210,10 +237,10 @@ namespace KartUnity.Online
         }
 
         // Props and particles from the shown state: rocket candy + flame, rain cloud + rain, drift sparks by tier,
-        // boost puffs, slipstream wind and a splash of stars when a spin starts.
+        // boost puffs and slipstream wind. Contact strokes follow the sender's impact phase.
         void Effects(KartNetState s, float dt)
         {
-            bool rocket = s.HasFx(KartNetState.FxRocket), cloud = s.HasFx(KartNetState.FxCloud), spinning = s.Has(KartNetState.Spinning);
+            bool rocket = s.HasFx(KartNetState.FxRocket), cloud = s.HasFx(KartNetState.FxCloud);
             if (rocketProp && rocketProp.gameObject.activeSelf != rocket) rocketProp.gameObject.SetActive(rocket);
             if (cloudProp)
             {
@@ -221,13 +248,6 @@ namespace KartUnity.Online
                 if (cloud) cloudProp.localPosition = new Vector3(0, 2.7f + .1f * Mathf.Sin(Time.time * 3f), 0);
                 if (nameTag) { var t = nameTag.transform.localPosition; t.y = tagY + (cloud ? 1.1f : 0f); nameTag.transform.localPosition = t; }   // keep the tag above the cloud
             }
-            if (spinning && !wasSpinning)
-            {
-                Vector3 at = transform.position + Vector3.up * .8f;
-                Course03Fx.Burst(at, new Color(1f, .88f, .3f), 9, 4f, .3f, .55f);
-                Course03Fx.Burst(at, new Color(.5f, .78f, 1f), 10, 3.5f, .36f, .5f, 2.5f, 9f);
-            }
-            wasSpinning = spinning;
             if (dt <= 0f || !Course03Fx.material) return;
 
             Vector3 fwd = transform.forward, right = transform.right, vel = Velocity;

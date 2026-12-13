@@ -29,6 +29,7 @@ namespace KartUnity.Courses
         void Award(string text,Color colour,float seconds=0,float kick=4f)
         {
             RouteRewards++;
+            Cue(KartCue.Marker);
             if(seconds>0)
             {
                 Boost(seconds,topSpeed*.23f,kick);
@@ -63,6 +64,7 @@ namespace KartUnity.Courses
                    !Airborne && (n!=11 || Submerged))
                 {
                     trail++;
+                    Cue(KartCue.Marker);
                     if(Abs(Lateral-cut.X(Distance))<.58f) centred++;
                     if(Application.isPlaying)
                         Course03Fx.Burst(transform.position+Vector3.up*.5f,StarColor,6,1.6f,.2f,.25f,1.8f);
