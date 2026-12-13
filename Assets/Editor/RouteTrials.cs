@@ -1,0 +1,263 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using UnityEngine;
+using UnityEditor.SceneManagement;
+using KartUnity.Courses;
+using KartUnity.Online;
+using KartUnity.Game;
+using Object=UnityEngine.Object;
+
+// Run in batch mode with -executeMethod RouteTrials.Run. Reuse the real catalog,
+// steering assist, camera, movement and equipment. No player preference writes.
+public static class RouteTrials
+{
+    const string folder="Builds/RouteTrials";
+    static readonly MethodInfo pilot=typeof(OnlineRace).GetMethod("Autopilot",BindingFlags.Instance|BindingFlags.NonPublic);
+    static readonly MethodInfo awake=typeof(Course03Drive).GetMethod("Awake",BindingFlags.Instance|BindingFlags.NonPublic);
+
+    // Check the near miss, the two-key combo, a hit and deliberately missed targets
+    // using regular drive inputs. Adopt starts a real kart just before each feature.
+    static void VerifyDecisions(OnlineRace race,TourStage stage)
+    {
+        Course03Drive Enter(float station,float lane)
+        {
+            var kart=new GameObject("Course event").AddComponent<Course03Drive>();
+            var track=kart.course=race.course;
+            kart.humanInput=kart.showHud=false;
+            kart.spawn=track.transform.Find("Grid/P1");
+            kart.wheels=kart.frontSteering=Array.Empty<Transform>();
+            kart.ResetRun();
+            Vector3 forward=track.Forward(station);
+            var p=track.Sample(station)+Vector3.Cross(Vector3.up,forward).normalized*lane;
+            p.y=track.SurfaceHeight(station,lane)+.015f;
+            kart.Adopt(p,Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg,15,station,0,true,1);
+            return kart;
+        }
+        void Expect(Course03Drive kart,string name,bool valid)
+        {
+            string msg=$"DECISION {name} s={kart.Distance:F2} x={kart.Lateral:F2} tickets={kart.RouteRewards} hits={kart.CourseHits}";
+            Object.DestroyImmediate(kart.gameObject);
+            if(!valid) throw new InvalidOperationException(msg);
+            Debug.Log(msg);
+        }
+        const float step=1/60f;
+        switch(stage.number)
+        {
+            case 1:
+                var miss=Enter(224,-2.36f);
+                for(int j=0;j<25;j++) miss.Drive(1,0,step);
+                Expect(miss,"no-letter",miss.Distance>227 && miss.RouteRewards==0);
+                break;
+            case 3:
+                var keys=Enter(310,-3.84f);
+                var bot=(Func<Course03Drive,KartSlotInput>)pilot.Invoke(race,new object[]{0,17f});
+                for(int j=0;j<1200 && keys.Distance<421;j++) keys.Drive(bot(keys),step);
+                stage.PoseTreasure(0,1);
+                bool firstGone=!stage.firstKey.enabled && stage.secondKey.enabled;
+                stage.PoseTreasure(keys.TreasureAge,3);
+                bool opened=firstGone && !stage.secondKey.enabled && keys.RouteRewards==2 && stage.treasureStars.localScale.x>.99f && stage.treasureLid.localEulerAngles.x>68f;
+                keys.ResetRun();
+                stage.PoseTreasure(keys.TreasureAge);
+                Expect(keys,"treasure-reset",opened && stage.firstKey.enabled && stage.secondKey.enabled &&
+                    stage.treasureStars.localScale==Vector3.zero &&
+                    stage.treasureLid.localRotation==Quaternion.identity && keys.RouteRewards==0);
+                break;
+            case 4:
+                var shield=Enter(111,2.48f);
+                for(int j=0;j<24;j++) shield.Drive(1,0,step);
+                Expect(shield,"shield",shield.ShieldTime>5 && shield.Submerged);
+                break;
+            case 5:
+                foreach(int choice in new[]{-1,0,1})
+                {
+                    var rock=Enter(TourStage.Rock-.58f,choice<0?-4.52f:choice==0?0:3.07f);
+                    for(int j=0;j<26;j++) rock.Drive(1,0,step);
+                    Expect(rock,"rock-"+choice,rock.Distance>TourStage.Rock+4 &&
+                           rock.CourseHits==(choice==0?1:0) && rock.RouteRewards==(choice==1?1:0));
+                }
+                break;
+            case 7:
+                var held=Enter(64,-1);
+                for(int j=0;j<110 && held.Distance<81;j++)
+                    held.Drive(new KartSlotInput{throttle=held.Speed<15?1:0,steer=j==0?.61f:-.09f,drift=true},step);
+                Expect(held,"holding-through-key",held.Distance>79 && held.RouteRewards==0);
+                break;
+            case 9:
+                foreach(int sign in new[]{-1,1})
+                {
+                    var kart=Enter(125,sign*3.43f);
+                    Vector3 p=kart.transform.position;
+                    float heading=kart.transform.eulerAngles.y;
+                    kart.Adopt(p,heading-90*sign,14,125,0,true,1);
+                    for(int j=0;j<28;j++) kart.Drive(1,0,step);
+                    Expect(kart,"median-"+sign,sign*kart.Lateral>=HillFork.Clearance(kart.Distance)-.001f);
+                }
+                break;
+            case 11:
+                var road=Enter(474,1.5f);
+                for(int j=0;j<21;j++) road.Drive(1,0,step);
+                Expect(road,"no-glider",road.Distance>477 && road.RouteRewards==0);
+                break;
+        }
+    }
+
+    // Run real received-state presentation and CPU takeover using a snapshot in the
+    // middle of a glide or a dive, with the same course and equipment as the player.
+    static void VerifyRemote(Course03Drive k,bool dive)
+    {
+        var pose=k.transform;
+        float s=k.Distance,x=k.Lateral,yaw=pose.eulerAngles.y;
+        var state=new KartNetState {
+            position=pose.position, heading=yaw, speed=k.Speed, distance=s, lateral=x,
+            time=8d, flags=KartNetState.LapStarted, fx=dive?KartNetState.FxDive:KartNetState.FxGlide
+        };
+        var other=new GameObject("Remote presentation").AddComponent<RemoteKart>();
+        other.course=k.course;
+        other.body=new GameObject("Shell").transform;
+        other.body.SetParent(other.transform,false);
+        typeof(RemoteKart).GetMethod("Awake",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(other,null);
+        other.transform.position=state.position+Vector3.up*10;
+        other.Push(state);
+        other.Show(state.time+RemoteKart.Delay,1f/60);
+        float lift=pose.position.y-k.course.SurfaceHeight(s,x);
+        float ahead=s+k.Speed*(float)RemoteKart.Delay;
+        float after=other.transform.position.y-k.course.SurfaceHeight(ahead,x);
+        var equipment=other.body.Find(dive?"BubbleTug(Clone)":"Sunray(Clone)");
+        if(!equipment || !equipment.gameObject.activeInHierarchy || Mathf.Abs(lift-after)>.02f || (!dive && lift<.65f))
+            throw new InvalidOperationException($"Remote pose mismatch on {k.course.CourseId} gear={equipment} lift={lift:F2} predicted={after:F2}");
+        Object.DestroyImmediate(other.gameObject);
+        k.Adopt(state.position,yaw,state.speed,s,0,true,k.NextCheckpoint);
+        if(k.Submerged!=dive || k.Gliding==dive)
+            throw new InvalidOperationException("CPU takeover missed equipment on "+k.course.CourseId);
+        Debug.Log($"REMOTE POSE {k.course.CourseId} dive={dive} s={s:F2} lift={lift:F2} predicted={after:F2}");
+    }
+
+    public static void Run()
+    {
+        Directory.CreateDirectory(folder);
+        var report=new StringBuilder("course,rider,kart,lane,laps,seconds,waterSeconds,airSeconds,reach,awards,tricks,starGates,collisions,route,passed\n");
+        int fails=0,totals=0;
+        try
+        {
+            foreach(var entry in CourseCatalog.Courses)
+            {
+                var id=entry.id;
+                EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
+                var race=Object.FindFirstObjectByType<OnlineRace>();
+                var stage=TourStage.Mount(race.course);
+                var route=stage.Travel;
+                TourLens.Attach(race.chaseCamera,stage);
+                VerifyDecisions(race,stage);
+                int count=0,issues=0,high=0,low=0;
+                int lanes=route.Flight && route.Centre!=0?2:1;
+                for(int slot=0;slot<lanes;slot++)
+                for(int rider=0;rider<KartRoster.DriverNames.Length;rider++)
+                for(int kart=0;kart<KartRoster.VehicleNames.Length;kart++)
+                {
+                    var k=new GameObject("Tour trial").AddComponent<Course03Drive>();
+                    k.course=race.course;
+                    k.wheels=k.frontSteering=Array.Empty<Transform>();
+                    k.spawn=k.course.transform.Find("Grid/P"+(slot+1));
+                    k.chaseCamera=race.chaseCamera;
+                    k.cameraFloor=race.cameraFloor;
+                    k.humanInput=k.showHud=false;
+                    var skin=race.catalog.Spawn(rider,kart,k.transform);
+                    k.body=skin.transform;
+                    k.visualTick=skin.Tick;
+                    KartRoster.Apply(k,rider,kart);
+                    awake.Invoke(k,null);
+                    var steer=(Func<Course03Drive,KartSlotInput>)pilot.Invoke(race,new object[]{slot,19f});
+                    bool ok=true;
+                    int air=0,wet=0,branch=0,opens=0,lands=0,dives=0,surfaces=0;
+                    float seconds=0,dt=1/60f;
+                    bool Active(string name)
+                    {
+                        Transform part=k.body.Find(name+"(Clone)");
+                        return part && part.gameObject.activeInHierarchy;
+                    }
+                    for(int step=0;step<5100 && k.CompletedLaps==0;step++)
+                    {
+                        bool wasGliding=k.Gliding,wasWet=k.Submerged;
+                        k.Drive(steer(k),dt);
+                        if(k.Gliding!=wasGliding) { if(k.Gliding) opens++; else lands++; }
+                        if(k.Submerged!=wasWet) { if(k.Submerged) dives++; else surfaces++; }
+                        seconds+=dt;
+                        if(!k.LapStarted) continue;
+                        if(k.Gliding)
+                        {
+                            air++;
+                            ok &= !k.Submerged && Active("Sunray") && route.InAirspace(k.Distance);
+                        }
+                        if(k.Submerged)
+                        {
+                            wet++;
+                            ok &= Active("BubbleTug") && k.Distance>route.Start && k.Distance<route.End;
+                        }
+                        if(k.course.HasFork && k.Distance>=116 && k.Distance<165)
+                        {
+                            int side=k.Lateral>0?1:-1;
+                            if(branch==0) branch=side;
+                            ok &= side==branch && Mathf.Abs(k.Lateral)+.001f>=HillFork.Clearance(k.Distance);
+                        }
+                    }
+                    ok &= k.CompletedLaps==1 && (wet>40)==route.Water && (air>40)==(route.Flight && slot==0);
+                    ok &= !Active("Sunray") && !Active("BubbleTug") && !k.Gliding && !k.Submerged;
+                    ok &= dives==(route.Water?1:0) && surfaces==dives;
+                    ok &= opens==(route.Flight && slot==0?1:0);
+                    if(route.Flight) ok &= lands==opens;
+                    int required=stage.number switch
+                    {
+                        1 or 3 or 8 or 11 => 2,
+                        6 => slot==0?1:0,
+                        7 => 3,
+                        9 => slot==0?3:0,
+                        5 => 0,
+                        _ => 1
+                    };
+                    ok &= k.RouteRewards>=required;
+                    if(stage.number==8) ok &= k.StarGates==5;
+                    if(stage.number==10) ok &= k.CleanLandings==3;
+                    if(k.course.HasFork)
+                    {
+                        ok &= branch==(slot==0?1:-1);
+                        if(branch==1) high++;
+                        if(branch==-1) low++;
+                    }
+                    var line=FormattableString.Invariant($"{id},{rider+1},{kart+1},{slot},{k.CompletedLaps},{seconds:F2},{wet*dt:F2},{air*dt:F2},{k.TargetsReached},{k.RouteRewards},{k.CleanLandings},{k.StarGates},{k.CourseHits},{branch}");
+                    k.ResetRun();
+                    ok &= k.RouteRewards==0 && k.TargetsReached==0 && k.CleanLandings==0 && k.StarGates==0;
+                    if(rider==0 && kart==0 && slot==0)
+                    {
+                        foreach(bool dive in new[]{true,false})
+                        {
+                            if(!(dive?route.Water:route.Flight)) continue;
+                            k.ResetRun();
+                            for(int j=0;j<4400 && !(dive?k.Submerged:k.Gliding);j++) k.Drive(steer(k),dt);
+                            ok &= dive?k.Submerged:k.Gliding;
+                            for(int j=0;j<38;j++) k.Drive(steer(k),dt);
+                            VerifyRemote(k,dive);
+                            k.ResetRun();
+                            ok &= !k.Submerged && !k.Gliding && !Active("Sunray") && !Active("BubbleTug");
+                        }
+                    }
+                    if(!ok) { issues++; Debug.LogWarning("TRIAL ERROR "+line); }
+                    report.AppendLine(line+","+(ok?"1":"0"));
+                    count++;
+                    Object.DestroyImmediate(k.gameObject);
+                }
+                Debug.Log($"TRIAL {id} passed={count-issues}/{count} deck={high} lane={low}");
+                fails+=issues;
+                totals+=count;
+            }
+        }
+        finally
+        {
+            File.WriteAllText(folder+"/matrix.csv",report.ToString());
+            EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
+        }
+        if(fails>0) throw new InvalidOperationException($"Route trials {fails} failures out of {totals}");
+        Debug.Log($"TRIALS PASSED {totals}");
+    }
+}

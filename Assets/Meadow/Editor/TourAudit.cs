@@ -18,7 +18,7 @@ public static class TourAudit
         try
         {
             int errors=0;
-            for(int n=1;n<=10;n++) errors+=Inspect(n);
+            for(int n=1;n<=KartUnity.Game.CourseCatalog.Courses.Length;n++) errors+=Inspect(n);
             if(errors!=0) throw new System.Exception("Tour failed "+errors+" checks");
             Debug.Log("TOUR VERIFIED");
         }
@@ -41,6 +41,30 @@ public static class TourAudit
            !stage.grade || ShaderUtil.ShaderHasError(stage.grade) || !stage.horizon.mainTexture || ShaderUtil.ShaderHasError(stage.horizon.shader))
             throw new System.Exception("Art missing "+id);
         StoryReview.Check(stage);
+        var properties=new MaterialPropertyBlock();
+        foreach(var renderer in t.GetComponentsInChildren<MeshRenderer>())
+        {
+            if(renderer.name.StartsWith("Clouds and folds") || renderer.name.StartsWith("DistantHills") ||
+               renderer.name.StartsWith("Faint ridges"))
+                throw new System.Exception("Duplicate skyline "+id+" "+renderer.name);
+            var mat=renderer.sharedMaterial;
+            if(!mat) continue;
+            renderer.GetPropertyBlock(properties);
+            if(n==5 && mat.HasProperty("_BounceField") &&
+               (!t.cavernBounce || properties.GetTexture("_BounceField")!=t.cavernBounce ||
+                (Vector3)properties.GetVector("_FieldExtent")!=t.cavernExtent))
+                throw new System.Exception("Cavern lighting lost on "+renderer.name);
+            if(mat.HasProperty("_Course") && Abs(properties.GetFloat("_Course")-n)>.001f)
+                throw new System.Exception("Stage palette "+id+" "+renderer.name);
+            if(renderer.name.StartsWith("Pickup "))
+            {
+                bool hoop=false;
+                foreach(var target in CourseChallenges.For(n))
+                    if(target.Air && renderer.name.StartsWith("Pickup "+target.kind+" ")) hoop=true;
+                if(properties.GetFloat("_Pickup")!=(hoop?2:1))
+                    throw new System.Exception("Pickup fade "+id+" "+renderer.name+" "+mat.name);
+            }
+        }
         foreach(var r in stage.GetComponentsInChildren<MeshRenderer>())
             if(!r.sharedMaterial || ShaderUtil.ShaderHasError(r.sharedMaterial.shader))
                 throw new System.Exception("Shader on "+r.name);
@@ -49,6 +73,10 @@ public static class TourAudit
         // Ground paint, sparks and the two intentional hazards are checked separately from scenery.
         foreach(var mf in t.GetComponentsInChildren<MeshFilter>())
         {
+            // Water and takeoff paint are the travel surfaces. Passable rewards have
+            // their own reach checks and must remain visible for the other racers.
+            if((mf.name=="Waterline" || mf.name=="Glide ramp") && mf.transform.parent.GetComponent<SkyTideCourse>()) continue;
+            if(mf.name=="Wing marks" || mf.name=="Leaf paint" || mf.name=="Challenge paint" || mf.name.StartsWith("Pickup ")) continue;
             if(mf.name=="Road" || mf.name=="Verge" || mf.name=="Ground" || mf.name=="Circuit markings" ||
                mf.name=="Lantern bloom" || mf.name=="BoostPads" || mf.name=="RoadPaint" || mf.name=="Striping" ||
                mf.name=="Course cues" || mf.name=="Jump ramp" || mf.name=="Quartz" || mf.name=="Lanterns" ||
@@ -66,7 +94,7 @@ public static class TourAudit
             void Record(string type,int cnt)
             {
                 for(int j=0;j<cnt;j++)
-                    if(seen.Add(type+" "+buf[j].name))
+                    if(seen.Add(type+" "+buf[j].name+" "+FloorToInt(s/12)))
                         Debug.Log($"OBSTACLE {id} {type} {buf[j].name} at {s:F1} {pos}");
             }
             int body=Physics.OverlapBoxNonAlloc(pos+rot*V.up*.92f,new V(.76f,.86f,1.09f),buf,rot,1<<30);
@@ -80,15 +108,19 @@ public static class TourAudit
             View(camera);
             View(pos+V.up*2+front*3.6f);
         }
-        int contacts=0;
+        int contacts=0,attempts=0;
         float gap=0;
         for(int i=0;i<800;i++)
         {
             float s=(i+.5f)*t.Length/800;
             V f=t.Forward(s),r=V.Cross(V.up,f).normalized;
             float w=t.HalfWidth(s)-1;
-            foreach(float x in new[]{-w,-.7f*w,0,.7f*w,w})
+            float edge=t.HasFork?HillFork.Clearance(s):0;
+            // Probe both inside boundaries as well as the outer lanes at the fork.
+            var lanes=edge>0 ? new[]{-w,-.7f*w,-edge,edge,.7f*w,w}:new[]{-w,-.7f*w,0,.7f*w,w};
+            foreach(float x in lanes)
             {
+                attempts++;
                 V p=t.Sample(s)+r*x;
                 p.y=t.SurfaceHeight(s,x);
                 if(road.Raycast(new Ray(p+V.up*.75f,V.down),out var hit,1.5f))
@@ -97,11 +129,12 @@ public static class TourAudit
                     gap=Max(gap,Abs(hit.point.y-p.y));
                 }
                 if(n==4) p.y+=TourStage.Launch(s,x);
+                p.y+=stage.Travel.Ramp(s,x);
                 Check(p,Quaternion.LookRotation(f,t.SurfaceNormal(s,x)),p+V.up*2.45f-V.ProjectOnPlane(f,V.up).normalized*4.8f,s);
             }
         }
         Debug.Log($"PROBE {id} hits={contacts} gap={gap:F4} body={blocks} camera={cameras}");
-        if(contacts!=4000 || gap>.045f || blocks+cameras>0) errors++;
+        if(contacts!=attempts || gap>.045f || blocks+cameras>0) errors++;
         blocks=cameras=0;
         var pilot=typeof(OnlineRace).GetMethod("Autopilot",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
         Course03Drive Kart(int slot)
@@ -157,7 +190,7 @@ public static class TourAudit
                 frames++;
             }
             Debug.Log($"RHYTHM {id} P{slot+1} steering={turning:F2} longestFlatStraight={longestCoast:F2}");
-            Debug.Log($"RUN {id} hz={hz} P{slot+1} laps={k.CompletedLaps} gates={gates} landed={flights} trick={k.CleanLandings} stars={k.StarGates} hazard={k.CourseHits} time={step/(float)hz:F2}");
+            Debug.Log($"RUN {id} hz={hz} P{slot+1} laps={k.CompletedLaps} gates={gates} landed={flights} trick={k.CleanLandings} stars={k.StarGates} prizes={k.RouteRewards} reached={k.TargetsReached} hazard={k.CourseHits} time={step/(float)hz:F2}");
             if(gates!=33 || k.CompletedLaps!=3 || (n==10 && flights!=9)) errors++;
             tricks+=k.CleanLandings;
             stars+=k.StarGates;

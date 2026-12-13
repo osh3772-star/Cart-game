@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 5;              // bump when messages, state fields or item ids change (5: lobby keys, CPU seats in the roster)
+        const int WireRevision = 6;              // 5: lobby seats, 6: new course layouts and fork geometry
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -155,7 +155,7 @@ namespace KartUnity.Online
                     "course01" => 1, "course02" => 2, "course03" => 3,
                     "course04" => 4, "course05" => 5,
                     "course06" => 6, "course07" => 7,
-                    "course08" => 8, "course09" => 9, "course10" => 10,
+                    "course08" => 8, "course09" => 9, "course10" => 10, "course11" => 11,
                     _ => 0
                 }),
                 EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };
@@ -686,7 +686,7 @@ namespace KartUnity.Online
                 if (s.remote) s.remote.Show(now);
             }
             for (int i = 0; i < maxSlots; i++)
-                if ((i == localSlot || slots[i].local) && slots[i].kart && slots[i].kart.humanInput) slots[i].kart.raceBanner = Banner(clock, i);
+                if ((i == localSlot || slots[i].local) && slots[i].kart && (slots[i].kart.humanInput || (trace && slots[i].kart.showHud))) slots[i].kart.raceBanner = Banner(clock, i);
             if (mode == GameMode.Local) WatchPhones(now);
 
             if (LocalNow - lastSend >= SendInterval)
@@ -791,7 +791,7 @@ namespace KartUnity.Online
             int position = standings.FindIndex(e => e.Item1 == me) + 1;
             var k = slots[me].kart;
             if (k && k.CompletedLaps >= laps) return $"완주!  {position}위";
-            return position > 0 ? $"{position}위 / {standings.Count}      {Mathf.Min(laps, (k ? k.CompletedLaps : 0) + 1)} / {laps} 바퀴" : "";
+            return position > 0 ? $"{position}위/{standings.Count}   ·   {Mathf.Min(laps, (k ? k.CompletedLaps : 0) + 1)}/{laps} 바퀴" : "";
         }
 
         // ------------------------------------------------------------------ items (host decides)
@@ -1059,7 +1059,7 @@ namespace KartUnity.Online
                 }
                 dodge = Mathf.MoveTowards(dodge, want, 3f * Time.deltaTime);
                 float offset = Mathf.Clamp(lane + dodge, -4.6f, 4.6f);
-                if (course.Tour) offset = course.Tour.Aim(ahead, offset, k.items ? k.items.now : k.SimTime, slot);
+                if (course.Tour) offset = course.Tour.Aim(ahead, offset, k.items ? k.items.now : k.SimTime, slot, k.Distance, k.Speed);
                 Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * offset;
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
@@ -1071,7 +1071,20 @@ namespace KartUnity.Online
                 if (use && k.CurrentItem == Course03Item.Balloon && holding <= 4f && KartField.Ahead(k) == null) use = false;   // nobody to aim at yet
                 if (use && k.CurrentItem == Course03Item.Rocket && corner >= 25f) use = false;                                  // rockets on gentle road only
                 if (use) holding = 0f;   // one press, then wait again: a triple dash keeps the item for its next charge
-                return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, drift = k.Airborne && slot % 2 == 0, item = use };
+                bool action=k.Airborne && slot%2==0;
+                if(course.Tour && slot%2==0 && !k.steerAssist)
+                {
+                    if(course.Tour.number==7)
+                        foreach(var note in CourseChallenges.For(7))
+                            action|=Mathf.Abs(k.Distance-note.station)<1.2f;
+                    if(course.Tour.number==3 && TourStage.Apex(k.Distance,k.Lateral))
+                    {
+                        action=(k.Distance>315 && k.Distance<324) || (k.Distance>391 && k.Distance<400);
+                        // Give the hop a steering direction even on a settled racing line.
+                        if(action && !k.Drifting) steer=k.Distance<360?-.56f:.56f;
+                    }
+                }
+                return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, drift = action, item = use };
             };
         }
 
@@ -1086,9 +1099,10 @@ namespace KartUnity.Online
                 sb.Append(",\"standings\":[");
                 sb.Append(string.Join(",", standings.Select(e => $"{{\"slot\":{e.Item1},\"name\":\"{slots[e.Item1].name}\",\"finished\":{(e.Item2 ? "true" : "false")},\"time\":{e.Item3.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
                 sb.Append("],\"remotes\":[");
-                sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].remote).Select(i => $"{{\"slot\":{i},\"received\":{slots[i].remote.Received},\"largestGap\":{slots[i].remote.LargestGap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
+                sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].remote).Select(i => $"{{\"slot\":{i},\"received\":{slots[i].remote.Received},\"glide\":{slots[i].remote.GlidePackets},\"dive\":{slots[i].remote.DivePackets},\"largestGap\":{slots[i].remote.LargestGap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
                 var k = localSlot >= 0 ? slots[localSlot].kart : null;
                 sb.Append($"],\"itemsGranted\":{(k ? k.ItemsGranted : 0)},\"itemsUsed\":{(k ? k.ItemsUsed : 0)},\"honeyHits\":{(k ? k.HoneyHits : 0)},\"laps\":{(k ? k.CompletedLaps : 0)}");
+                if (k) sb.Append(FormattableString.Invariant($",\"course\":\"{course.CourseId}\",\"diveSeconds\":{k.DiveTime:F3},\"glideSeconds\":{k.GlideTime:F3},\"rewards\":{k.RouteRewards},\"targets\":{k.TargetsReached},\"landings\":{k.CleanLandings}"));
                 sb.Append($",\"bumps\":{(k ? k.Bumps : 0)},\"startBoosts\":{(k ? k.StartBoosts : 0)},\"startStalls\":{(k ? k.StartStalls : 0)},\"slipBoosts\":{(k ? k.SlipBoosts : 0)}");
                 sb.Append($",\"balloonHits\":{(k ? k.BalloonHits : 0)},\"cloudHits\":{(k ? k.CloudHits : 0)},\"rocketRams\":{(k ? k.RocketRams : 0)}");
                 if (IsHost) sb.Append($",\"host\":{{\"claims\":{claims},\"grants\":{grants},\"honeySpawned\":{honeySpawned},\"honeyHits\":{honeyHits},\"takeovers\":{takeovers},\"balloons\":{balloonsThrown},\"balloonHits\":{balloonHits},\"clouds\":{clouds}}}");
@@ -1191,7 +1205,7 @@ namespace KartUnity.Online
 
         void LayoutSplitScreen()
         {
-            var people = Enumerable.Range(0, maxSlots).Where(i => slots[i].kart && slots[i].kart.humanInput).ToList();
+            var people = Enumerable.Range(0, maxSlots).Where(i => slots[i].kart && slots[i].kart.showHud).ToList();
             int n = people.Count;
             for (int k = 0; k < n; k++)
             {

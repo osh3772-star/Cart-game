@@ -172,6 +172,7 @@ namespace KartUnity.Meadow
                 }
             }
             Part("C043 crowd",crowd,root);
+            FestivalStage(m,root);
         }
     }
 }

@@ -17,7 +17,13 @@ public static class MeadowAuthor
     [MenuItem("Kart/Meadow/Rebuild circuits")]
     public static void Build() => Build(All);
 
-    static readonly int[] All={1,2,4,5,6,7,8,9,10}, Outings={6,7}, Twilight={8,9}, Forest={10};
+    static readonly int[] All={1,2,4,5,6,7,8,9,10,11}, Outings={6,7}, Twilight={8,9}, Forest={10};
+    // Build just the new scene without touching earlier tracks or their serialized IDs.
+    public static void Coast()
+    {
+        Integrate(new[]{11});
+    }
+
     static void Build(int[] courses)
     {
         foreach(int n in courses)
@@ -32,7 +38,7 @@ public static class MeadowAuthor
             race.course=course.GetComponent<Course03Track>();
             race.items=course.GetComponentInChildren<Course03Items>();
             // The camera ray starts 60 m overhead. On the lower road it must ignore the upper deck.
-            race.cameraFloor=(n!=2 && n!=10?new[]{"Ground"}:new[]{"Ground","Road","Verge"})
+            race.cameraFloor=(n!=2 && n!=10 && n!=11?new[]{"Ground"}:new[]{"Ground","Road","Verge"})
                 .Select(name=>(Collider)course.transform.Find(name).GetComponent<MeshCollider>()).ToArray();
             var grid=course.transform.Find("Grid/P1");
             var camera=race.chaseCamera;
@@ -89,6 +95,16 @@ public static class MeadowAuthor
                 RenderSettings.fogColor=new Color32(208,236,229,255);
                 RenderSettings.fogStartDistance=24;
                 RenderSettings.fogEndDistance=146;
+            }
+            if(n==11)
+            {
+                sun.transform.rotation=Quaternion.Euler(53,-38,0);
+                sun.shadowStrength=.63f;
+                RenderSettings.fog=true;
+                RenderSettings.fogMode=FogMode.Linear;
+                RenderSettings.fogColor=new Color32(150,223,255,255);
+                RenderSettings.fogStartDistance=68;
+                RenderSettings.fogEndDistance=340;
             }
             string skyPath=Folder+id+"Sky.mat";
             var sky=AssetDatabase.LoadAssetAtPath<Material>(skyPath);
@@ -169,7 +185,7 @@ public static class MeadowAuthor
                 cam.fieldOfView=45;
                 Shoot(cam,$"Builds/Views/{id}-clearing.png");
             }
-            float highlight=n==10?314:n==9?351:n==8?27:n==7?202:n==6?360:n==4?249:n==5?106:n==1?t.Length*.5f-17:t.Length*.728f;
+            float highlight=n==11?482:n==10?314:n==9?351:n==8?27:n==7?202:n==6?360:n==4?249:n==5?106:n==1?t.Length*.5f-17:t.Length*.728f;
             V pos=t.Sample(highlight), dir=t.Forward(highlight);
             float side=n!=2?0:-3.4f;
             pos+=V.Cross(V.up,dir).normalized*side;
@@ -183,7 +199,7 @@ public static class MeadowAuthor
             Shoot(cam,$"Builds/Views/{id}-kart.png");
             if(n>=4)
             {
-                float bend=n==10?257:n==9?178:n==8?395:n==7?266:n==6?251:n==4?63:146;
+                float bend=n==11?152:n==10?257:n==9?178:n==8?395:n==7?266:n==6?251:n==4?63:146;
                 V car=t.Sample(bend), f=t.Forward(bend);
                 mount.SetPositionAndRotation(car+V.up*.015f,Quaternion.LookRotation(f,t.SurfaceNormal(bend,0)));
                 Chase(cam,car,f);
@@ -195,6 +211,7 @@ public static class MeadowAuthor
                 if(n==8) { cam.transform.position=new V(-4,9,-58); cam.transform.LookAt(new V(-2,2,-29)); }
                 if(n==9) { cam.transform.position=new V(-37,6,19); cam.transform.LookAt(new V(-33,5,-10)); }
                 if(n==10) { cam.transform.position=new V(39,4.8f,9); cam.transform.LookAt(new V(17,1,-2)); }
+                if(n==11) { cam.transform.position=t.Sample(471)+V.up*7; cam.transform.LookAt(t.Sample(490)+V.up*3); }
                 cam.fieldOfView=n>=7?56:44;
                 Shoot(cam,$"Builds/Views/{id}-detail.png");
             }
@@ -230,8 +247,14 @@ public static class MeadowAuthor
             if(n==8) { cam.transform.position=t.Sample(367)+V.up*4; cam.transform.LookAt(t.Sample(390)+V.up*5); }
             if(n==9) { cam.transform.position=new V(24,7,-30); cam.transform.LookAt(new V(1,11,-1)); }
             if(n==10) { cam.transform.position=new V(-23,5,17); cam.transform.LookAt(new V(-13,5.27f,-5)); }
+            if(n==11)
+            {
+                cam.transform.position=t.Sample(482)+V.up*5.6f;
+                cam.transform.LookAt(t.Sample(503)+V.up*4.7f-V.Cross(V.up,t.Forward(503)).normalized*5.6f);
+                cam.fieldOfView=57;
+            }
             Shoot(cam,$"Builds/Views/{id}-feature.png");
-            if(cards) Shoot(cam,$"Assets/Game/Art/{id}-card.png",360,264);
+            if(cards) CourseGallery.Write(race);
         }
     }
 

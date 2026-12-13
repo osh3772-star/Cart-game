@@ -14,6 +14,7 @@ public static class StoryReview
     public static void Check(TourStage stage)
     {
         string[] required=stage.number switch {
+            1=>new[]{"S012","S015"},
             3=>new[]{"C001","S007","S010"},
             4=>new[]{"S015"},
             5=>new[]{"C010-A","C010-B","C010-C","C046","S016"},
@@ -21,11 +22,14 @@ public static class StoryReview
             7=>new[]{"S004","C020","C043","C045","S014-A","S014-B"},
             9=>new[]{"S005"},
             10=>new[]{"C001","S007"},
+            11=>new[]{"C018","C019_A","C019_B","C042_A","C042_B","C047","S009","S011"},
             _=>Array.Empty<string>()
         };
         var all=stage.GetComponentsInChildren<MeshFilter>();
         string id=$"course{stage.number:00}";
-        if((required.Length==0)!=(stage.crew!=null) || (required.Length!=0)!=KartUnity.Game.CourseCatalog.Find(id).story)
+        // The village keeps the original host on the mill approach alongside the new stops.
+        bool hasHost=stage.number==1 || required.Length==0;
+        if(hasHost!=(stage.crew!=null) || hasHost==KartUnity.Game.CourseCatalog.Find(id).story)
             throw new Exception("Unexpected spectator setup on "+id);
         foreach(string key in required)
         {
@@ -73,22 +77,13 @@ public static class StoryReview
             var mount=new GameObject("Preview").transform;
             race.catalog.Spawn(0,0,mount).SetBodyColor(new Color32(240,140,120,255));
             Check(stage);
-            float card=n switch{3=>53,4=>433,5=>237,6=>35,7=>164,9=>219,_=>196};
-            V eye=t.Sample(card);
-            MeadowAuthor.Chase(cam,eye,t.Forward(card));
-            cam.transform.position+=V.up*.82f;
-            cam.transform.rotation*=Quaternion.Euler(-2,0,0);
-            if(n==9)
-            {
-                cam.transform.position=new V(-21,7.6f,-38);
-                cam.transform.LookAt(new V(-7,9,0));
-                cam.fieldOfView=48;
-            }
+            CourseGallery.Cover(cam,t,n);
             mount.gameObject.SetActive(false);
             bool shown=race.items.gameObject.activeSelf;
             race.items.gameObject.SetActive(false);
             MeadowAuthor.Shoot(cam,$"{folder}{id}-card.png",1280,720);
             race.items.gameObject.SetActive(shown);
+            cam.GetComponent<TourLens>().immersion=0;
             mount.gameObject.SetActive(true);
             foreach(Transform obj in stage.transform)
             {

@@ -9,9 +9,9 @@ namespace KartUnity.Meadow
         // Both baked bodies use the project's enamel shader. Rebuild features
         // on the measured front surface, including the tail hidden in the front view.
         Mesh reader;
-        void Figure(Transform root,Mesh body,V position)
+        void Figure(Transform root,Mesh body,V position,int index=-1)
         {
-            var obj=Node(body.name,root);
+            var obj=Node(index<0?body.name:body.name+" "+index,root);
             obj.localPosition=position;
             obj.gameObject.AddComponent<MeshFilter>().sharedMesh=body;
             obj.gameObject.AddComponent<MeshRenderer>().sharedMaterial=enamel;
@@ -101,7 +101,7 @@ namespace KartUnity.Meadow
                     level=t.SurfaceHeight(sample,V.Dot(-d,Right(sample)));
                 }
                 p.y+=(level-root.position.y)/root.localScale.y;
-                Figure(root,reader,p);
+                Figure(root,reader,p,i+1);
                 Expression(m,p,false);
                 for(int side=-1;side<=1;side+=2)
                 {

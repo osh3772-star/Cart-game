@@ -20,7 +20,9 @@ Shader "KartUnity/Gouache"
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
+            #include "Assets/Tour/TourClock.cginc"
             #include "AutoLight.cginc"
+            #include "Assets/Tour/Storybook.cginc"
             half _Course, _Dusk, _Starlight, _Woodland, _Mist;
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR; float2 lane:TEXCOORD0; };
             struct Output
@@ -42,20 +44,20 @@ Shader "KartUnity/Gouache"
                 o.lane=v.lane;
                 float tag=v.color.a*255;
                 if(abs(tag-144)<1.0)
-                    v.vertex.x+=sin(o.world.x*.38+o.world.z*.25+_Time.y*1.45)*.062*saturate(v.vertex.y*.18);
+                    v.vertex.x+=sin(o.world.x*.38+o.world.z*.25+TourSeconds()*1.45)*.062*saturate(v.vertex.y*.18);
                 if(abs(tag-133)<.5)
-                    v.vertex.z+=.111*sin(_Time.y*3.8+o.world.x*.84+o.world.y*2);
+                    v.vertex.z+=.111*sin(TourSeconds()*3.8+o.world.x*.84+o.world.y*2);
                 if(abs(tag-139)<.5)
-                    v.vertex.y+=.12*saturate(sin(_Time.y*4.3+o.world.x*.3+o.world.z*.7));
+                    v.vertex.y+=.12*saturate(sin(TourSeconds()*4.3+o.world.x*.3+o.world.z*.7));
                 if(abs(tag-121)<.5)
                 {
-                    v.vertex.x+=.84*sin(_Time.y*.99+o.world.z*.21);
-                    v.vertex.y+=.35*cos(_Time.y*1.4+o.world.x*.52);
+                    v.vertex.x+=.84*sin(TourSeconds()*.99+o.world.z*.21);
+                    v.vertex.y+=.35*cos(TourSeconds()*1.4+o.world.x*.52);
                 }
                 if(abs(tag-128)<.5)
-                    v.vertex.x+=.08*sin(_Time.y*2.3+o.world.y*6.5);
+                    v.vertex.x+=.08*sin(TourSeconds()*2.3+o.world.y*6.5);
                 if(abs(tag-116)<.5)
-                    v.vertex.x+=.14*sin(_Time.y*2.4+o.world.x*.38+o.world.z*.41);
+                    v.vertex.x+=.14*sin(TourSeconds()*2.4+o.world.x*.38+o.world.z*.41);
                 o.pos=UnityObjectToClipPos(v.vertex);
                 TRANSFER_SHADOW(o);
                 UNITY_TRANSFER_FOG(o,o.pos);
@@ -94,15 +96,15 @@ Shader "KartUnity/Gouache"
                 half shade=SHADOW_ATTENUATION(i);
                 if(tag==102)
                 {
-                    float drift=wash(xz*float2(.83,3.9)+float2(_Time.y*.26,0));
+                    float drift=wash(xz*float2(.83,3.9)+float2(TourSeconds()*.26,0));
                     col=lerp(half3(.29,.73,.84),col,drift);
                     float fresnel=1-saturate(dot(n,normalize(_WorldSpaceCameraPos-i.world)));
-                    float shimmer=pow(saturate(.5+.5*sin(xz.y*7+drift*9+_Time.y*1.34)),14);
+                    float shimmer=pow(saturate(.5+.5*sin(xz.y*7+drift*9+TourSeconds()*1.34)),14);
                     col=lerp(col,half3(.12,.71,.82),.43);
                     col+=half3(.15,.16,.21)*fresnel+.28*shimmer*smoothstep(.44,.86,drift);
                 }
-                if(tag==77) col-=.085*(1+sin(_Time.y*2.5+xz.x*.65));
-                if(tag==60) col+=.14*sin(_Time.y*5+i.world.z*.8);
+                if(tag==77) col-=.085*(1+sin(TourSeconds()*2.5+xz.x*.65));
+                if(tag==60) col+=.14*sin(TourSeconds()*5+i.world.z*.8);
                 if(tag==25)
                     col*=lerp(half3(.87,.923,.98),1,lit);
                 else
@@ -115,6 +117,7 @@ Shader "KartUnity/Gouache"
                         col=lerp(col,half3(.42,.29,.23),smoothstep(.82,.99,rim)*.23);
                     }
                 }
+                if(tag==208 || tag==209) col=OrchardPaint(i.world,n,i.paint.rgb,shade,tag==208);
                 if(_Dusk>.5 && tag!=25)
                 {
                     half3 warm=half3(1.18,.865,.73), cool=half3(.818,.693,.872);
@@ -151,13 +154,13 @@ Shader "KartUnity/Gouache"
                     }
                     if(tag==91) col=i.paint.rgb*1.18+.078;
                     if(tag==84) col=i.paint.rgb*(.88+.22*lit)+.055;
-                    if(tag==86) col=i.paint.rgb*(1+.095*sin(_Time.y*2+i.world.z*.4))+.08;
+                    if(tag==86) col=i.paint.rgb*(1+.095*sin(TourSeconds()*2+i.world.z*.4))+.08;
                 }
                 if(_Woodland>.5)
                 {
                     float3 ray=_WorldSpaceCameraPos-i.world;
                     float range=length(ray);
-                    float light=wash(xz*.24+float2(.06*_Time.y,0))*.68+.32*wash(xz*.79);
+                    float light=wash(xz*.24+float2(.06*TourSeconds(),0))*.68+.32*wash(xz*.79);
                     float flecks=smoothstep(.58,.74,light);
                     if(tag==215 || tag==186)
                     {
@@ -197,27 +200,67 @@ Shader "KartUnity/Gouache"
                     col*=1.04-.23*edge-.083*rubber;
                     col+=(grit*.056+(dry-.5)*.042)*nearDetail;
                     col+=half3(.067,.114,.183)*viewBlue*shade;
+                    if(_Course==11)
+                    {
+                        // Planks, pins and grain follow the curved pier in station space.
+                        float pier=smoothstep(409,411,lane.x)*(1-smoothstep(509,511,lane.x));
+                        float board=lane.x*1.33;
+                        float variation=frac(23.095*frac(floor(board)*.37923));
+                        float seam=min(frac(board),1-frac(board));
+                        float aa=max(fwidth(board),.0001);
+                        float join=1-smoothstep(.011,.025+aa*.31,seam);
+                        float wood=wash(lane*float2(7.2,.26)+variation*5);
+                        float pin=1-smoothstep(.035,.086,length(float2(frac(board)-.5,abs(lane.y)-4.87)));
+                        half3 plank=lerp(half3(.67,.32,.17),half3(.95,.65,.39),variation*.52+wood*.5);
+                        plank*=1-(.27*join+.59*pin)*nearDetail;
+                        plank+=.049*smoothstep(.025,.066,seam);
+                        col=lerp(col,plank*(.67+.36*shade)+.12*viewBlue,pier);
+                    }
+                    if(_Course==2 || _Course==4 || _Course==11)
+                    {
+                        float sub=smoothstep(.1,2.9,-i.world.y);
+                        float a=sin(lane.x*2.46+TourSeconds()+sin(lane.y*2.8));
+                        float b=cos(lane.y*2.68+cos(lane.x*2.24-.8*TourSeconds()));
+                        float wav=smoothstep(1.37,1.82,abs(a+b));
+                        half3 current=half3(.027,.098,.135)+half3(.14,.19,.19)*wav*(.37+.63*nearDetail);
+                        col+=sub*current;
+                        if(_Course==2) col+=half3(.012,.13,.21)*viewBlue*(.45+dry);
+                    }
                     if(_Course==7)
                     {
                         // Lights reflected along silvery strips of polished tarmac.
                         float bulb=pow(.5+.5*cos(lane.y*1.88),6);
-                        float seq=.5+.5*cos(lane.x*.43+_Time.y*1.4);
+                        float seq=.5+.5*cos(lane.x*.43+TourSeconds()*1.4);
                         col*=half3(.78,.81,.89);
                         col+=lerp(half3(.44,.082,.039),half3(.48,.221,.051),seq)*bulb*(.12+.88*viewBlue)*(.53+dry);
                         col+=half3(.051,.017,.133)*dry;
                     }
                     if(_Course==8)
                     {
-                        float streak=smoothstep(.67,.99,.5+.5*sin(lane.x*.26-_Time.y*3.8+lane.y));
+                        float streak=smoothstep(.67,.99,.5+.5*sin(lane.x*.26-TourSeconds()*3.8+lane.y));
                         float ribbon=saturate(1-abs(abs(lane.y)-4.62)*11);
                         col+=half3(.12,.53,.81)*nearDetail*ribbon*(.34+.66*streak);
                         col+=half3(.04,.15,.21)*edge*streak;
                     }
                     if(_Course==9)
                     {
+                        float high=smoothstep(103,112,lane.x)*(1-smoothstep(168,179,lane.x))*smoothstep(-.24,.24,lane.y);
+                        float plank=lane.x*1.36;
+                        float slash=smoothstep(.39,.5,abs(frac(plank)-.5));
+                        float grain=wash(lane*float2(8,.14));
+                        float plankLight=.84+.14*frac(floor(plank)*.754)+.13*grain-.23*slash*nearDetail;
+                        col=lerp(col,half3(.82,.533,.32)*plankLight*(.62+.37*shade),high);
                         float indoors=smoothstep(179,185,lane.x)*(1-smoothstep(216,222,lane.x));
                         float beams=pow(saturate(.5+.5*sin((lane.x-lane.y*.33)*.71)),5);
                         col*=lerp(1,half3(.56,.48,.57)+half3(.62,.39,.19)*beams,indoors);
+                    }
+                    if(_Course==10)
+                    {
+                        float trunk=smoothstep(383,394,lane.x)*(1-smoothstep(433,444,lane.x));
+                        float fan=.5+.5*sin(lane.x*1.33+lane.y*.25);
+                        float glass=smoothstep(.52,.77,wash(lane*float2(.34,1.55)));
+                        half3 shadeLight=lerp(half3(.04,.20,.274),half3(.362,.149,.102),smoothstep(420,432,lane.x));
+                        col+=trunk*shadeLight*fan*(.1+.42*edge+.26*glass);
                     }
                     if(_Course==9 || _Course==10)
                     {
@@ -228,16 +271,27 @@ Shader "KartUnity/Gouache"
                 }
                 if(_Course==1 || _Course==2 || _Course==4 || _Course==6 || _Course==9)
                 {
-                    float sunPatch=wash(xz*.054+_Time.y*float2(.016,.011))+.19*wash(xz*.14);
+                    float sunPatch=wash(xz*.054+TourSeconds()*float2(.016,.011))+.19*wash(xz*.14);
                     float cover=1-smoothstep(.27,.66,sunPatch);
                     col*=lerp(half3(1.04,1.019,1),half3(.715,.814,.957),cover);
                     if(tag==186)
                     {
-                        float grass=wash(xz*.86)+.2*wash(xz*5);
-                        col*=lerp(half3(.68,.82,.77),half3(1.09,1.065,.84),smoothstep(.26,.89,grass));
+                        half3 moss=MeadowPaint(xz,shade,distance(i.world,_WorldSpaceCameraPos),0);
+                        col=lerp(col,moss*lerp(half3(1,.994,.957),half3(.88,.94,1),cover),_Course==9?.39:.92);
                     }
                     if(_Course==9)
                         col=col*half3(1.03,.944,.934)+half3(.075,.033,.006)*smoothstep(.23,.72,sunPatch);
+                }
+                if(tag==216)
+                {
+                    float2 stone=i.world.xz+float2(.24,.47)*i.world.y;
+                    float stratum=wash(stone*float2(.91,.347));
+                    float crack=i.world.y*.72+stratum+.073*wash(stone*3.47);
+                    float shelf=wash(stone*1.22+crack*2.36);
+                    float ripple=sin(stone.x*2.41+TourSeconds()*.61+3.82*shelf)+cos(stone.y*3.14+stratum*3.41);
+                    col*=.68+.41*stratum+.39*shelf;
+                    col+=half3(.198,.232,.169)*smoothstep(1.41,1.84,ripple);
+                    col+=half3(.086,.131,.072)*smoothstep(.783,.91,shelf);
                 }
                 if(tag==144 || tag==255 || tag==119)
                 {

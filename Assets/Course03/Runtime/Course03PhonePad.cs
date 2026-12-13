@@ -54,6 +54,7 @@ namespace KartUnity.Courses
             public long lastSeenTicks;
             public bool taken;
             public int itemPresses;
+            public bool driftTap;
             public bool itemHeld;
             public string state = "";
             public int messages;
@@ -181,6 +182,12 @@ namespace KartUnity.Courses
             }
         }
 
+        // A piano tap or trick can start and end between frames on slower PCs.
+        public bool ConsumeDriftTap(int slot)
+        {
+            lock (gate) { bool tap = slots[slot].driftTap; slots[slot].driftTap = false; return tap; }
+        }
+
         // Item presses since the last call (taps shorter than a frame are not lost).
         public int ConsumeItemPresses(int slot)
         {
@@ -295,6 +302,7 @@ namespace KartUnity.Courses
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
+                    s.driftTap = false;
                     s.taken = true; s.lastSeenTicks = clock.ElapsedTicks; s.input = default; s.itemPresses = 0; s.itemHeld = false; s.messages = 0; s.emotes.Clear();
                     return i;
                 }
@@ -394,7 +402,12 @@ namespace KartUnity.Courses
                 if (f.TryGetValue("throttle", out v)) input.throttle = Mathf.Clamp(Num(v), -1f, 1f);
                 else if (f.ContainsKey("accel") || f.ContainsKey("brake"))
                     input.throttle = (f.TryGetValue("accel", out v) && Num(v) > .5f ? 1f : 0f) - (f.TryGetValue("brake", out v) && Num(v) > .5f ? 1f : 0f);
-                if (f.TryGetValue("drift", out v)) input.drift = Num(v) > .5f;
+                if (f.TryGetValue("drift", out v))
+                {
+                    bool held = Num(v) > .5f;
+                    if (held && !input.drift) s.driftTap = true;
+                    input.drift = held;
+                }
                 if (f.TryGetValue("lookback", out v) || f.TryGetValue("lookBack", out v) || f.TryGetValue("look_back", out v)) input.lookback = Num(v) > .5f;
                 if (f.TryGetValue("item", out v))
                 {

@@ -119,7 +119,7 @@ namespace KartUnity.Meadow
                 {
                     float s=R(k,k+1)*len/8;
                     int sign=j%2==0?1:-1;
-                    V p=At(s,R(9.83f,18)*sign);
+                    V p=At(s,(R(9.83f,18)+Courses.HillFork.Extra(s))*sign);
                     if(Distance(p)<9.79f) continue;
                     p.y=Floor(p)-.08f;
                     for(int i=0;i<8;i++)
@@ -143,7 +143,7 @@ namespace KartUnity.Meadow
                 {
                     float s=R(k,k+1)*len/8;
                     int side=j%2==0?-1:1;
-                    V p=At(s,side*R(9.78f,12.49f));
+                    V p=At(s,side*(R(9.78f,12.49f)+Courses.HillFork.Extra(s)));
                     p.y=Floor(p);
                     Stem(grain,p,R(.19f,.43f),j%3==0?pink:cream,-side*Right(s));
                 }

@@ -24,7 +24,7 @@ public static class MeadowAudit
         EditorSceneManager.OpenScene(MenuAuthor.ScenePath);
         var menu=Object.FindFirstObjectByType<MainMenu>();
         Require(menu.coursePreviews.Length==CourseCatalog.Courses.Length && menu.coursePreviews.All(t=>t),"Course cards");
-        foreach(string id in new[]{"course01","course02","course04","course05","course06","course07","course08","course09","course10"})
+        foreach(string id in new[]{"course01","course02","course04","course05","course06","course07","course08","course09","course10","course11"})
         {
             var entry=CourseCatalog.Find(id);
             EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
@@ -32,7 +32,7 @@ public static class MeadowAudit
             var t=race.course;
             Require(t.CourseId==id && Abs(t.Length-entry.lengthMetres)<.01f && entry.scene==t.gameObject.scene.name,"Route "+id);
             Require(t.transform.Find("Grid").childCount==4 && t.transform.Find("Checkpoints").childCount==12,"Grid / gates");
-            Require(race.items.course==t && race.items.pods.Count==(id=="course06" || id=="course10"?16:12) && race.items.pods.All(p=>p.visual),"Pickups");
+            Require(race.items.course==t && race.items.pods.Count==(id=="course06" || id=="course10" || id=="course11"?16:12) && race.items.pods.All(p=>p.visual),"Pickups");
             Require(RenderSettings.skybox && RenderSettings.skybox.shader.name==
                 (id=="course08" || id=="course09"?"KartUnity/Twilight":"KartUnity/Course03 Sky") &&
                 RenderSettings.skybox.shader.isSupported && !ShaderUtil.ShaderHasError(RenderSettings.skybox.shader),"Sky");
@@ -57,7 +57,7 @@ public static class MeadowAudit
             float worst=0;
             // The underside of the bridge is the first surface hit by a two-sided upward probe.
             float ceiling=float.PositiveInfinity;
-            bool underpass=id!="course02" && id!="course09" && id!="course10";
+            bool underpass=id!="course02" && id!="course09" && id!="course10" && id!="course11";
             float crossing=id=="course05"?172:id=="course04"?272:id=="course06"?389f:
                 id=="course07"?223.9f:id=="course08"?43.1f:t.Length*.5f;
             float south=float.PositiveInfinity;
@@ -137,8 +137,12 @@ public static class MeadowAudit
                         !t.transform.Find("Red barns"),"Meadow props");
                 }
             }
+            if(id=="course11")
+                Require(t.Sample(164).y < -5 && t.Sample(432).y>8 && t.Sample(0).y>2,"Island channel and headland");
+            if(id=="course02")
+                Require(Abs(t.Sample(185).y-TravelProfile.For(2).Bed)<.01f,"Moonlit lake");
             if(id=="course04")
-                Require(Abs(t.Sample(0).y-3.6f)<.01f && Abs(t.Sample(135).y)<.01f &&
+                Require(Abs(t.Sample(0).y-3.6f)<.01f && Abs(t.Sample(116).y-TravelProfile.For(4).Bed)<.01f &&
                     Abs(t.Sample(440).y-5.2f)<.01f,"Valley relief");
             if(id=="course05")
             {
@@ -213,7 +217,17 @@ public static class MeadowAudit
                     air=0;
                 }
                 kart.UpdateCamera(1f);
-                maxLift=Max(maxLift,kart.chaseCamera.transform.position.y-kart.transform.position.y);
+                var eye=kart.chaseCamera.transform.position;
+                var lift=eye.y-kart.transform.position.y;
+                if(lift>=2.6f)
+                {
+                    // The camera trails the kart by 4.8 m. At the island's steep entry
+                    // its floor rises above the kart. Only permit clearance over that slope.
+                    bool onSlope=race.cameraFloor.Any(f=>f && f.Raycast(new Ray(eye+V.up,V.down),out var h,2.12f)
+                        && Abs(h.point.y+1.1f-eye.y)<.02f && h.normal.y>.83f && h.normal.y<.97f);
+                    Require(id=="course11" && onSlope && lift<3.2f,"Unexpected camera elevation "+id);
+                }
+                maxLift=Max(maxLift,lift);
                 maxOffset=Max(maxOffset,Abs(kart.Lateral));
                 crossed=Max(crossed,kart.NextCheckpoint-1);
             }
@@ -223,7 +237,7 @@ public static class MeadowAudit
                 Require(landings==3,"Three landings");
                 Debug.Log("AUDIT course10 ledges=3 reverseBlocked=3 minimumWidth=8.4 relief=12");
             }
-            Require(kart.CompletedLaps==1 && crossed==11 && maxOffset<5.3f && maxLift<2.6f,"Drive "+id);
+            Require(kart.CompletedLaps==1 && crossed==11 && maxOffset<5.3f,"Drive "+id);
             Require(kart.BoostCount==(id=="course02"?2:0),"Boost pads "+id);
             Require(hits==5*t.Count && worst<.035f && blocks==0 && cameras==0 && buried==0,"Clearance "+id);
         }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using KartUnity.Audio;
+using Ui=KartUnity.Game.GameUi;
 
 namespace KartUnity.Courses
 {
@@ -170,6 +171,9 @@ namespace KartUnity.Courses
         public void ResetRun()
         {
             ClearCourseEffects();
+            BeginCircuit();
+            RouteRewards=TargetsReached=0;
+            GlideTime = DiveTime = 0;
             glideHeight = lift = waterDepth = bubbleDebt = 0;
             bendLook = crestLook = horizonRoll = 0f;
             Distance = course.Length - 4f;
@@ -205,6 +209,7 @@ namespace KartUnity.Courses
             {
                 phone.TryGetInput(slot, out fromPhone);
                 input = KartSlotInput.Merge(input, fromPhone);
+                input.drift |= phone.ConsumeDriftTap(slot);
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
@@ -317,7 +322,8 @@ namespace KartUnity.Courses
                 driftCharge = 0f;
             }
 
-            float cap = Mathf.Abs(Lateral) > 5.4f ? topSpeed * OffRoadFactor : topSpeed;
+            float asphalt = course.HasFork ? course.HalfWidth(Distance)-.6f : 5.4f;
+            float cap = Mathf.Abs(Lateral) > asphalt ? topSpeed * OffRoadFactor : topSpeed;
             boostRemaining = Mathf.Max(0f, boostRemaining - dt);
             if (Boosting) cap = Mathf.Max(cap, boostCap);
             if (Drifting) cap *= .97f;
@@ -325,8 +331,9 @@ namespace KartUnity.Courses
             if (course.Tour) cap = AdjustForTerrain(cap, ref power, dt);
             if (Submerged)
             {
-                cap *= .90f;
-                if (!Boosting) power *= .75f;
+                bool current = course.Tour && course.Tour.number==2 && CourseChallenges.InCurrent(Distance,Lateral);
+                cap *= current ? 1.12f : .90f;
+                if (!Boosting) power *= current ? 1.28f : .75f;
             }
             if (Clouded && !Rocket) cap *= .65f;
             float target = throttle > 0f ? cap * throttle : throttle < 0f ? -4.5f : 0f;
@@ -367,6 +374,16 @@ namespace KartUnity.Courses
             float maxOffset = course.Fenced(Distance) ? FencedLimit : OffRoadLimit;
             if (course.HasLedges) maxOffset = course.HalfWidth(Distance) - .85f;
             float rawOffset = lateral;
+            if (course.HasFork && HillFork.Active(Distance))
+            {
+                lateral=HillFork.KeepSide(Distance,lateral,Lateral);
+                if(rawOffset!=lateral)
+                {
+                    float into=Vector3.Dot(bumpVelocity,right)*Mathf.Sign(lateral);
+                    if(into<0) bumpVelocity-=right*into*Mathf.Sign(lateral);
+                    Speed=Mathf.MoveTowards(Speed,0,9f*dt);
+                }
+            }
             if (course.Tour) CheckCourse(previousDistance, itemNow, ref lateral);
             if (rawOffset != lateral) position = center + right * lateral;
             if (Mathf.Abs(lateral) > maxOffset)
@@ -397,6 +414,7 @@ namespace KartUnity.Courses
             {
                 Arc(previousDistance, dt, ref position);
                 UpdateTravel(previousDistance, dt, ref position);
+                Challenge(previousDistance,itemNow,press,wasFlying);
                 Trick(wasFlying, press, dt);
             }
             Vector3 normal = course.SurfaceNormal(Distance, lateral);
@@ -732,15 +750,20 @@ namespace KartUnity.Courses
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
                 fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, course.Sample(distance).y + 3.015f - position.y));
             glideHeight = lift = 0;
-            if (course.Tour && course.Tour.number == 8 && distance > SkyTideCourse.Lip)
+            BeginCircuit();
+            furthest=lapStarted?distance:0;
+            passedGates=0;
+            flight=launchHeight=trickTime=0;
+            trick=false;
+            Lateral=Vector3.Dot(position-course.Sample(distance),Vector3.Cross(Vector3.up,course.Forward(distance)).normalized);
+            var route = course.Tour ? course.Tour.Travel : default;
+            if (route.InAirspace(distance))
             {
-                var side = Vector3.Cross(Vector3.up, course.Forward(distance)).normalized;
-                float x = Vector3.Dot(position - course.Sample(distance), side);
-                glideHeight = Mathf.Max(0, position.y - course.SurfaceHeight(distance,x) - .015f);
+                glideHeight = Mathf.Max(0, position.y - course.SurfaceHeight(distance,Lateral) - .015f);
                 if (glideHeight < .05f) glideHeight = 0;
-                lift = Mathf.Clamp(5.2f - 3.55f*(distance-SkyTideCourse.Lip)/Mathf.Max(speed,8),-6,5.2f);
+                lift = Mathf.Clamp(route.Kick - 3.55f*(distance-route.Lip)/Mathf.Max(speed,8),-6,route.Kick);
             }
-            waterDepth = course.Tour && course.Tour.number == 4 ? SkyTideCourse.Depth(distance) : 0;
+            waterDepth = route.Depth(distance,course.Sample(distance).y);
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
@@ -852,7 +875,7 @@ namespace KartUnity.Courses
             if (LapStarted) Timer += dt;
             if (previous > .85f * course.Length && current < .15f * course.Length)
             {
-                if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
+                if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
                 Timer = 0f; LapStarted = true; NextCheckpoint = 1;
                 return;
             }
@@ -921,7 +944,12 @@ namespace KartUnity.Courses
                     look += side * bendLook * 1.64f + Vector3.up * crestLook * 2.42f;
                 }
             }
-            if (course.Tour && course.Tour.number == 4)
+            if (course.Tour && course.Tour.number==3)
+            {
+                if (!diveLens) diveLens = chaseCamera.GetComponent<TourLens>();
+                if (diveLens) diveLens.SetTreasure(course.Tour,TreasureAge,stamps);
+            }
+            if (course.Tour && course.Tour.Travel.Water)
             {
                 if (!diveLens) diveLens = chaseCamera.GetComponent<TourLens>();
                 if (diveLens) diveLens.immersion = Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,3.2f,waterDepth));
@@ -969,7 +997,6 @@ namespace KartUnity.Courses
         }
 
         // ------------------------------------------------------------------ HUD
-        GUIStyle big, small, center, title, banner, flashStyle;
         public bool showHelp = true;
         string flashText; Color flashColor, hitColor; float flashUntil, flashLength = 1.2f, hitUntil;
 
@@ -977,119 +1004,187 @@ namespace KartUnity.Courses
         public void Flash(string text, Color color) => Flash(text, color, 1.2f);
         public void Flash(string text, Color color, float seconds) { flashText = text; flashColor = color; flashLength = seconds; flashUntil = Time.time + seconds; }
 
+        // All sizes below live in a single camera's viewport. Split-screen prompts and
+        // course progress belong to the local kart, just like its inventory.
+        bool manualHelp;
+        Texture2D courseBadge;
+        static readonly Color PanelInk = new Color(.055f,.118f,.208f,.83f);
+        static readonly Color PanelLight = new Color(.78f,.91f,1);
+        static readonly Color Foam = new Color(.54f,.94f,1);
+        static readonly Color Silk = new Color(1,.72f,.88f);
+        const TextAnchor Middle=TextAnchor.MiddleCenter, Right=TextAnchor.MiddleRight;
+
         protected void OnGUI()
         {
-            if (!showHud) return;
-            if (big == null)
+            if(!showHud || !course) return;
+            bool open=!compactHud && showHelp && (manualHelp || !LapStarted);
+            if(!compactHud && Event.current.type==EventType.KeyDown && Event.current.keyCode==KeyCode.F1)
             {
-                var font = KartUnity.Game.GameUi.Font;   // Korean-capable OS font
-                big = new GUIStyle(GUI.skin.label) { font = font, fontSize = 22, fontStyle = FontStyle.Bold };
-                small = new GUIStyle(GUI.skin.label) { font = font, fontSize = 13 };
-                center = new GUIStyle(GUI.skin.label) { font = font, fontSize = 15, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                title = new GUIStyle(GUI.skin.label) { font = font, fontSize = 12, alignment = TextAnchor.MiddleCenter };
-                banner = new GUIStyle(GUI.skin.label) { font = font, fontSize = 34, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-                flashStyle = new GUIStyle(banner) { fontSize = 40 };
+                showHelp=open=!open;
+                manualHelp=true;
             }
-            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F1) showHelp = !showHelp;
-            GUI.depth = 2;
-            // The HUD lives inside this kart's camera viewport, so split screen gives every slot its own.
-            Rect view = chaseCamera ? chaseCamera.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
-            GUI.BeginGroup(new Rect(view.x, Screen.height - view.yMax, view.width, view.height));
-            float W = view.width, H = view.height;
-            var prev = GUI.color;
-
-            // Hit tint over the whole view.
-            if (Time.time < hitUntil)
+            Rect view=chaseCamera ? chaseCamera.pixelRect : new Rect(0,0,Screen.width,Screen.height);
+            if(view.width<1 || view.height<1) return;
+            float scale=compactHud?Mathf.Min(view.width/770f,view.height/415f):Mathf.Min(view.width/1280f,view.height/720f);
+            scale=Mathf.Clamp(scale,Mathf.Min(view.width/842f,.79f),2.7f);
+            float w=view.width/scale,h=view.height/scale;
+            var matrix=GUI.matrix;
+            var colour=GUI.color;
+            int depth=GUI.depth;
+            GUI.depth=2;
+            GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            GUI.BeginGroup(new Rect(view.x/scale,(Screen.height-view.yMax)/scale,w,h));
+            try
             {
-                GUI.color = new Color(hitColor.r, hitColor.g, hitColor.b, .32f * (hitUntil - Time.time) / .35f);
-                GUI.DrawTexture(new Rect(0, 0, W, H), Texture2D.whiteTexture);
-                GUI.color = prev;
-            }
-            if (!string.IsNullOrEmpty(slotLabel))
-            {
-                var tag = KartUnity.Game.KartRoster.SlotColors[(slot - 1 + 4) % 4];
-                GUI.color = tag; GUI.DrawTexture(new Rect(0, 0, W, 4), Texture2D.whiteTexture); GUI.color = prev;
-                GUI.Label(new Rect(W - 120, H - 44, 108, 40), slotLabel, banner);
-            }
-            GUI.Box(new Rect(18, 18, 250, 96), "");
-            GUI.Label(new Rect(30, 22, 230, 30), $"{Mathf.RoundToInt(Mathf.Abs(Speed) * 3.6f)} km/h", big);
-            GUI.Label(new Rect(30, 52, 230, 20), $"랩 {Timer:0.00}초" + (CompletedLaps > 0 ? $"   지난 랩 {LastLap:0.00}초" : ""), small);
-            GUI.Label(new Rect(30, 72, 230, 20), LapStarted ? $"체크포인트 {NextCheckpoint - 1} / {CheckpointCount - 1}   완주 {CompletedLaps}바퀴" : "출발선을 지나세요", small);
-            GUI.Label(new Rect(30, 92, 230, 20), StatusLine(), small);
-
-            // Slipstream gauge under the speed box.
-            if (slipCharge > .02f || Drafting)
-            {
-                GUI.color = new Color(1, 1, 1, .8f); GUI.DrawTexture(new Rect(18, 118, 250, 8), Texture2D.whiteTexture);
-                GUI.color = new Color(.45f, .8f, 1f); GUI.DrawTexture(new Rect(19, 119, 248 * Mathf.Clamp01(slipCharge / SlipNeed), 6), Texture2D.whiteTexture);
-                GUI.color = prev;
-            }
-
-            // Minimap on the left: under the speed box (the standings board takes the top right); in split screen at the
-            // bottom left, clear of the race banner in the middle of a narrow view.
-            float map = Mathf.Clamp(H * .26f, 100f, 200f);
-            Course03Minimap.Draw(new Rect(18, compactHud ? H - map - 36f : 134f, map, map), course, this, items ? items.BalloonPositions : null);
-
-            // Item box, top centre.
-            float bx = compactHud ? W - 128f : W / 2f - 55f;   // split screen: item box top right, clear of the speed box
-            GUI.Box(new Rect(bx, 16, 110, 74), "");
-            GUI.Label(new Rect(bx, 18, 110, 18), "아이템", title);
-            int shown = Rolling ? 1 + (int)(Time.unscaledTime * 12f) % (ItemNames.Length - 1) : (int)CurrentItem;
-            string name = !Rolling && CurrentItem == Course03Item.TripleDash ? $"대시 ×{dashCharges}" : ItemNames[shown];
-            GUI.color = Rolling ? new Color(1, 1, 1, .7f) : ItemColors[shown];
-            GUI.Label(new Rect(bx, 38, 110, 30), name, center);
-            GUI.color = prev;
-            if (ShieldTime > 0f) GUI.Label(new Rect(bx, 66, 110, 20), $"버블 {ShieldTime:0.0}초", title);
-            else if (Rocket) GUI.Label(new Rect(bx, 66, 110, 20), $"로켓 {rocketRemaining:0.0}초", title);
-
-            if (!string.IsNullOrEmpty(raceBanner)) GUI.Label(new Rect(W / 2f - 260, compactHud ? 120 : 96, 520, 48), raceBanner, banner);
-
-            // Flash message in the middle of the view.
-            if (flashText != null && Time.time < flashUntil)
-            {
-                float left = (flashUntil - Time.time) / flashLength;
-                float pop = 1f + .25f * Mathf.Clamp01((left - .85f) / .15f);
-                var c = flashColor; c.a = Mathf.Clamp01(left * 2.5f);
-                flashStyle.fontSize = Mathf.RoundToInt((compactHud ? 28 : 40) * pop);
-                float fy = compactHud ? Mathf.Max(H * .3f, 176f) : H * .3f;   // split screen: below the race banner
-                GUI.color = new Color(0, 0, 0, c.a * .55f);
-                GUI.Label(new Rect(W / 2f - 300 + 2, fy + 3, 600, 64), flashText, flashStyle);
-                GUI.color = c;
-                GUI.Label(new Rect(W / 2f - 300, fy, 600, 64), flashText, flashStyle);
-                GUI.color = prev;
-            }
-
-            // Drift charge bar.
-            if (Drifting)
-            {
-                float w = 220f, x = W / 2f - w / 2f, y = H - 54f;
-                GUI.Box(new Rect(x, y, w, 16), "");
-                GUI.color = TierColor[Mathf.Max(1, DriftTier)];
-                GUI.DrawTexture(new Rect(x + 2, y + 2, (w - 4) * Mathf.Clamp01(driftCharge / 2.6f), 12), Texture2D.whiteTexture);
-                GUI.color = prev;
-            }
-
-            // Phone controller: QR until a phone drives this slot.
-            if (phone && phone.Running)
-            {
-                if (!PhoneDriving && compactHud) GUI.Label(new Rect(22, H - 30, 300, 20), keys == KeyScheme.ArrowKeys ? "방향키 · 오른쪽 Shift 드리프트" : keys == KeyScheme.LeftKeys ? "WASD · Space 드리프트" : $"P{slot} 휴대폰 대기 중", small);
-                else if (!PhoneDriving && phone.Qr)
+                GUI.color=Color.white;
+                if(Time.time<hitUntil)
+                    Ui.Fill(new Rect(0,0,w,h),new Color(hitColor.r,hitColor.g,hitColor.b,.32f*(hitUntil-Time.time)/.35f));
+                if(!string.IsNullOrEmpty(slotLabel))
                 {
-                    GUI.Box(new Rect(18, H - 240, 236, 222), "");
-                    GUI.DrawTexture(new Rect(26, H - 232, 140, 140), phone.Qr);
-                    GUI.Label(new Rect(26, H - 88, 226, 66), $"같은 와이파이의 휴대폰으로 찍기\n{phone.Address}" + (phone.Address.StartsWith("https") ? "\n경고 화면: 고급 > 계속" : ""), small);
+                    var tag=KartUnity.Game.KartRoster.SlotColors[(slot-1+4)%4];
+                    Ui.Fill(new Rect(0,0,w,4),tag);
+                    Ui.Fill(new Rect(w-102,h-44,86,30),PanelInk,14);
+                    Ui.Text(new Rect(w-102,h-44,86,30),slotLabel,17,tag,true,Middle);
                 }
-                else if (PhoneDriving) GUI.Label(new Rect(22, H - 30, 260, 20), $"휴대폰 연결됨  P{slot}", small);
+                Instruments(w,h,open);
+                Feedback(w,h);
+                Assistance(w,h,open);
             }
-            else if (phone && phone.Error != null) GUI.Label(new Rect(22, H - 30, 420, 20), "휴대폰 컨트롤러 꺼짐: " + phone.Error, small);
-
-            if (showHelp && !compactHud)
+            finally
             {
-                const string help = "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트\nE, Ctrl   아이템\nC, Q   뒤 보기\nR 리셋   Esc 일시정지   F1 도움말\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기";
-                GUI.Box(new Rect(W - 296, H - 178, 278, 160), "");
-                GUI.Label(new Rect(W - 286, H - 172, 266, 155), help, small);
+                GUI.EndGroup();
+                GUI.matrix=matrix;
+                GUI.color=colour;
+                GUI.depth=depth;
             }
-            GUI.EndGroup();
+        }
+
+        void Instruments(float w,float h,bool open)
+        {
+            const float x=16,y=16;
+            bool narrow=compactHud || w<1040;
+            float width=narrow?211:240;
+            float height=narrow?75:99;
+            var accent=Gliding?Silk:Submerged?Foam:Ui.Mint;
+            Ui.Fill(new Rect(x,y,width,height),PanelInk,16);
+            if(!courseBadge) courseBadge=Resources.Load<Texture2D>("Symbols/"+course.CourseId);
+            if(courseBadge) GUI.DrawTexture(new Rect(x+10,y+10,32,32),courseBadge,ScaleMode.ScaleToFit);
+            Ui.Text(new Rect(x+(narrow?46:50),y+6,width-84,39),$"{Mathf.RoundToInt(Mathf.Abs(Speed)*3.6f)} km/h",narrow?17:22,Color.white,true);
+            Ui.Text(new Rect(x+width-88,y+10,75,30),Timer.ToString("0.00")+"초",narrow?12:14,accent,true,Right);
+            string status=StatusLine();
+            if(!narrow)
+            {
+                string gate=LapStarted?$"체크포인트  {NextCheckpoint-1} / {CheckpointCount-1}":"출발선을 지나세요";
+                Ui.Text(new Rect(x+13,y+47,width-22,18),gate,13,PanelLight,true);
+                if(CompletedLaps>0) Ui.Text(new Rect(x+width-106,y+47,92,18),$"지난 {LastLap:0.00}초",12,PanelLight,false,Right);
+            }
+            if(string.IsNullOrEmpty(status))
+                status=narrow ? $"체크포인트  {NextCheckpoint-1} / {CheckpointCount-1}" : KartUnity.Game.CourseCatalog.Find(course.CourseId)?.name;
+            Ui.Text(new Rect(x+13,y+height-31,width-26,23),status??"",15,accent,true);
+            if(slipCharge>.02f || Drafting)
+            {
+                Ui.Fill(new Rect(x,y+height+4,width,7),PanelInk,4);
+                Ui.Fill(new Rect(x+1,y+height+5,(width-2)*Mathf.Clamp01(slipCharge/SlipNeed),5),Foam,3);
+            }
+            float map=compactHud?Mathf.Clamp(h*.265f,92,130):Mathf.Clamp(h*.238f,116,188);
+            if(!open || h>map+height+295)
+                Course03Minimap.Draw(new Rect(x,compactHud?h-map-48:y+height+17,map,map),course,this,items?items.BalloonPositions:null);
+
+            bool count=!string.IsNullOrEmpty(raceBanner) && raceClock<1;
+            bool place=!count && !string.IsNullOrEmpty(raceBanner);
+            float cx=w*.5f, boxW=narrow?104:122, rankW=narrow?165:203;
+            float bx=cx-boxW*.5f+(place?rankW*.5f+4:0);
+            if(place)
+            {
+                var r=new Rect(bx-rankW-8,y,rankW,57);
+                Ui.Fill(r,PanelInk,15);
+                Ui.Text(r,raceBanner,narrow?14:17,Color.white,true,Middle);
+            }
+            else if(count)
+            {
+                var r=new Rect(cx-75,Mathf.Max(82,h*.223f),150,71);
+                Ui.Fill(r,PanelInk,26);
+                Ui.Text(r,raceBanner,40,Ui.Sun,true,Middle);
+            }
+            Ui.Fill(new Rect(bx,y,boxW,57),PanelInk,15);
+            int i=Rolling ? 1+(int)(Time.unscaledTime*12f)%(ItemNames.Length-1):(int)CurrentItem;
+            string label=ShieldTime>0?$"버블  {ShieldTime:0.0}초":Rocket?$"로켓  {rocketRemaining:0.0}초":"아이템";
+            string item=!Rolling && CurrentItem==Course03Item.TripleDash?$"대시 ×{dashCharges}":ItemNames[i];
+            Ui.Text(new Rect(bx,y+3,boxW,21),label,13,PanelLight,false,Middle);
+            Ui.Text(new Rect(bx,y+20,boxW,32),item,17,ItemColors[i],true,Middle);
+        }
+
+        void Feedback(float w,float h)
+        {
+            float cx=w*.5f;
+            bool narrow=w<1040 || compactHud;
+            string tip=Spinning || Stalled || Slowed ? null : CourseHint();
+            if(tip!=null)
+            {
+                var tint=Submerged?Foam:Gliding?Silk:Ui.Sun;
+                float width=narrow?268:324;
+                float y=narrow?83:88;
+                var bounds=new Rect(cx-width*.5f,y,width,36);
+                Ui.Fill(bounds,PanelInk,18);
+                Ui.Text(bounds,tip,narrow?15:17,tint,true,Middle);
+                if(course.Tour.number==2)
+                {
+                    float t=Mathf.Clamp01(currentMetres/CourseChallenges.CurrentGoal);
+                    Ui.Fill(new Rect(bounds.x+15,bounds.yMax-3,(width-30)*t,4),Foam,2);
+                }
+            }
+            if(flashText!=null && Time.time<flashUntil && (raceClock>=1 || LapStarted || !frozen))
+            {
+                float left=(flashUntil-Time.time)/Mathf.Max(.01f,flashLength);
+                float pop=1+.10f*Mathf.Clamp01((left-.85f)/.15f);
+                int font=Mathf.RoundToInt((narrow?19:24)*pop);
+                float width=Mathf.Min(w-28,Mathf.Max(158,flashText.Length*font*.93f+46));
+                float fy=(tip==null?85:129)-6*Mathf.Clamp01((left-.85f)/.15f);
+                if(raceClock<1) fy=h*.223f+76;
+                var area=new Rect(cx-width*.5f,fy,width,narrow?38:44);
+                GUI.color=new Color(1,1,1,Mathf.Clamp01(left*3));
+                Ui.Fill(area,PanelInk,19);
+                Ui.Text(area,flashText,font,Color.Lerp(flashColor,Color.white,.28f),true,Middle);
+                GUI.color=Color.white;
+            }
+            if(Drifting)
+            {
+                Ui.Fill(new Rect(cx-112,h-43,224,14),PanelInk,7);
+                float charge=Mathf.Clamp01(driftCharge/2.6f);
+                Ui.Fill(new Rect(cx-109,h-40,218*charge,8),TierColor[Mathf.Max(1,DriftTier)],4);
+                for(int i=1;i<=2;i++)
+                    Ui.Fill(new Rect(cx-110+218*(i*.8f/2.6f),h-42,2,12),Color.white,1);
+            }
+        }
+
+        void Assistance(float w,float h,bool open)
+        {
+            const string help="W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템\nC, Q   뒤 보기\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기";
+            if(compactHud)
+            {
+                string text=PhoneDriving?$"휴대폰  P{slot}":keys==KeyScheme.ArrowKeys?"방향키 · 오른쪽 Shift":keys==KeyScheme.LeftKeys?"WASD · Space":$"P{slot} 휴대폰 연결 대기";
+                Ui.Fill(new Rect(16,h-38,165,26),PanelInk,13);
+                Ui.Text(new Rect(16,h-38,165,26),text,13,Color.white,true,Middle);
+                return;
+            }
+            if(open)
+            {
+                Ui.Fill(new Rect(w-316,h-224,300,208),PanelInk,15);
+                Ui.Text(new Rect(w-302,h-215,278,198),help,14,Color.white);
+                if(phone && phone.Running && !PhoneDriving && phone.Qr)
+                {
+                    Ui.Fill(new Rect(16,h-281,248,221),PanelInk,16);
+                    GUI.DrawTexture(new Rect(68,h-271,144,144),phone.Qr);
+                    Ui.Text(new Rect(24,h-126,232,63),"같은 Wi-Fi의 휴대폰으로 연결\n"+phone.Address,13,Color.white,false,Middle);
+                }
+            }
+            string status=phone && phone.Error!=null?"휴대폰 연결 불가":PhoneDriving?$"휴대폰 P{slot} 연결됨":"휴대폰 연결";
+            string hint=open?"F1    접기":"F1    조작법 · "+status;
+            if(Ui.Button(new Rect(16,h-48,open?108:221,32),hint,PanelInk,Color.white,13,true,16))
+            {
+                showHelp=!open;
+                manualHelp=true;
+            }
         }
 
         string StatusLine() =>

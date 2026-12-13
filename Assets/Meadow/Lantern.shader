@@ -1,5 +1,11 @@
 Shader "KartUnity/Lantern"
 {
+    Properties
+    {
+        _BounceField ("Lamp and quartz", 3D) = "black" {}
+        _FieldOrigin ("Origin",Vector)=(0,0,0,0)
+        _FieldExtent ("Extent",Vector)=(1,1,1,0)
+    }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
@@ -12,9 +18,13 @@ Shader "KartUnity/Lantern"
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
+            #include "Assets/Tour/Storybook.cginc"
+            #include "Assets/Tour/TourClock.cginc"
             #pragma target 4.0
+            sampler3D _BounceField;
+            float3 _FieldOrigin, _FieldExtent;
             struct Input { float4 vertex:POSITION; float3 normal:NORMAL; float4 color:COLOR;
-                float2 lane:TEXCOORD0; float3 lampA:TEXCOORD1; float3 lampB:TEXCOORD2; };
+                float2 lane:TEXCOORD0; float3 lampA:TEXCOORD1; float3 lampB:TEXCOORD2; float4 ore:TEXCOORD3; float4 nextOre:TEXCOORD4; };
             struct Output
             {
                 float4 pos:SV_POSITION;
@@ -24,6 +34,8 @@ Shader "KartUnity/Lantern"
                 nointerpolation float3 lampA:TEXCOORD2;
                 nointerpolation float3 lampB:TEXCOORD3;
                 float2 lane:TEXCOORD5;
+                nointerpolation float4 ore:TEXCOORD6;
+                nointerpolation float4 nextOre:TEXCOORD7;
                 SHADOW_COORDS(4)
             };
             Output vert(Input v)
@@ -35,9 +47,32 @@ Shader "KartUnity/Lantern"
                 o.lane=v.lane;
                 o.lampA=v.lampA;
                 o.lampB=v.lampB;
+                o.ore=v.ore;
+                o.nextOre=v.nextOre;
                 o.pos=UnityObjectToClipPos(v.vertex);
                 TRANSFER_SHADOW(o);
                 return o;
+            }
+
+            // A brushed, damp stone reflection. The lobe is broad along the line
+            // of sight, broken by tiny pits, and remains fixed to the road.
+            float Gleam(float3 delta, float3 n, float3 v, float rough)
+            {
+                float3 h=normalize(normalize(delta)+v);
+                float groove=dot(h,cross(n,v));
+                float error=1-saturate(dot(h,n))+groove*groove*3.1;
+                return exp2(-error*lerp(18,52,rough));
+            }
+
+            float3 Deposit(float4 source)
+            {
+                return lerp(float3(.15,.88,.81),float3(.78,.39,.91),source.w);
+            }
+
+            float Reflection(float3 d,float3 n,float3 v,float rough)
+            {
+                float light=1-smoothstep(4.5,11.65,length(d));
+                return Gleam(d,n,v,rough)*light;
             }
 
             fixed4 frag(Output i):SV_Target
@@ -45,57 +80,73 @@ Shader "KartUnity/Lantern"
                 float3 n=normalize(i.normal);
                 float3 p=i.world;
                 float3 da=p-i.lampA, db=p-i.lampB;
-                float3 lamp=dot(da,da)<dot(db,db)?i.lampA:i.lampB;
-                float3 d=p-lamp;
+                half4 light=tex3D(_BounceField,(p-_FieldOrigin)/_FieldExtent);
+                float3 ore=i.ore.xyz-p;
+                float3 v=normalize(_WorldSpaceCameraPos-p);
                 float tag=round(i.paint.a*255);
                 float3 paint=i.paint.rgb;
-                float flicker=.97+.03*sin(_Time.y*3.2+lamp.x*.77);
-                float r=length(d*float3(.79,1.1,.79));
-                float pool=1-smoothstep(1.1,10.9,r);
-                float core=1-smoothstep(1.45,5.6,r);
-                float paper=saturate(1-length(fwidth(p))*3);
-                float brush=sin(p.x*2.6+p.z*4.4+sin(p.y*4.2))*sin(p.z*2.7+p.y*2.1+sin(p.x))*paper;
-                float facet=smoothstep(-.35,-.27,dot(n,float3(.4,.64,-.22)));
-                float3 col=paint*lerp(float3(.43,.47,.67),float3(.77,.79,.93),facet);
-                if(tag==31)
+                float flicker=.976+.024*sin(TourSeconds()*3.2+p.x*.23);
+                float pool=light.r;
+                float core=light.g;
+                float3 cyan=Deposit(i.ore);
+                float3 next=i.nextOre.xyz-p;
+                float3 spill=light.b*float3(.15,.84,.81)+light.a*float3(.78,.39,.91);
+                float3 honey=float3(1,.543,.184)*flicker;
+                float shadow=SHADOW_ATTENUATION(i);
+                float fade=1-smoothstep(10,44,distance(_WorldSpaceCameraPos,p));
+                float2 uv=p.xz+p.y*float2(.87,.64);
+                float wash=Dab(uv*.45);
+                float facet=smoothstep(-.55,.77,dot(n,float3(.55,.75,-.37)));
+                float3 col=paint*lerp(float3(.47,.48,.62),float3(.91,.86,.89),facet);
+                if(tag==31 || tag==32)
                 {
-                    col*=lerp(1,.46,smoothstep(4,14,p.y));
-                    col+=.011*brush;
-                    float vein=p.y+.27*sin(.7*p.x)+.55*sin(.42*p.z);
-                    col*=lerp(.87,1,smoothstep(.9,1.04,vein+3.4));
-                    float edge=1-smoothstep(4.85,5.19,r+.1*brush);
-                    col+=edge*float3(.131,.071,.012);
+                    // Bands curl around the walls and soften at their bases.
+                    float fine=Dab(uv*2.61);
+                    float vein=p.y*.36+.097*p.x-.066*p.z+.32*wash+.054*fine;
+                    float shelf=Dab(float2(vein*2.32,uv.x*.234));
+                    float seam=1-smoothstep(.012,.088+fwidth(vein),abs(frac(vein)-.46));
+                    float ink=saturate(.22*facet+.47*wash+.43*shelf);
+                    col=lerp(float3(.092,.081,.167),float3(.331,.346,.447),ink);
+                    col*=.84+.34*dot(paint,float3(.28,.60,.12));
+                    col+=(fine-.5)*.047*fade-.029*seam;
+                    col*=lerp(1,.41,smoothstep(3,14,p.y));
+                    if(tag==32) col*=float3(.83,.89,.94)*(.64+.53*wash);
+                    float top=pow(saturate(1-abs(dot(n,v))),3);
+                    col+=spill*(.24+.21*wash+.18*top);
+                    col+=honey*(.25+.16*wash)*pool;
                 }
                 if(tag==215)
                 {
-                    col=paint*float3(.73,.77,.93)+.012*brush;
-                    col+=float3(.14,.065,.01)*pow(pool,2);
+                    // Keep the driving line lighter than the surrounding violet slate.
+                    float2 lane=i.lane;
+                    float side=abs(lane.y);
+                    float brush=Dab(lane*float2(.16,1.84));
+                    float stipple=(Dab(p.xz*17)-.5)*saturate(1-length(fwidth(p.xz))*3);
+                    float rough=.21*wash+.47*Dab(lane*float2(2.6,.93))+.32*brush;
+                    float shoulder=smoothstep(3.91,5.38,side);
+                    float wear=smoothstep(.62,.89,.5+.5*sin(side*3.31+brush*.72));
+                    col=lerp(float3(.249,.229,.318),float3(.361,.363,.463),rough);
+                    col+=stipple*.081+(wash-.5)*.043;
+                    col*=1-.12*shoulder-.075*wear*brush;
+                    float fresnel=pow(1-saturate(dot(n,v)),3);
+                    float wet=.42+.58*smoothstep(.25,.69,rough);
+                    float bright=Reflection(-da,n,v,rough)+Reflection(-db,n,v,rough);
+                    float3 blue=cyan*Reflection(ore,n,v,rough)+Deposit(i.nextOre)*Reflection(next,n,v,rough);
+                    col+=honey*(bright*.72*wet+pool*.169);
+                    col+=blue*.87*wet+spill*.31+float3(.028,.053,.075)*fresnel;
+                    float studs=pow(saturate(.5+.5*cos(lane.x*2.41)),4);
+                    col+=honey*shoulder*(.033+.16*studs)*wet;
+                    col*=lerp(float3(.846,.833,.871),1,shadow);
                 }
-                if(tag==215 || tag==31)
+                else
                 {
-                    float3 v=normalize(_WorldSpaceCameraPos-p);
-                    float seam=.5+.5*cos(p.x*.64+sin(p.z*.68)+.36*p.y);
-                    float tide=pow(saturate(.5+.5*sin(p.z*.88+1.42*seam+_Time.y)),4);
-                    float glint=pow(1-saturate(dot(v,n)),3);
-                    if(tag==215)
-                    {
-                        col*=float3(.47,.62,.82);
-                        col+=float3(.03,.25,.33)*glint*(.25+.75*tide);
-                        col+=float3(.41,.22,.03)*pool*saturate(.6+.5*brush)*glint;
-                        col+=float3(.03,.19,.24)*smoothstep(3.1,5.35,abs(i.lane.y))*(.5+.5*tide);
-                    }
-                    else
-                    {
-                        col*=float3(.53,.68,.93);
-                        col+=float3(.026,.18,.19)*seam*tide;
-                    }
+                    col+=paint*(honey*pool*.67+spill*.45);
+                    col+=honey*.324*core;
+                    col*=lerp(float3(.72,.71,.81),1,shadow);
                 }
-                col+=paint*float3(.68,.36,.06)*pool*flicker;
-                col+=float3(.29,.16,.03)*core*flicker;
-                col*=lerp(float3(.60,.63,.72),1,SHADOW_ATTENUATION(i));
                 if(tag==60 || (paint.r>.99 && paint.g>.94 && paint.b<.66))
-                    col=paint*1.1+float3(.22,.09,.008)*flicker;
-                if(tag==255 && paint.r>.92 && paint.g>.73) col=max(col,paint*.86);
+                    col=paint*1.06+float3(.18,.058,.006)*flicker;
+                if(tag==255 && paint.r>.92 && paint.g>.73) col=max(col,paint*.82);
                 #ifndef UNITY_COLORSPACE_GAMMA
                 col=GammaToLinearSpace(col);
                 #endif

@@ -41,16 +41,17 @@ namespace KartUnity.Game
 
         static string DrivingTip(string course) => course switch
         {
-            "course01" => "풍차 쪽 잔디를 가로지를 때 부스트를 쓰세요.",
-            "course02" => "마지막 굽이에서 연꽃을 따라가면 아이템을 얻어요.",
-            "course03" => "낙엽 위에서 드리프트하면 더 빨리 충전돼요.",
-            "course04" => "오른쪽 점프대에서 뜬 직후 드리프트 키를 누르세요.",
-            "course05" => "노란 점선 앞에서 바위가 지나가는 쪽을 살피세요.",
-            "course06" => "꽃길을 따라 좌우로 움직이면 아이템을 만나요.",
-            "course07" => "등롱이 돌 때는 왼쪽으로 비켜 가세요.",
-            "course08" => "별 아래 파란 선을 통과할 때마다 가속해요.",
-            "course09" => "내리막에선 평소보다 먼저 코너를 준비하세요.",
-            "course10" => "턱에서 뛰어내린 직후 드리프트 키를 누르세요.",
+            "course01" => "오른쪽 편지를 받아 왼쪽 우체통에 배달하세요.",
+            "course02" => "물속에서 파란 물살을 29m 이상 따라가면 가속해요.",
+            "course03" => "두 곳의 단풍길에서 드리프트해 열쇠를 모으세요.",
+            "course04" => "개울에 잠수하면 오른쪽 비눗방울로 보호막을 얻어요.",
+            "course05" => "움직이는 바위 옆을 아슬아슬하게 지나가면 가속해요.",
+            "course06" => "오른쪽에서 활공하거나 왼쪽 아이템을 노려 보세요.",
+            "course07" => "건반을 지날 때마다 드리프트 키를 한 번씩 누르세요.",
+            "course08" => "활공 중 오른쪽, 왼쪽 순서로 별 고리를 통과하세요.",
+            "course09" => "오른쪽 데크는 바람개비, 왼쪽 길은 아이템이 있어요.",
+            "course10" => "세 번의 낙하마다 뜨자마자 드리프트 키를 누르세요.",
+            "course11" => "물속 진주를 챙긴 뒤 하늘의 조개 고리를 통과하세요.",
             _ => ""
         };
 
@@ -316,7 +317,7 @@ namespace KartUnity.Game
 
         void DrawControls()
         {
-            var r = new Rect(240, 110, 800, 500);
+            var r = new Rect(240, 95, 800, 530);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), new Color(0, 0, 0, .35f));
             GameUi.Fill(r, Color.white, 22);
             GameUi.Text(new Rect(r.x + 30, r.y + 20, 400, 40), "조작법", 26, GameUi.Ink, true);
@@ -324,7 +325,7 @@ namespace KartUnity.Game
             {
                 { "가속 / 브레이크·후진", "W, ↑ / S, ↓", "A / B, X (RT / LT)", "가속 페달 / 브레이크 페달" },
                 { "조향", "A, D, ←, →", "왼쪽 스틱", "기울이기, 핸들 드래그, ◀ ▶" },
-                { "드리프트", "Space, Shift", "RB", "드리프트 버튼" },
+                { "드리프트 · 공중 액션", "Space, Shift", "RB", "드리프트 버튼" },
                 { "아이템", "E, Ctrl", "LB", "아이템 버튼" },
                 { "뒤 보기", "C, Q", "Y", "뒤 보기 버튼" },
                 { "일시정지 · 메뉴", "Esc", "Start", "—" },
@@ -334,8 +335,9 @@ namespace KartUnity.Game
             for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 76, 220, 26), head[c], 14, GameUi.Muted, true);
             for (int i = 0; i < rows.GetLength(0); i++)
                 for (int c = 0; c < 4; c++) GameUi.Text(new Rect(r.x + cols[c], r.y + 110 + i * 46, 230, 30), rows[i, c], 15, GameUi.Ink, c == 0);
-            GameUi.Text(new Rect(r.x + 30, r.yMax - 80, 740, 24), "드리프트: 꺾으며 누르다 떼면 부스트 · 출발 대시: GO 직전에 가속 (너무 이르면 헛바퀴) · 슬립스트림: 앞 카트 뒤 1초", 13, GameUi.Muted);
-            GameUi.Text(new Rect(r.x + 30, r.yMax - 52, 740, 24), "아이템: 대시 · 버블 · 꿀 · 물풍선 · 로켓 사탕 · 먹구름 · 트리플 대시 — 뒤처질수록 강한 아이템", 13, GameUi.Muted);
+            GameUi.Text(new Rect(r.x + 30, r.yMax - 108, 740, 24), "코너에서 드리프트를 모았다가 떼면 가속 · GO 직전에 가속하면 출발 대시 · 앞 카트 뒤 1초면 슬립스트림", 13, GameUi.Muted);
+            GameUi.Text(new Rect(r.x + 30, r.yMax - 80, 740, 24), "날개 발판과 물속에서 장비가 자동으로 펼쳐져요. 점프나 낙하 직후 드리프트를 한 번 누르면 착지할 때 가속해요.", 13, GameUi.Ink, true);
+            GameUi.Text(new Rect(r.x + 30, r.yMax - 52, 740, 24), "대시 · 버블 · 꿀 · 물풍선 · 로켓 사탕 · 먹구름 · 트리플 대시    뒤처질수록 강한 아이템이 나와요.", 13, GameUi.Muted);
             if (GameUi.Button(new Rect(r.xMax - 130, r.y + 22, 100, 34), "닫기", GameUi.Ink, Color.white, 15)) { showControls = false; KartAudio.PlayUiBack(); }
         }
     }

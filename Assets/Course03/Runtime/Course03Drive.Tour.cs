@@ -125,14 +125,16 @@ namespace KartUnity.Courses
                 }
                 return;
             }
-            if(wasFlying && trick && !Spinning && Speed>0)
+            if(!wasFlying) return;
+            bool clean=trick && !Spinning && Speed>0;
+            if(clean)
             {
                 CleanLandings++;
                 Boost(.4f,topSpeed*.2f,4f);
                 fovKick=Max(fovKick,4);
                 if(humanInput)
                 {
-                    Flash("착지 부스트!",StarColor,.65f);
+                    if(forestChain!=3 && flashUntil<=Time.time) Flash("착지 부스트!",StarColor,.65f);
                     KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
                 }
             }

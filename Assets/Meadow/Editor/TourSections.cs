@@ -49,8 +49,19 @@ namespace KartUnity.Meadow
                     for(int i=0;i<90;i++)
                     {
                         float s=67+i*.68f;
-                        m.Face(P(s,-5.36f,.022f),P(s+.659f,-5.36f,.022f),P(s+.659f,5.36f,.022f),P(s,5.36f,.022f),
-                            i%4==0?0xCE8851:i%2==0?0xD9935A:0xE8A368);
+                        m.finish=211;
+                        m.Face(P(s,-5.36f,.015f),P(s+.659f,-5.36f,.015f),P(s+.659f,5.36f,.015f),P(s,5.36f,.015f),
+                            i%4==0?0x885D4A:i%2==0?0x976354:0xA47055);
+                        m.finish=255;
+                        foreach(int sign in new[]{-1,1})
+                        {
+                            float edge=sign*5.19f,inner=sign*4.78f;
+                            m.Face(P(s,inner,.022f),P(s+.679f,inner,.022f),P(s+.679f,edge,.022f),P(s,edge,.022f),0x64413B);
+                            m.finish=54;
+                            m.Face(P(s,inner,.026f),P(s+.678f,inner,.026f),P(s+.678f,inner+.049f*sign,.026f),P(s,inner+.049f*sign,.026f),0xFFC85B);
+                            m.finish=255;
+                            m.Oval(P(s+.34f,sign*4.99f,.025f),new V(.062f,.004f,.062f),0xF5C588,7,3);
+                        }
                         foreach(int side in new[]{-1,1})
                         {
                             var p=P(s,side*9.3f,1.72f);
@@ -80,24 +91,29 @@ namespace KartUnity.Meadow
                         V knee=P(s,side*10.2f,4.3f);
                         m.Rod(P(s,side*10.5f,-3),knee,.84f,.46f,timber);
                         m.Rod(knee,crown,.46f,.26f,timber);
+                        m.finish=209;
                         for(int j=0;j<6;j++)
                         {
                             V p=crown+Right(s)*((j-3)*1.26f)+up*Cos(i+j);
-                            m.Oval(p,new V(2.71f,1.78f,3.52f),(i+j)%4==0?0xF4B033:i%3==0?0xDF3C21:0xFA7424,8,5);
+                            m.Oval(p,new V(2.71f,1.78f,3.52f),(i+j)%4==0?0xF4B033:i%3==0?0xDF3C21:0xFA7424,11,6);
                         }
-                        for(int k=0;k<24;k++)
+                        m.finish=255;
+                        // Irregular leaf drifts catch against the fence. Keep
+                        // the stems off the painted line even on the inside turn.
+                        for(int k=0;k<14;k++)
                         {
-                            V p=P(s+.19f*k,side*(6.91f+.39f*Sin(k*12.9f+i)),.026f);
-                            // Paint each leaf on the banked asphalt plane.
-                            for(int l=0;l<5;l++)
+                            float station=s+.332f*k+.219f*Cos(i*24.1f+k*3.25f);
+                            float offset=side*(6.77f+.64f*Sin(k*9.324f+i*.79f));
+                            float yaw=k*2.399f+s;
+                            float size=.116f+.037f*Sin(i*8.1f+k*2.2f);
+                            V Tip(int h)
                             {
-                                V Tip(int h)
-                                {
-                                    float a=h*2*PI/5+k;
-                                    return P(s+.19f*k+.21f*Sin(a),side*(6.91f+.39f*Sin(k*12.9f+i))+.13f*Cos(a),.026f);
-                                }
-                                m.Triangle(p,Tip(l),Tip(l+1),k%2==0?gold:0xED5A19);
+                                float a=h*PI*.2f+yaw;
+                                float r=h%2==0?size:size*.51f;
+                                return P(station+r*Sin(a),offset+r*Cos(a),.034f);
                             }
+                            V p=P(station,offset,.039f);
+                            for(int l=0;l<10;l++) m.Triangle(p,Tip(l),Tip(l+1),k%3==0?0xF6C440:0xE47532);
                         }
                     }
                     break;
@@ -229,7 +245,7 @@ namespace KartUnity.Meadow
                     }
                     break;
             }
-            Part(n==2?"Pier":"Trackside architecture",m);
+            StaticScenery(n==2?"Pier":"Trackside architecture",m);
         }
     }
 }

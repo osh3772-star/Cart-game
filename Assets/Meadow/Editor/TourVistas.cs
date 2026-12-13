@@ -38,6 +38,16 @@ namespace KartUnity.Meadow
                 normals[i]=ReadV();
                 var pigment=ReadPaint();
                 if(f.ReadByte()!=0) pigment.a=11;
+                if((key=="ConfettiHedge" || key=="SugarLinden") && pigment.g>pigment.r && pigment.g>pigment.b)
+                {
+                    pigment.a=209;
+                    if(n==3)
+                    {
+                        var tea=new Color32(226,149,69,209);
+                        pigment=Color32.Lerp(pigment,tea,.399f);
+                    }
+                }
+                if(key=="ReedInn") pigment.a=211;
                 colors[i]=pigment;
             }
             int[] tri=new int[size];
@@ -52,7 +62,7 @@ namespace KartUnity.Meadow
             stage.grade=Source<Shader>("Assets/Tour/Lens.shader");
             // These courses use the existing light palette but replace the repeated
             // mills, viaducts, winches, tents and silos with site-specific scenery.
-            bool replace=n==3 || n==4 || n==5 || n==7 || n==9;
+            bool replace=n==1 || n==3 || n==4 || n==5 || n==7 || n==9;
             Mesh mesh=Solid(key,replace);
             if(replace) return;
             var places=new List<V>();
@@ -93,16 +103,9 @@ namespace KartUnity.Meadow
             }
             switch(n)
             {
-                case 1:
-                    View(0,68,1.56f,14,-.6f);
-                    View(209,61,1.04f,14,-.62f,-1);
-                    View(394,61,.92f,14,-.73f,1);
-                    break;
                 case 2:
-                    View(0,42,1.3f,11,-1);
+                    // A single lit inn marks the turn from the pier into the lake.
                     View(129,40,1.42f,11,-1);
-                    View(218,38,1.14f,11,-1);
-                    View(330,48,1.52f,11,-1);
                     break;
                 case 6:
                     View(158,47,1.59f,11,-.69f);
@@ -111,14 +114,10 @@ namespace KartUnity.Meadow
                 case 8:
                     View(2,67,1.01f,16,3);
                     View(128,65,1.29f,16,9);
-                    View(292,68,1.26f,16,16);
-                    View(448,58,.87f,16,5);
                     break;
                 case 10:
                     View(25,37,1.19f,15,1);
-                    View(162,32,1.04f,15,6);
                     View(257,33,1.11f,15,5);
-                    View(369,29,.87f,15,1);
                     break;
             }
             if(places.Count==0) throw new InvalidDataException("No vista on "+key);

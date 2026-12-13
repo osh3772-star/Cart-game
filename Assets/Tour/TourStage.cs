@@ -12,14 +12,48 @@ namespace KartUnity.Courses
         public Material horizon;
         public Color bounce,skylight;
         public Shader grade;
+        public Material tyreShade;
+        public Mesh tyreFootprint;
+
+        public void Contact(Transform kart,ref MeshRenderer pad,bool airborne)
+        {
+            if(!pad)
+            {
+                if(!tyreFootprint || !tyreShade) return;
+                var obj=new GameObject("Tyre shade");
+                obj.transform.SetParent(kart,false);
+                obj.transform.localPosition=V.up*.091f;
+                obj.AddComponent<MeshFilter>().sharedMesh=tyreFootprint;
+                pad=obj.AddComponent<MeshRenderer>();
+                pad.sharedMaterial=tyreShade;
+                pad.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            pad.enabled=!airborne;
+        }
         public Transform[] moving;
         public V[] motion;
-        public Transform boulder,arm;
+        public Transform boulder,arm,treasureLid,treasureStars;
+        public Renderer firstKey,secondKey;
+
+        // Each split camera poses the chest from its own kart's progress.
+        public void PoseTreasure(float age,int keys=0)
+        {
+            if(firstKey) firstKey.enabled=(keys&1)==0;
+            if(secondKey) secondKey.enabled=(keys&2)==0;
+            if(!treasureLid || !treasureStars) return;
+            float lid=1-Pow(1-Clamp01(age/.38f),3);
+            float lift=SmoothStep(0,1,InverseLerp(.08f,.51f,age));
+            treasureLid.localRotation=Quaternion.Euler(70*lid,0,0);
+            treasureStars.localScale=V.one*lift;
+            treasureStars.localPosition=new V(0,1.37f+lift*(2.05f+.17f*Sin(age*5)),-.62f);
+            treasureStars.localRotation=Quaternion.Euler(0,18*Sin(age*5),9*Cos(age*4));
+        }
         public const float Rock=291, Pivot=207, Takeoff=342;
         public static readonly Vector2[] Gates={new Vector2(357,-2.45f),new Vector2(385,1.95f),new Vector2(420,-2.4f)};
         public TracksideCrew crew;
         Course03Items clock;
         SkyTideCourse travel;
+        public TravelProfile Travel {get; private set;}
         Course03Track track;
 
         public static bool Apex(float s,float x) =>
@@ -41,8 +75,8 @@ namespace KartUnity.Courses
             var scene=Instantiate(source,track.transform,false);
             track.Tour=scene;
             scene.track=track;
-            SkyTideCourse.Mount(track,scene);
-            scene.travel=scene.GetComponentInChildren<SkyTideCourse>();
+            scene.Travel=TravelProfile.For(scene.number);
+            scene.travel=SkyTideCourse.Mount(track,scene);
             if(CourseCatalog.Find(track.CourseId)?.story != true)
                 scene.crew=TracksideCrew.Place(track,scene.transform);
             scene.clock=track.GetComponentInChildren<Course03Items>();
@@ -52,9 +86,63 @@ namespace KartUnity.Courses
                 var old=track.transform.Find(key);
                 if(old) old.gameObject.SetActive(false);
             }
+            if(scene.number==3)
+            {
+                // The authored forest replaces the original combined placeholders.
+                foreach(string layer in new[]{"Trees","Bushes"})
+                {
+                    var old=track.transform.Find(layer);
+                    if(old) old.gameObject.SetActive(false);
+                }
+            }
+            scene.BindPaint();
             if(scene.number==10) scene.SetMist(GameSession.ForestMist);
             scene.Pose(0);
             return scene;
+        }
+
+        // An imported subasset can reload with the shader defaults. Apply the course
+        // parameters per renderer so moving between races never edits shared materials.
+        void BindPaint()
+        {
+            var props=new MaterialPropertyBlock();
+            foreach(var r in track.GetComponentsInChildren<MeshRenderer>())
+            {
+                var mat=r.sharedMaterial;
+                if(!mat) continue;
+                if(track.cavernBounce && mat.HasProperty("_BounceField"))
+                {
+                    r.GetPropertyBlock(props);
+                    props.SetTexture("_BounceField",track.cavernBounce);
+                    props.SetVector("_FieldOrigin",track.cavernOrigin);
+                    props.SetVector("_FieldExtent",track.cavernExtent);
+                    r.SetPropertyBlock(props);
+                }
+                else if(mat.HasProperty("_Course"))
+                {
+                    r.GetPropertyBlock(props);
+                    props.SetFloat("_Course",number);
+                    if(mat.HasProperty("_Dusk"))
+                    {
+                        props.SetFloat("_Dusk",number==7?1:number==9?.7f:0);
+                        props.SetFloat("_Starlight",number==8?1:0);
+                        props.SetFloat("_Woodland",number==10?1:0);
+                    }
+                    r.SetPropertyBlock(props);
+                }
+                else if(number==3 && mat.HasProperty("_Amber") && (r.name=="Road" || r.name=="Ground" || r.name=="Verge"))
+                {
+                    r.GetPropertyBlock(props);
+                    props.SetFloat("_Amber",r.name=="Road"?1:r.name=="Ground"?2:3);
+                    r.SetPropertyBlock(props);
+                }
+                else if(mat.HasProperty("_Pickup") && (mat.name==CourseChallenges.SealFinish || mat.name==CourseChallenges.HoopFinish))
+                {
+                    r.GetPropertyBlock(props);
+                    props.SetFloat("_Pickup",mat.name==CourseChallenges.HoopFinish?2:1);
+                    r.SetPropertyBlock(props);
+                }
+            }
         }
 
         public void SetMist(bool enabledMist)
@@ -92,23 +180,40 @@ namespace KartUnity.Courses
             if(arm) arm.localRotation=Quaternion.Euler(0,Angle(time),0);
         }
 
-        public float Aim(float s,float lane,float time,int slot)
+        public float Aim(float s,float lane,float time,int slot,float distance,float speed)
         {
             float Toward(float at,float x,float span)
                 => Lerp(lane,x,SmoothStep(1,0,InverseLerp(5,span,Abs(s-at))));
             switch(number)
             {
-                case 2: return Toward(363,slot%2==0?-3.36f:3.2f,41);
+                case 1: return slot%2!=0?lane:s<193?Toward(163,2.27f,30):Toward(227,-2.36f,32);
+                case 2:
+                    if(s>143 && s<246 && slot%2==0) return Lerp(lane,CourseChallenges.CurrentX(s),Clamp01(Min(s-143,246-s)/18));
+                    return Toward(363,slot%2==0?-3.36f:3.2f,41);
                 case 3: return s<360?Toward(324,-3.3f,30):Toward(400,3.3f,30);
-                case 4: return Toward(Takeoff-4,slot%2==0?3.1f:-2.5f,31);
+                case 4: return s<200?Toward(115,slot%2==0?2.46f:-2.5f,29):Toward(Takeoff-4,slot%2==0?3.1f:-2.5f,31);
                 case 5:
-                    float arrival=time+Clamp((Rock-s+7)/16f,0,1.7f);
-                    return Toward(Rock,RockX(arrival)>0?-3.45f:3.45f,29);
-                case 6: return Toward(310,-2.6f,26);
+                    // Two cautious lanes and two that try to skim the moving edge.
+                    float arrival=time+Clamp((Rock-distance)/Max(12,speed),0,1.7f);
+                    float rock=RockX(arrival);
+                    float side=rock>0?-1:1;
+                    if(slot%2!=0) return Toward(Rock,side*3.45f,29);
+                    return Toward(Rock,rock+side*2.82f,26);
+                case 6: return s<150?Toward(92,slot%2==0?2.98f:-2.45f,28):Toward(310,-2.6f,26);
+                case 9: return s<201?HillFork.Aim(s,slot,lane):Toward(356,slot%2==0?-2.97f:2.45f,32);
+                case 11: return s<300?Toward(166,slot%2==0?-2.2f:2.25f,29):Toward(477,slot%2==0?1.51f:-2.2f,29);
                 case 7: return Toward(Pivot,-3.35f,31);
                 case 8:
+                    if(s>431 && s<505 && slot!=3) return s<464?Toward(450,.53f,19):Toward(477,-1.35f,17);
                     foreach(var gate in Gates)
-                        if(Abs(gate.x-s)<14 && slot!=3) return Toward(gate.x,gate.y,14);
+                    {
+                        // The second boost carries fast bikes wide. Aim a little inside
+                        // the last opening without changing its size or reward window.
+                        bool last=gate==Gates[Gates.Length-1];
+                        float span=last?23:14;
+                        float inside=last?.64f*InverseLerp(21,27,speed):0;
+                        if(Abs(gate.x-s)<span && slot!=3) return Toward(gate.x,gate.y-inside,span);
+                    }
                     break;
                 case 10: return Toward(366,-1.1f,21);
             }

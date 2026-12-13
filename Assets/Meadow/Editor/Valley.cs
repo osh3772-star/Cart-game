@@ -16,7 +16,8 @@ namespace KartUnity.Meadow
         void LandscapeArt()
         {
             var grass=new InkMesh{finish=186};
-            for(int x=-300;x<300;x+=60)
+            if(Lake) CutChannel(grass,0xC0DF93);
+            else for(int x=-300;x<300;x+=60)
                 for(int z=-300;z<300;z+=60)
                     grass.Face(XZ(x,z)-up*.037f,XZ(x,z+60)-up*.037f,XZ(x+60,z+60)-up*.037f,
                                XZ(x+60,z)-up*.037f,0xC0DF93);
@@ -196,41 +197,17 @@ namespace KartUnity.Meadow
 
         void Tree(InkMesh m,V p,float k,bool hero=false)
         {
-            m.finish=255;
-            if(!hero)
-            {
-                V shade=p-up*.014f;
-                m.Disk(shade,2.3f*k,1.7f*k,0x9CC67D,16);
-                m.Disk(shade+up*.009f,1.4f*k,1.2f*k,0x85B270,14);
-            }
-            m.Rod(p-up*.07f,p+up*(4.6f*k),.59f*k,.34f*k,0xC88F68,10);
-            for(int j=0;j<4;j++)
-            {
-                V r=Rad(j*1.57f+.68f);
-                m.Rod(p+up*2.31f*k,p+(up*4.6f+r*1.82f)*k,.25f*k,.14f*k,0xC88F68);
-                m.Rod(p+up*.91f*k,p+r*.89f*k-up*.05f,.28f*k,.14f*k,0xC88F68);
-            }
-            int leaves=rng.Next(3);
-            int light=leaves==0?0xB4D875:leaves==1?0x8BD89E:0x9CD888;
-            int mid=leaves==0?0x87BD6C:leaves==1?0x68BF96:0x77B96D;
-            V top=p+up*5.3f*k;
-            m.finish=144;
-            for(int i=0;i<7;i++)
-            {
-                V d=Rad(i*PI*2/7);
-                m.Oval(top+(d*1.66f-up*R(.23f,.83f))*k,new V(1.7f,1.54f,1.7f)*k,mid,hero?14:8,hero?9:5);
-            }
-            for(int j=0;j<4;j++)
-                m.Oval(top+(Rad(j*1.57f)*1.13f+up*.73f)*k,new V(1.88f,1.78f,1.88f)*k,light,hero?16:9,hero?10:6);
-            m.Oval(top+up*k*1.73f,new V(1.97f,1.54f,1.95f)*k,light,12,7);
-            m.finish=255;
+            // Preserve the seeded stream so farms and landmark clearances stay fixed.
+            int tint=rng.Next(3);
+            float seed=0;
+            for(int j=0;j<7;j++) seed+=R(.23f,.83f)*(j+1);
+            bool near=hero || Distance(p)<23;
+            PaintedWood.Tree(m,p,k,seed,tint,near);
         }
 
         void Shrub(InkMesh m,V p,float size)
         {
-            m.Oval(p+up*.49f*size,new V(size,.89f*size,size),0x72AE69);
-            for(int i=0;i<4;i++)
-                m.Oval(p+(Rad(i*1.57f)*.67f+up*.32f)*size,new V(.71f,.63f,.71f)*size,green,7,4);
+            PaintedWood.Hedge(m,p,size,p.x*.13f+p.z*.11f);
         }
 
         bool Reserved(V p)
@@ -238,6 +215,12 @@ namespace KartUnity.Meadow
             V d=p-Pond;
             bool house=Lake?(p.x< -60 && p.x> -83 && Abs(p.z-3)<32):
                 (Abs(p.x+64)<18 && Abs(p.z)<19);
+            if(!Lake && !Valley)
+            {
+                // Keep the posted jobs, village house and the two tea porches visible from the road.
+                bool Near(float x,float z,float r)=>Pow(p.x-x,2)+Pow(p.z-z,2)<r*r;
+                if(Near(24,43,16) || Near(21,-42,16) || Near(107,-25,11) || Near(-61,-53,12)) return true;
+            }
             return house || Pow(d.x/(Rx+3),2)+Pow(d.z/(Rz+3),2)<1;
         }
 

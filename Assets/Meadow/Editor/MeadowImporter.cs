@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(27,"kartmap",100)]
+    [ScriptedImporter(45,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -29,7 +29,7 @@ namespace KartUnity.Meadow
             public float[] x, z, itemRows, pads, flowerRails;
             public int seed;
             public float oakScale=1;
-            public bool lake, valley, hollow, picnic, festival, sky, ranch, forest;
+            public bool island, lake, valley, hollow, picnic, festival, sky, ranch, forest;
         }
         const int N=800;
         const float ground=-.32f;
@@ -37,6 +37,7 @@ namespace KartUnity.Meadow
                   gold=0xFFCA52, pink=0xF7A8B8, ink=0x35435A, teal=0x248C87;
         static readonly V up=V.up;
         Plan plan;
+        bool Island => plan.island;
         bool Lake => plan.lake;
         bool Valley => plan.valley;
         bool Hollow => plan.hollow;
@@ -99,9 +100,11 @@ namespace KartUnity.Meadow
             if(Forest) mat.SetFloat("_Woodland",1);
             if(Sky) mat.SetFloat("_Starlight",1);
             route=root.AddComponent<Course03Track>();
-            SampleLoop();
+            if(Island) CoastPath();
+            else SampleLoop();
             RaceLine();
-            if(Forest) Greenwood();
+            if(Island) CoastTerrain();
+            else if(Forest) Greenwood();
             else if(Sky) CloudGarden();
             else if(Ranch) RanchArt();
             else if(Outing) OutingArt();
@@ -121,9 +124,16 @@ namespace KartUnity.Meadow
 
         void Layer(string name, InkMesh art, bool collision=false, bool cast=true)
         {
-            var mesh=art.Bake(name);
-            ctx.AddObjectToAsset(name,mesh);
-            var go=Child(name);
+            // The tour hides the original horizon as a single named layer.
+            bool skyline=name=="Clouds and folds" || name=="Faint ridges" || name=="DistantHills";
+            if(collision || skyline || name=="Circuit markings" || name=="Verge") Register(art.Bake(name),collision,cast);
+            else foreach(var part in art.Scenery(name)) Register(part,false,cast);
+        }
+
+        void Register(Mesh mesh,bool collision,bool cast)
+        {
+            ctx.AddObjectToAsset(mesh.name,mesh);
+            var go=Child(mesh.name);
             go.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=mat;
@@ -206,6 +216,7 @@ namespace KartUnity.Meadow
                     bank[i]=-.055f*Bump(.34f,.20f)-.111f*Bump(.785f,.104f);
                 }
                 Contour(s,raw[k]-raw[k-1],ref p,ref bank[i]);
+                if((Lake || Valley) && p.y<-.05f) fence[i]=1;
                 nodes[i]=p;
             }
             route.SetLayout(nodes,len,bank,fence,plan.pads.Select(u=>u*len).ToArray(),root.name);
@@ -236,7 +247,13 @@ namespace KartUnity.Meadow
                 var gate=Child(i==0?"StartFinish":$"CP_{i:00}",gates);
                 gate.transform.SetPositionAndRotation(At(s,0,.9f),Quaternion.LookRotation(route.Forward(s),route.SurfaceNormal(s,0)));
                 var trigger=gate.AddComponent<BoxCollider>();
-                trigger.isTrigger=true; trigger.size=new V(12,1.8f,.42f);
+                trigger.isTrigger=true;
+                if(Ranch && HillFork.Active(s))
+                {
+                    gate.transform.rotation=Quaternion.LookRotation(route.Forward(s),up);
+                    trigger.size=new V(2*route.HalfWidth(s),1.8f+HillFork.Deck(s),.42f);
+                }
+                else trigger.size=new V(12,1.8f,.42f);
             }
             var items=Child("Items").AddComponent<Course03Items>();
             items.course=route;
@@ -254,10 +271,16 @@ namespace KartUnity.Meadow
                     // Boats mark a choice between the outer boost line and an inside pair of pods.
                     if(Lake && u>.6f && x>0) pod.station=362;
                     // Weave between opposing flower patches rather than clearing one straight row.
+                    if(Picnic && u<.10f && x<0) pod.station=114;
                     if(Picnic && u>.2f && u<.7f)
                     {
                         bool leftFirst=u<.4f;
                         pod.station+=(leftFirst==(x<0)?-1:1)*10;
+                    }
+                    if(Ranch && u>.4f && u<.5f && x<0)
+                    {
+                        pod.station=136;
+                        pod.lateral=x< -2?-6.79f:-4.21f;
                     }
                     g.transform.position=items.PodPosition(pod);
                     items.pods.Add(pod);

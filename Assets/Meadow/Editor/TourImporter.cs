@@ -12,7 +12,7 @@ using V=UnityEngine.Vector3;
 namespace KartUnity.Meadow
 {
     // Keep the expensive construction in the editor, including the legacy third course.
-    [ScriptedImporter(14,"tour",500)]
+    [ScriptedImporter(53,"tour",500)]
     public sealed class TourImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext context) => new TourBuilder().Build(context);
@@ -49,30 +49,48 @@ namespace KartUnity.Meadow
             ctx.SetMainObject(root);
             stage=root.AddComponent<TourStage>();
             stage.number=n;
+            var footprint=new InkMesh();
+            footprint.Face(new V(-1.26f,0,-1.62f),new V(-1.26f,0,1.62f),new V(1.26f,0,1.62f),new V(1.26f,0,-1.62f),white);
+            stage.tyreFootprint=footprint.Bake("Tyre footprint");
+            stage.tyreShade=new Material(Source<Shader>("Assets/Tour/Contact.shader")){name="Tyre shade"};
+            ctx.AddObjectToAsset("contact",stage.tyreFootprint);
+            ctx.AddObjectToAsset("shade",stage.tyreShade);
             var palette=JsonUtility.FromJson<Palette>(File.ReadAllText(ctx.assetPath));
             accent=palette.paint;
             trim=palette.trim;
             string map=n==3?"Assets/Course03/Prefabs/course03.prefab":"Assets/Meadow/"+key+".kartmap";
             t=Source<GameObject>(map).GetComponent<Course03Track>();
-            var panorama=Source<Texture2D>("Assets/Tour/Art/"+key+"-sky.png");
+            var panorama=Source<Texture2D>("Assets/Tour/Art/"+(n==11?"course01":key)+"-sky.png");
             var sky=new Material(Source<Shader>("Assets/Tour/Panorama.shader")){name="Illustrated sky",mainTexture=panorama};
             var dir=t.Forward(0);
             sky.SetFloat("_Yaw",.62f-Atan2(dir.x,dir.z)/PI);
-            sky.SetFloat("_Base",n==8?.29f:n==4?.52f:n==3?.46f:.26f);
-            sky.SetFloat("_Scale",n==8?1.18f:1.47f);
+            sky.SetFloat("_Base",n==11?.454f:n==8?.29f:n==4?.282f:n==3?.338f:.26f);
+            if(n==11) sky.SetFloat("_Lagoon",1);
+            sky.SetFloat("_Scale",n==11?.88f:n==8?1.18f:n==4?.89f:n==3?1.09f:1.47f);
+            if(n==2 || n==10)
+            {
+                sky.SetFloat("_Night",n==2?1:2);
+                float sight=n==2?97:288;
+                var moon=(t.Forward(sight)+Right(sight)*(n==2?-.29f:.26f)).normalized;
+                sky.SetVector("_Moon",new Vector4(moon.x,n==2?.275f:.39f,moon.z,0));
+            }
             stage.horizon=sky;
             ctx.AddObjectToAsset("horizon",sky);
             enamel=new Material(Source<Shader>("Assets/Tour/Enamel.shader")){name="Enamel"};
             if(n==5 || n==8) enamel.SetColor("_Sun",new Color(.88f,.86f,1f));
 
             ctx.AddObjectToAsset("enamel",enamel);
-            Vistas(key);
+            if(n==11) IslandScenery();
+            else Vistas(key);
             Story(palette.stops);
             Weather();
             Specialties();
             Events();
             Sections();
             Landmarks(panorama);
+            Challenges();
+            LocalScenes();
+            FinishLights();
             stage.moving=moving.ToArray();
             stage.motion=motion.ToArray();
         }
@@ -102,6 +120,11 @@ namespace KartUnity.Meadow
             render.sharedMaterial=material;
             if(!casts) render.shadowCastingMode=ShadowCastingMode.Off;
             return obj;
+        }
+
+        void StaticScenery(string key,InkMesh m)
+        {
+            foreach(var piece in m.Scenery(key)) Layer(piece.name,piece,enamel);
         }
 
         Transform Part(string key,InkMesh m,Transform parent=null)=>Layer(key,m.Bake(key),enamel,parent);

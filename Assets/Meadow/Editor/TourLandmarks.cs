@@ -17,7 +17,7 @@ namespace KartUnity.Meadow
             {
                 case 1:
                     Mill(m,new V(113,-.5f,-31),44,false);
-                    Mill(m,new V(-83,-.5f,72),-53,false);
+                    PostClock(new V(-83,-.5f,72));
                     break;
                 case 2:
                     Boat(new V(13,.04f,24),19,1.3f);
@@ -26,7 +26,7 @@ namespace KartUnity.Meadow
                     Lighthouse(m,new V(41,-.6f,-53));
                     break;
                 case 3:
-                    Pines(m);
+                    AmberWoods(m);
                     break;
                 case 5:
                     Crystals(m,panorama);
@@ -56,7 +56,7 @@ namespace KartUnity.Meadow
                 m.Rod(p-up*.65f,p-up*.54f,1.25f,1.25f,ink,14);
                 m.Rod(p-up*.22f,p,1.38f,1.34f,0xF4BF73,14);
             }
-            if(m.Count>0) Part("Landmarks",m);
+            if(m.Count>0) StaticScenery("Landmarks",m);
         }
 
         void Mill(InkMesh m,V p,float angle,bool ranch)
@@ -134,35 +134,35 @@ namespace KartUnity.Meadow
             m.Rod(p+up*21.7f,p+up*24.7f,3.22f,.04f,0xD83323,16);
         }
 
-        void Pines(InkMesh m)
+        void AmberWoods(InkMesh m)
         {
-            for(int i=0;i<110;i++)
+            var random=new System.Random(913);
+            float R(float a,float b)=>Lerp(a,b,(float)random.NextDouble());
+            V chest=At(413,-14.5f),clearing=At(75,18);
+            bool Gap(V p)=>V.ProjectOnPlane(p-chest,up).sqrMagnitude<145 ||
+                V.ProjectOnPlane(p-clearing,up).sqrMagnitude<169;
+            // Unequal spacing preserves the views across the stream and the chest.
+            foreach(int side in new[]{-1,1})
             {
-                float s=5.53f*i;
-                float x=(i%2==0?1:-1)*(12+Sin(i*7.29f)*2.1f);
-                if((x>0 && s>44 && s<105) || (x<0 && s>391 && s<443)) continue;
-                V p=At(s,x,-3.3f);
-                bool near=false;
-                for(int j=0;j<t.Count;j+=4)
+                for(float s=R(4,14);s<t.Length;s+=R(9.7f,16.4f))
                 {
-                    var d=t.Point(j)-p;
-                    if(d.x*d.x+d.z*d.z<94){near=true;break;}
+                    if(side<0 && s>384 && s<441 || side>0 && s>38 && s<103 || s>523 && s<567) continue;
+                    float x=side*R(12.6f,16.5f);
+                    V p=Soil(s,x,.23f);
+                    float k=R(.89f,1.52f);
+                    if(Gap(p) || !Open(p,k*3.22f) || p.y<t.Sample(s).y-3.6f) continue;
+                    int tone=random.Next(6);
+                    PaintedWood.Tree(m,p,k,R(0,12),tone<3?3:tone==5?5:4,true);
+                    V rim=Soil(s+R(1.2f,4f),x*.83f,.17f);
+                    if(!Gap(rim) && Open(rim,1.85f))
+                        PaintedWood.Hedge(m,rim,R(.86f,1.22f),s,tone==3);
                 }
-                if(near) continue;
-                float h=12+4*Sin(i*1.71f);
-                m.Rod(p,p+up*h,.65f,.3f,0x835736);
-                for(int k=0;k<5;k++)
+                for(float s=R(3,15);s<t.Length;s+=R(11,21))
                 {
-                    float w=3.56f-k*.56f;
-                    V basePoint=p+up*h*(.38f+.157f*k);
-                    int c=i%6==0?(k<2?0xB93F12:0xF69223):k<2?0x135854:k==2?0x1C7763:0x599949;
-                    m.Rod(basePoint,basePoint+up*h*.34f,w,.072f,c,10);
-                    for(int j=0;j<7;j++)
-                    {
-                        float a=2*PI*j/7+i+.56f*k;
-                        V branch=basePoint+w*new V(Sin(a),-.07f,Cos(a));
-                        m.Rod(branch,basePoint+up*h*.18f,.51f,.81f,c,6);
-                    }
+                    if(side<0 && s>385 && s<440 || side>0 && s>44 && s<98) continue;
+                    V p=Soil(s,side*R(21,32),.33f);
+                    if(Gap(p) || !Open(p,6.48f)) continue;
+                    PaintedWood.Tree(m,p,R(1.17f,2.1f),R(0,7),random.Next(3,6),false);
                 }
             }
         }
@@ -208,11 +208,8 @@ namespace KartUnity.Meadow
                     {
                         V a=p+Right(s)*(.85f*Sin(j*1.53f))+t.Forward(s)*(j-3)*.82f;
                         V b=a+up*(4+6*Sin(j*PI/6))+t.Forward(s)*(j-3)*.48f;
-                        int rgb=j%2==0?0x42C4D6:0x8476E2;
-                        m.Rod(a,b,.74f,.56f,rgb,5);
-                        m.finish=12;
-                        m.Rod(b,b+up*1.51f,.56f,.016f,j%2==0?0x89FFFE:0xDDADFF,5);
-                        m.finish=255;
+                        Spar(m,a,b-a+up*1.51f,.73f+Sin(j*2)*.126f,j%3==1,j*17);
+                        if(j%2==1) Glow(b-up,2.23f,j%3==1?0xDF86FD:0x80FACF,113);
                     }
                 }
             }

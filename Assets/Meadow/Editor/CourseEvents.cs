@@ -47,55 +47,28 @@ namespace KartUnity.Meadow
                     }
                     break;
                 case 3:
-                    for(int i=0;i<2;i++)
-                    {
-                        int side=2*i-1;
-                        float a=i==0?304:384,b=i==0?343:418;
-                        Lane(a,b,side*2.6f,side*5.1f,0x9B5136,.074f);
-                        for(float s=a;s<b;s+=3.1f)
-                        {
-                            var f=t.Forward(s);
-                            V r=Right(s),p=At(s,side*3.85f,.12f);
-                            for(int j=-2;j<=2;j++)
-                            {
-                                V d=f*Cos(j*.65f)+r*Sin(j*.65f);
-                                m.Triangle(p-r*.31f,p+d*(1.32f-Abs(j)*.19f),p+r*.31f,gold);
-                            }
-                        }
-                    }
+                    AutumnDrifts(m);
                     break;
                 case 4:
-                    const float end=TourStage.Takeoff;
-                    V Ramp(float s,float x)=>At(s,x,.042f+TourStage.Launch(s,x));
-                    var ramp=new InkMesh();
-                    float[] sides={.9f,1.7f,3.2f,4.65f,5.45f};
-                    for(int i=0;i<40;i++)
-                    {
-                        float s=end-10+i*.25f;
-                        for(int j=1;j<5;j++)
-                        {
-                            float a=sides[j-1],b=sides[j];
-                            ramp.Face(Ramp(s,a),Ramp(s+.25f,a),Ramp(s+.25f,b),Ramp(s,b),
-                                j==1 || j==4?(i%8<4?white:trim):i%5==0?0x99634A:0xC6824B);
-                        }
-                    }
-                    var board=Part("Jump ramp",ramp);
-                    board.gameObject.AddComponent<MeshCollider>().sharedMesh=board.GetComponent<MeshFilter>().sharedMesh;
-                    for(int j=0;j<3;j++)
-                    {
-                        float s=end-7+j*2.38f;
-                        for(int k=-1;k<=1;k+=2)
-                            m.Face(Ramp(s,3.2f)+up*.04f,Ramp(s+.72f,3.2f)+up*.04f,
-                                Ramp(s-.24f,3.2f+1.38f*k)+up*.04f,Ramp(s-1,3.2f+1.38f*k)+up*.04f,white);
-                    }
-                    m.Face(Ramp(end,1.7f),Ramp(end,4.65f),At(end,4.65f),At(end,1.7f),ink);
-                    break;
+                    Springboard();
+                    return;
                 case 5:
                     var track=Node("Rock crossing");
                     track.SetPositionAndRotation(At(TourStage.Rock,0),Face(TourStage.Rock));
                     stage.boulder=Node("Rolling stone",track);
                     var stone=new InkMesh();
-                    stone.Oval(V.zero,V.one*1.07f,0x735377,12,8);
+                    stone.Oval(V.zero,V.one*1.07f,0x5C4351,12,8);
+                    for(int j=0;j<16;j++)
+                    {
+                        V p=Rad(PI*j/8);
+                        V q=Rad(PI*(j+1)/8);
+                        stone.Rod(p*1.06f,q*1.06f,.079f,.078f,j%2==0?gold:ink,6);
+                        V c=p*.76f+V.back*.73f;
+                        V d=q*.76f+V.back*.73f;
+                        stone.Rod(c,d,.069f,.069f,0xC47F42,6);
+                    }
+                    stone.Rod(V.back*.98f,V.back*1.061f,.456f,.416f,0x433762,10);
+                    JewelStar(stone,V.back*1.07f,.47f);
                     stone.finish=12;
                     for(int k=0;k<6;k++)
                         stone.Rod(Rad(k*PI/3)*.87f,Rad(k*PI/3)*1.14f,.29f,.08f,0x77E7FD,5);

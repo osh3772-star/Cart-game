@@ -270,6 +270,17 @@ namespace KartUnity.Courses
             var px = new Color32[N * N];
             Stamp(px, course, 5.2f, new Color32(255, 255, 255, 235));
             Stamp(px, course, 3.1f, new Color32(48, 64, 84, 235));
+            if(course.Tour)
+            {
+                var travel=course.Tour.Travel;
+                void Band(float start,float end,Color32 paint)
+                {
+                    for(float s=start;s<end;s+=.42f)
+                        Dot(px,ToPixel(course.Sample(s)),3.29f,paint);
+                }
+                if(travel.Water) Band(travel.Start,travel.End,new Color32(14,154,190,255));
+                if(travel.Flight) Band(travel.Lip-TravelProfile.Run,travel.Lip+travel.Span*.71f,new Color32(172,80,170,255));
+            }
             // Start line: a short yellow bar across the road.
             Vector3 s0 = course.Sample(0f), side = Vector3.Cross(Vector3.up, course.Forward(0f)).normalized * 7f;
             for (float u = -1f; u <= 1f; u += .05f) Dot(px, ToPixel(s0 + side * u), 1.6f, new Color32(255, 204, 77, 255));
@@ -281,7 +292,16 @@ namespace KartUnity.Courses
         static void Stamp(Color32[] px, Course03Track course, float radius, Color32 color)
         {
             float step = .5f / scale;   // half a pixel along the road
-            for (float s = 0f; s < course.Length; s += step) Dot(px, ToPixel(course.Sample(s)), radius, color);
+            for(float s=0;s<course.Length;s+=step)
+            {
+                var p=course.Sample(s);
+                if(!course.HasFork || !HillFork.Active(s)) { Dot(px,ToPixel(p),radius,color); continue; }
+                float split=HillFork.Extra(s)/2.53f;
+                var offset=Vector3.Cross(Vector3.up,course.Forward(s)).normalized*(4.99f*split);
+                float ink=radius*(1-.34f*split);
+                Dot(px,ToPixel(p-offset),ink,color);
+                Dot(px,ToPixel(p+offset),ink,color);
+            }
         }
 
         static void Dot(Color32[] px, Vector2 c, float radius, Color32 color)

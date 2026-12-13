@@ -72,12 +72,14 @@ namespace KartUnity.Meadow
                         float a=PI*k/16;
                         V p=Root(a),q=Root(a+PI/16);
                         int tone=i%3==1?0x5B3431:i%3==2?0x80432A:0x653128;
+                        wood.finish=214;
                         wood.Rod(p,q,2.45f,2.61f,tone,10);
                         if(k==0 || k==15)
                         {
                             V basePt=k==0?p:q;
                             wood.Rod(basePt-up*6,basePt,3.2f,2.52f,tone,10);
                         }
+                        wood.finish=255;
                         if(k>=3 && k<=13)
                         {
                             V v=up*(.42f+.8f*Sin(a));
@@ -87,21 +89,13 @@ namespace KartUnity.Meadow
                         V tip=p-up*(2.82f+.72f*Cos(i*4.22f+k));
                         wood.Rod(p,tip,.074f,.04f,0x42994C,6);
                         wood.finish=12;
-                        wood.Oval(tip,new V(.25f,.48f,.26f),k%2==0?0x6FFFFB:0xFFD154);
+                        wood.Oval(tip,new V(.23f,.35f,.23f),k%2==0?0x6FFFFB:0xFFD154);
+                        Glow(tip,1.73f,k%2==0?0x51FBE4:0xFFC251,132);
                         wood.finish=255;
                     }
-                    foreach(int j in new[]{-1,1})
-                    for(int k=0;k<7;k++)
-                    {
-                        float h=.45f+2.6f*Abs(Sin(i*5+k*3.546f));
-                        V p=At(s+k*.58f,j*(7.56f+.31f*Cos(k)),h);
-                        wood.Rod(p-up*h,p,.14f,.092f,white,7);
-                        wood.finish=12;
-                        wood.Oval(p,new V(.62f,.31f,.54f),k%2==0?0x17D5FF:0x99E764);
-                        wood.finish=255;
-                    }
+                    FigLanterns(wood,s,i);
                 }
-                Part("Fig tunnel",wood);
+                StaticScenery("Fig tunnel",wood);
             }
         }
     }

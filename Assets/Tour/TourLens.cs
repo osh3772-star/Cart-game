@@ -10,13 +10,32 @@ namespace KartUnity.Courses
         public Color low,high;
         public int number;
         [System.NonSerialized] public float immersion;
+        [System.NonSerialized] public float treasureAge;
+        int keys;
+        TourStage tour;
         Material finish;
+
+        void OnEnable() => GetComponent<Camera>().depthTextureMode|=DepthTextureMode.Depth;
+
+        void OnPreCull()
+        {
+            if(tour && number==3) tour.PoseTreasure(treasureAge,keys);
+        }
+
+        public void SetTreasure(TourStage stage,float age,int found=0)
+        {
+            tour=stage;
+            keys=found;
+            treasureAge=age;
+        }
 
         public static void Attach(Camera camera,TourStage stage)
         {
             if(!stage || !camera) return;
             if(!camera.TryGetComponent<TourLens>(out var lens))
                 lens=camera.gameObject.AddComponent<TourLens>();
+            camera.depthTextureMode|=DepthTextureMode.Depth;
+            lens.SetTreasure(stage,0);
             lens.shader=stage.grade;
             lens.low=stage.bounce;
             lens.high=stage.skylight;

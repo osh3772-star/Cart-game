@@ -9,16 +9,17 @@ Shader "KartUnity/Track atmosphere"
         {
             CGPROGRAM
             #include "UnityCG.cginc"
+            #include "Assets/Tour/TourClock.cginc"
             #pragma vertex vert
             #pragma fragment frag
-            float _Course,_TourFrame;
+            float _Course;
             struct app {float4 vertex:POSITION;float4 uv:TEXCOORD0;float4 path:TEXCOORD1;half4 ink:COLOR;};
             struct vary {float4 pos:SV_POSITION;float2 uv:TEXCOORD0;half4 ink:COLOR;};
             vary vert(app v)
             {
                 vary o;
                 float3 p=v.vertex.xyz;
-                float time=_TourFrame>0?_TourFrame:_Time.y;
+                float time=TourSeconds();
                 float seed=v.uv.w;
                 float2 q=v.uv.xy;
                 float size=v.uv.z;

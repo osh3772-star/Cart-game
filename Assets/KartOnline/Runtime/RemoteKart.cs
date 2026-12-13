@@ -43,11 +43,14 @@ namespace KartUnity.Online
         float roll;
         public KartNetState Latest { get; private set; }
         public int Received { get; private set; }
+        public int GlidePackets { get; private set; }
+        public int DivePackets { get; private set; }
         public double LargestGap { get; private set; }
 
         // Shown heading and speed (Velocity), item props and particle debts.
         float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt;
         bool wasSpinning;
+        MeshRenderer tyreContact;
         SkyTideRig gear;
         Transform rocketProp, cloudProp;
         static readonly Color[] TierColor = { Color.white, new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
@@ -99,10 +102,14 @@ namespace KartUnity.Online
                 LargestGap = System.Math.Max(LargestGap, s.time - last.time);
             }
             buffer.Add(s); Latest = s; Received++;
+            if (s.HasFx(KartNetState.FxGlide)) GlidePackets++;
+            if (s.HasFx(KartNetState.FxDive)) DivePackets++;
             if (buffer.Count > 40) buffer.RemoveAt(0);
         }
 
-        public void Show(double hostNow)
+        public void Show(double hostNow) => Show(hostNow, Time.deltaTime);
+
+        public void Show(double hostNow, float dt)
         {
             if (buffer.Count == 0) return;
             double t = hostNow - Delay;
@@ -113,7 +120,7 @@ namespace KartUnity.Online
             {
                 a = b = buffer[buffer.Count - 1];
                 float ahead = (float)System.Math.Min(t - a.time, MaxExtrapolation);
-                Apply(Present(a.position, a.heading, a.speed, a.distance, a.lateral, ahead), a.heading, a, Time.deltaTime);
+                Apply(Present(a.position, a.heading, a.speed, a.distance, a.lateral, ahead), a.heading, a, dt);
                 return;
             }
             else
@@ -123,7 +130,7 @@ namespace KartUnity.Online
             }
             float heading = Mathf.LerpAngle(a.heading, b.heading, k), speed = Mathf.Lerp(a.speed, b.speed, k);
             Apply(Present(Vector3.Lerp(a.position, b.position, k), heading, speed, Mathf.Lerp(a.distance, b.distance, Mathf.Abs(b.distance - a.distance) < 50f ? k : 0f), Mathf.Lerp(a.lateral, b.lateral, k), 0f),
-                heading, k < .5f ? a : b, Time.deltaTime);
+                heading, k < .5f ? a : b, dt);
         }
 
         // The smooth pose is 100 ms old; move it ahead along its heading by that delay (plus any extrapolation) so the kart is
@@ -134,8 +141,8 @@ namespace KartUnity.Online
             Vector3 p = position + Quaternion.Euler(0, heading, 0) * Vector3.forward * (speed * lead);
             if (course)
             {
-                float lift = course.Tour && course.Tour.number == 8 ?
-                    Mathf.Max(0,position.y-course.SurfaceHeight(distance,lateral)-.015f) : 0;
+                // Carry height above the ribbon through prediction, including a raised ramp, glide or drop.
+                float lift = Mathf.Max(0, position.y - course.SurfaceHeight(distance, lateral) - .015f);
                 p.y = course.SurfaceHeight(distance + speed * lead, lateral) + .015f + lift;
             }
             return p;
@@ -149,6 +156,9 @@ namespace KartUnity.Online
             Vector3 forward = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             Vector3 normal = course ? course.SurfaceNormal(s.distance, s.lateral) : Vector3.up;   // pitch and roll follow the hill road
             transform.SetPositionAndRotation(p, Quaternion.LookRotation(Vector3.ProjectOnPlane(forward, normal), normal));
+            if(course && course.Tour && body)
+                course.Tour.Contact(transform,ref tyreContact,s.HasFx(KartNetState.FxGlide) ||
+                    p.y>course.SurfaceHeight(s.distance,s.lateral)+.41f);
             shownHeading = heading; shownSpeed = s.speed;
             roll += s.speed * dt / .247f * Mathf.Rad2Deg;
             for (int i = 0; i < wheelRest.Length; i++) wheels[i].localRotation = wheelRest[i] * Quaternion.AngleAxis(roll, Vector3.right);

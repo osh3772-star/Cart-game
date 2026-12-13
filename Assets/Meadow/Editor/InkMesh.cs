@@ -35,7 +35,7 @@ namespace KartUnity.Meadow
             return points.Count - 1;
         }
 
-        void Tri(int a, int b, int c)
+        public void Tri(int a, int b, int c)
         {
             triangles.Add(a); triangles.Add(b); triangles.Add(c);
         }
@@ -59,6 +59,19 @@ namespace KartUnity.Meadow
         {
             int i = Add(a,rgb); Add(b,rgb); Add(c,rgb); Add(d,rgb);
             Tri(i,i+1,i+2); Tri(i,i+2,i+3);
+        }
+
+        // Keep the wind weights on shared vertices continuous across each joint.
+        public void Frond(V a,V b,V c,V d,int rgb,byte root,byte tip)
+        {
+            int start=Count;
+            finish=root; Add(a,rgb);
+            finish=tip; Add(b,rgb);
+            if(b!=c) Add(c,rgb);
+            finish=root; Add(d,rgb);
+            Tri(start,start+1,start+2);
+            if(b!=c) Tri(start,start+2,start+3);
+            finish=255;
         }
 
         public void Box(V p, V size, int rgb, Quaternion q)
@@ -136,6 +149,69 @@ namespace KartUnity.Meadow
                 float a=angle+(2*PI-gap)*i/n;
                 Add(p+new V(x*Cos(a),0,z*Sin(a)),color);
                 if(i>0) Tri(c,c+i+1,c+i);
+            }
+        }
+
+        // Partition only static scenery. Whole-course batches used to keep every
+        // tree in the draw whenever one branch was visible. Copy the original
+        // normals across cell boundaries, never weld or resample the triangle soup.
+        public IEnumerable<Mesh> Scenery(string name)
+        {
+            Mesh source=Bake(name);
+            var bounds=source.bounds.size;
+            if(triangles.Count<115000 || stations.Count>0 || Max(bounds.x,bounds.z)<43)
+            {
+                yield return source;
+                yield break;
+            }
+            float cellSize=Clamp(Max(bounds.x,bounds.z)/7.7f,33,122);
+            var cells=new Dictionary<Vector2Int,List<int>>();
+            for(int j=0;j<triangles.Count;j+=3)
+            {
+                var p=(points[triangles[j]]+points[triangles[j+1]]+points[triangles[j+2]])/(3*cellSize);
+                var cell=new Vector2Int(FloorToInt(p.x),FloorToInt(p.z));
+                if(!cells.TryGetValue(cell,out var list)) cells.Add(cell,list=new List<int>());
+                list.Add(j);
+            }
+            var normals=source.normals;
+            var lookup=new Dictionary<int,int>();
+            var vertices=new List<V>();
+            var shades=new List<Color32>();
+            var directions=new List<V>();
+            var faces=new List<int>();
+            Object.DestroyImmediate(source);
+            int count=0;
+            foreach(var cell in cells.Values)
+            {
+                lookup.Clear(); vertices.Clear(); shades.Clear(); directions.Clear(); faces.Clear();
+                foreach(var tri in cell)
+                for(int k=0;k<3;k++)
+                {
+                    int id=triangles[tri+k];
+                    if(!lookup.TryGetValue(id,out int index))
+                    {
+                        index=vertices.Count;
+                        lookup[id]=index;
+                        vertices.Add(points[id]);
+                        shades.Add(paint[id]);
+                        directions.Add(normals[id]);
+                    }
+                    faces.Add(index);
+                }
+                var piece=new Mesh
+                {
+                    name=count==0?name:name+" ["+count+"]",
+                    indexFormat=vertices.Count>65535?IndexFormat.UInt32:IndexFormat.UInt16
+                };
+                piece.SetVertices(vertices);
+                piece.SetColors(shades);
+                piece.SetNormals(directions);
+                piece.SetTriangles(faces,0);
+                var box=piece.bounds;
+                box.Expand(2.1f); // breeze in crowns, vines, and reeds
+                piece.bounds=box;
+                yield return piece;
+                count++;
             }
         }
 

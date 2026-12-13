@@ -11,10 +11,7 @@ namespace KartUnity.Meadow
         void Highlands()
         {
             var grass=new InkMesh{finish=186};
-            V Point(int x,int z) => Meadow(x,z)-up*.04f;
-            for(int x=-300;x<300;x+=2)
-                for(int z=-300;z<300;z+=50)
-                    grass.Face(Point(x,z),Point(x,z+50),Point(x+2,z+50),Point(x+2,z),green);
+            CutChannel(grass,green);
             Layer("Ground",grass,true,false);
             Horizon();
             WaterGarden();

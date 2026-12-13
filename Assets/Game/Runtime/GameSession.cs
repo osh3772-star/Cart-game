@@ -74,16 +74,17 @@ namespace KartUnity.Game
 
         public static readonly Course[] Courses =
         {
-            new Course { id = "course01", name = "첫 초원 서킷", subtitle = "풍차 옆 잔디 지름길", scene = "online-course01", lengthMetres = 548.72f },
-            new Course { id = "course02", name = "호숫가 순환로", subtitle = "안쪽 아이템 · 바깥 가속", scene = "online-course02", lengthMetres = 478.17f },
-            new Course { id = "course03", story = true, name = "숲속 보물찾기", subtitle = "숲 공터 · 단풍 헤어핀", scene = "online-course03", lengthMetres = 610f },
-            new Course { id = "course04", story = true, name = "개울가 마을", subtitle = "연못과 기와집 · 착지 가속", scene = "online-course04", lengthMetres = 613.80f },
-            new Course { id = "course05", story = true, name = "지하 감옥", subtitle = "지하 회랑 · 굴러바위", scene = "online-course05", lengthMetres = 524.58f },
-            new Course { id = "course06", story = true, name = "한낮의 책장터", subtitle = "파라솔 광장 · 물결 코너", scene = "online-course06", lengthMetres = 548.61f },
-            new Course { id = "course07", story = true, name = "노을빛 라이브", subtitle = "야시장 무대 · 회전 등롱", scene = "online-course07", lengthMetres = 476.65f },
-            new Course { id = "course08", name = "구름 위 하늘정원", subtitle = "별문 3개 · 급강하", scene = "online-course08", lengthMetres = 549.79f },
-            new Course { id = "course09", story = true, name = "노을 초원 언덕", subtitle = "거목 쉼터 · 내리막 가속", scene = "online-course09", lengthMetres = 533.71f },
-            new Course { id = "course10", story = true, name = "깊은 숲의 공터", subtitle = "거목 오두막 · 세 번의 낙하", scene = "online-course10", lengthMetres = 478.64f },
+            new Course { id = "course01", name = "첫 초원 서킷", subtitle = "풍차 마을 · 편지 배달", scene = "online-course01", lengthMetres = 548.72f },
+            new Course { id = "course02", name = "호숫가 순환로", subtitle = "달빛 부두 · 수중 물살", scene = "online-course02", lengthMetres = 478.17f },
+            new Course { id = "course03", story = true, name = "숲속 보물찾기", subtitle = "낙엽 드리프트 · 황금 열쇠", scene = "online-course03", lengthMetres = 610f },
+            new Course { id = "course04", story = true, name = "개울가 마을", subtitle = "개울 잠수 · 점프대 착지", scene = "online-course04", lengthMetres = 613.80f },
+            new Course { id = "course05", story = true, name = "지하 감옥", subtitle = "수정 폭포 · 굴러바위", scene = "online-course05", lengthMetres = 524.58f },
+            new Course { id = "course06", story = true, name = "한낮의 책장터", subtitle = "책장 터널 · 종이비행기 활공", scene = "online-course06", lengthMetres = 548.61f },
+            new Course { id = "course07", story = true, name = "노을빛 라이브", subtitle = "건반 연주 · 회전 등롱", scene = "online-course07", lengthMetres = 476.65f },
+            new Course { id = "course08", name = "구름 위 하늘정원", subtitle = "별문 세 개 · 공중 고리 두 개", scene = "online-course08", lengthMetres = 549.79f },
+            new Course { id = "course09", story = true, name = "노을 초원 언덕", subtitle = "바람개비 갈림길 · 연 활공", scene = "online-course09", lengthMetres = 533.71f },
+            new Course { id = "course10", story = true, name = "깊은 숲의 공터", subtitle = "야광 버섯 · 세 번의 낙하", scene = "online-course10", lengthMetres = 478.64f },
+            new Course { id = "course11", story = true, name = "인어섬 파도길", subtitle = "산호 바다 잠수 · 절벽 활공", scene = "online-course11", lengthMetres = 586.08f },
         };
 
         public static Course Find(string id) => System.Array.Find(Courses, c => c.id == id);

@@ -9,7 +9,7 @@ using Object=UnityEngine.Object;
 // Offline render of the game's 60 Hz driver. No HUD, phones, opponents or network.
 public static class TourDriveFilm
 {
-    static readonly int[] approach={295,37,15,40,232,142,33,321,130,363};
+    static readonly int[] approach={136,134,291,62,222,63,122,393,87,252,424};
     public static void Run()
     {
         const string folder="Builds/Film";
@@ -19,7 +19,7 @@ public static class TourDriveFilm
         var pilot=typeof(OnlineRace).GetMethod("Autopilot",BindingFlags.Instance|BindingFlags.NonPublic);
         try
         {
-            for(int n=1;n<=10;n++)
+            for(int n=1;n<=approach.Length;n++)
             {
                 string id="course"+n.ToString("00");
                 EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
@@ -40,7 +40,9 @@ public static class TourDriveFilm
                 k.cameraFloor=race.cameraFloor;
                 var skin=race.catalog.Spawn(0,0,k.transform);
                 skin.SetBodyColor(new Color32(240,140,120,255));
-                k.ResetRun();
+                k.body=skin.transform;
+                k.visualTick=skin.Tick;
+                typeof(Course03Drive).GetMethod("Awake",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(k,null);
                 var bot=(System.Func<Course03Drive,KartSlotInput>)pilot.Invoke(race,new object[]{0,19f});
                 int count=0;
                 for(int i=0;i<5400 && count<120;i++)
@@ -48,7 +50,6 @@ public static class TourDriveFilm
                     var input=bot(k);
                     k.Drive(input,1f/60);
                     k.UpdateCamera(1-Mathf.Exp(-8f/60));
-                    skin.Tick(k.Speed,input.steer,1f/60);
                     if(i%3!=0 || (count==0 && (!k.LapStarted || k.Distance<approach[n-1])))continue;
                     stage.Pose(k.SimTime);
                     Shader.SetGlobalFloat("_TourFrame",k.SimTime);

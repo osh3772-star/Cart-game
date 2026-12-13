@@ -100,7 +100,8 @@ function bindHold(id, key, onPress) {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => el.addEventListener(t, up));
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
-bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift');
+let driftTap = false;
+bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift', () => { if (ws?.readyState === 1) driftTap = true; });
 bindHold('item', 'item'); bindHold('lookback', 'lookback'); bindHold('left', 'left'); bindHold('right', 'right');
 bindHold('center', 'center', () => { tiltZero = tiltAngle; dragSteer = 0; });
 $('invert').addEventListener('click', () => { invert = !invert; localStorage.setItem('c03.invert', invert ? '1' : '0'); $('invert').classList.toggle('on', invert); });
@@ -185,9 +186,10 @@ setInterval(() => {
   const s = steer();
   $('wheel').style.transform = `rotate(${s * WHEEL_SHOW}deg)`;
   $('needle').style.left = (50 + s * 50) + '%';
-  if (!ws || ws.readyState !== 1) return;
+  if (!ws || ws.readyState !== 1) { driftTap = false; return; }
   ws.send(JSON.stringify({ type: 'input', steer: +s.toFixed(3), throttle: (held.accel ? 1 : 0) - (held.brake ? 1 : 0),
-    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, seq: ++seq }));
+    accel: held.accel, brake: held.brake, drift: held.drift || driftTap, item: held.item, lookback: held.lookback, seq: ++seq }));
+  driftTap = false;
 }, 1000 / SEND_HZ);
 
 // Full screen. Browsers allow it only right after a tap is released (pointerup / touchend / click), not on

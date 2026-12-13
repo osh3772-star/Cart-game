@@ -41,19 +41,52 @@ namespace KartUnity.Meadow
             m.Box(p,new V(4.34f,1.58f,2.54f),coffee,flat);
             for(int i=0;i<3;i++)
                 m.Box(up*(.272f+i*.491f),new V(4.36f,.451f,2.57f),boards,flat);
-            for(int i=0;i<6;i++)
+            // A real hollow half barrel. Its mesh has the origin on the back hinge,
+            // leaving room for the treasure when the lid swings up.
+            var lid=new InkMesh();
+            const int segments=10;
+            V Cap(int j,float x,float r=1.29f)=>new V(x,r*Sin(PI*j/segments),r*Cos(PI*j/segments)-1.29f);
+            for(int i=0;i<segments;i++)
             {
-                V Lid(int j,float x)=>new V(x,1.49f+1.29f*Sin(PI*j/6),1.29f*Cos(PI*j/6));
-                m.Face(Lid(i,-2.15f),Lid(i,2.15f),Lid(i+1,2.15f),Lid(i+1,-2.15f),
-                    i%2==0?boards:0xC97B49);
-                m.Beam(Lid(i,-2.15f),Lid(i,2.15f),.041f,.052f,cedar);
+                lid.Face(Cap(i,-2.15f),Cap(i,2.15f),Cap(i+1,2.15f),Cap(i+1,-2.15f),
+                    i%2==0?boards:0xD3824A);
+                lid.Beam(Cap(i,-2.15f),Cap(i,2.15f),.041f,.052f,cedar);
+                foreach(int side in new[]{-1,1})
+                {
+                    float x=side*2.1f;
+                    lid.Triangle(new V(x,0,-1.29f),Cap(i,x),Cap(i+1,x),boards);
+                }
+                for(int k=-1;k<=1;k++)
+                {
+                    float x=k*2.09f;
+                    lid.Face(Cap(i,x-.123f,1.331f),Cap(i,x+.123f,1.331f),
+                             Cap(i+1,x+.123f,1.331f),Cap(i+1,x-.123f,1.331f),brass);
+                    if(i%2==1) lid.Oval(Cap(i,x,1.344f),V.one*.059f,white,6,3);
+                }
             }
+            lid.Box(new V(0,0,-2.57f),new V(4.46f,.128f,.17f),brass,flat);
+            lid.Box(new V(0,0,-1.29f),new V(4.21f,.057f,2.4f),0x7B3427,flat);
+            stage.treasureLid=Part("S010 lid",lid,root);
+            stage.treasureLid.localPosition=new V(0,1.54f,1.29f);
             for(int i=-1;i<=1;i++)
             {
                 V axis=V.right*i*2.109f;
-                m.Rod(axis+up*1.49f-V.right*.109f,axis+up*1.49f+V.right*.109f,1.339f,1.339f,brass,22);
                 m.Box(axis+up*.74f,new V(.215f,1.51f,2.651f),brass,flat);
+                m.Rod(axis*.75f+new V(-.22f,1.54f,1.29f),axis*.75f+new V(.22f,1.54f,1.29f),.121f,.121f,cedar);
             }
+            var gems=new InkMesh{finish=18};
+            JewelStar(gems,V.zero,1.11f);
+            foreach(int side in new[]{-1,1})
+            {
+                JewelStar(gems,new V(side*1.49f,-.52f,-.1f),.52f);
+                for(int i=0;i<6;i++)
+                {
+                    V coin=new V(side*(.48f+.37f*i),1.45f*Sin(i*2.4f)-.26f,.23f*Cos(i*1.31f));
+                    gems.Oval(coin,V.one*(i%2==0?.119f:.074f),i%3==0?0x69FAEA:0xFFF1A3,7,4);
+                }
+            }
+            stage.treasureStars=Part("S010 find",gems,root);
+            stage.PoseTreasure(0);
             foreach(float h in new[]{.12f,1.48f})
                 m.Box(up*h,new V(4.52f,.157f,2.74f),brass,flat);
             m.Box(up*1.473f+front*1.39f,new V(4.38f,.073f,.044f),coffee,flat);
@@ -61,16 +94,23 @@ namespace KartUnity.Meadow
             m.Oval(up*1.438f+front*1.52f,new V(.123f,.138f,.046f),coffee);
             foreach(int j in new[]{-1,1})
             {
-                V post=new V(j*3.28f,0,1.91f);
-                float h=j<0?5.49f:4.07f;
+                V post=new V(j*4.63f,0,1.58f);
+                float h=j<0?3.39f:3.51f;
                 m.Rod(post-up*1.76f,post+up*h,.166f,.16f,cedar);
                 V sign=post+up*h;
-                float height=j<0?1.61f:2.25f;
-                m.Box(sign,new V(6.24f,height,.29f),0xEAB87D,flat);
+                float height=j<0?1.29f:1.73f;
+                m.Box(sign,new V(4.64f,height+.17f,.31f),0x8F4F37,flat);
+                m.Box(sign+front*.048f,new V(4.46f,height,.28f),0xFAD79A,flat);
+                for(int j2=-1;j2<=1;j2+=2)
+                {
+                    V end=sign+V.right*j2*2.24f;
+                    m.Beam(end-up*(height*.5f),end+up*(height*.5f),.15f,.41f,0xA4613B);
+                    m.Oval(end+up*(height*.5f),V.one*.11f,brass,8,4);
+                }
                 for(int k=-1;k<=1;k+=2)
-                    m.Oval(sign+new V(k*2.86f,0,-.151f),V.one*.078f,cedar);
-                if(j<0) Panel(root,"S010 approach",sign+front*.163f,5.82f,1.43f,0,1189,995,207);
-                else Panel(root,"S010 chest",sign+front*.163f,5.82f,2.16f,0,1401,995,385);
+                    m.Oval(sign+new V(k*2.046f,0,-.198f),V.one*.078f,cedar);
+                if(j<0) Panel(root,"S010 approach",sign+front*.216f,3.82f,.939f,0,1189,995,207);
+                else Panel(root,"S010 chest",sign+front*.216f,3.82f,1.42f,0,1401,995,385);
             }
         }
 

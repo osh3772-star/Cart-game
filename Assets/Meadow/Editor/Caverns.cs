@@ -5,6 +5,15 @@ using V=UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
+    // The same stations drive both light pools and the mineral growth in the tour.
+    static class MineralSeam
+    {
+        internal static readonly int[] Lifts={36,61,369,476};
+        internal static readonly int[] Sites={-19,43,-59,78,-90,-117,-141,154,184,-197,
+            224,-232,251,-270,-307,324,346,364,-378,412,-434,451,-470,504};
+        internal static bool Amethyst(int station)=>Abs(station)%5<2;
+    }
+
     partial class Landscape
     {
         const int slate=0x767C84, seam=0x6B4A3A, shade=0x47494F;
@@ -55,6 +64,9 @@ namespace KartUnity.Meadow
                     Model(furniture,"Cabinet",desk,Quaternion.LookRotation(Right(12.3f)),1.31f);
                 }
             }
+            // Bounce from the lift lamps is baked like the lights in the alcoves.
+            foreach(int s in MineralSeam.Lifts)
+                foreach(int side in new[]{-1,1}) lamps.Add(At(s,side*6.33f,5.93f));
             House(furniture);
             Layer("Study",furniture);
             BakeLanterns();
@@ -66,17 +78,88 @@ namespace KartUnity.Meadow
             lamps.Add(p+rot*new V(-.43f,2.06f,0)*size);
         }
 
-        // Each face samples the two nearest lanterns at its leading vertex. The fragment
-        // shader evaluates distance in world space, even on the large flat wall panels.
+        // Bake a continuous light field in local metres. The four channels store
+        // lamp, wick, aquamarine and amethyst irradiance. Large faces and ledges
+        // meet without a lighting seam when their nearest light changes.
+        void BakeBounce(List<Vector4> crystals)
+        {
+            const int width=128,height=24,depth=96;
+            V span=new V(256,36,192),origin=new V(-128,-10,-96);
+            V pitch=new V(span.x/width,span.y/height,span.z/depth);
+            var field=new Color32[width*height*depth];
+            void Illuminate(V p,int channel)
+            {
+                V cell=p-origin;
+                int x0=RoundToInt(cell.x/pitch.x),y0=RoundToInt(cell.y/pitch.y),z0=RoundToInt(cell.z/pitch.z);
+                for(int z=Max(0,z0-8);z<Min(depth,z0+9);z++)
+                for(int y=Max(0,y0-9);y<Min(height,y0+10);y++)
+                for(int x=Max(0,x0-8);x<Min(width,x0+9);x++)
+                {
+                    int index=(z*height+y)*width+x;
+                    V delta=V.Scale(new V(x+.5f,y+.5f,z+.5f),pitch)-cell;
+                    float r=delta.magnitude;
+                    float Pool(float near,float far)=>1-SmoothStep(0,1,InverseLerp(near,far,r));
+                    var c=field[index];
+                    if(channel==0)
+                    {
+                        c.r=(byte)Max(c.r,RoundToInt(255*Pool(.83f,12.21f)));
+                        c.g=(byte)Max(c.g,RoundToInt(255*Pool(1.69f,4.72f)));
+                    }
+                    else
+                    {
+                        int power=RoundToInt(255*Pool(.97f,11.86f));
+                        if(channel==1) c.b=(byte)Max(c.b,power);
+                        else c.a=(byte)Max(c.a,power);
+                    }
+                    field[index]=c;
+                }
+            }
+            foreach(var lamp in lamps) Illuminate(lamp,0);
+            foreach(var site in crystals) Illuminate((V)site,site.w<.5f?1:2);
+            var light=new Texture3D(width,height,depth,TextureFormat.RGBA32,false)
+            {
+                name="Cavern bounce",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
+            };
+            light.SetPixels32(field);
+            light.Apply(false,false);
+            ctx.AddObjectToAsset("Cavern bounce",light);
+            route.cavernBounce=light;
+            route.cavernOrigin=origin;
+            route.cavernExtent=span;
+            mat.SetTexture("_BounceField",light);
+            mat.SetVector("_FieldOrigin",origin);
+            mat.SetVector("_FieldExtent",span);
+        }
+
+        // Store the closest two sources of each type for specular detail on the road.
         void BakeLanterns()
         {
+            var crystals=new List<Vector4>();
+            foreach(int signed in MineralSeam.Sites)
+            {
+                var p=At(Abs(signed),Sign(signed)*9.64f,1.66f);
+                crystals.Add(new Vector4(p.x,p.y,p.z,MineralSeam.Amethyst(signed)?1:0));
+            }
+            BakeBounce(crystals);
             foreach(var filter in root.GetComponentsInChildren<MeshFilter>())
             {
                 Mesh mesh=filter.sharedMesh;
                 V[] points=mesh.vertices, first=new V[points.Length], second=new V[points.Length];
+                var crystal=new Vector4[points.Length];
+                var nextCrystal=new Vector4[points.Length];
                 for(int i=0;i<points.Length;i++)
                 {
-                    float a=float.MaxValue,b=float.MaxValue;
+                    float a=float.MaxValue,b=float.MaxValue,c=float.MaxValue,e=float.MaxValue;
+                    foreach(Vector4 site in crystals)
+                    {
+                        float d=((V)site-points[i]).sqrMagnitude;
+                        if(d<c)
+                        {
+                            nextCrystal[i]=crystal[i]; e=c;
+                            crystal[i]=site; c=d;
+                        }
+                        else if(d<e) { nextCrystal[i]=site; e=d; }
+                    }
                     foreach(V lamp in lamps)
                     {
                         float d=(lamp-points[i]).sqrMagnitude;
@@ -90,6 +173,8 @@ namespace KartUnity.Meadow
                 }
                 mesh.SetUVs(1,first);
                 mesh.SetUVs(2,second);
+                mesh.SetUVs(3,crystal);
+                mesh.SetUVs(4,nextCrystal);
             }
         }
 
@@ -119,10 +204,15 @@ namespace KartUnity.Meadow
                 {
                     m.Face(a,b,b-up*5.4f,a-up*5.4f,shade);
                     m.Face(b,a,a-up*5.4f,b-up*5.4f,shade);
+                    m.finish=32;
                     if(side==1) m.Face(a,b,d,c,0xC4A57D);
                     else m.Face(b,a,c,d,0xC4A57D);
+                    m.finish=255;
                 }
-                V p=At(s,side*6.3f),q=At(e,side*6.3f);
+                // Give the rear corner of a boosted kart room to swing on the two
+                // tight exits. Stay inside the 7.45 m stone shoulder.
+                float Rail(float at)=>6.42f+.61f*(1-SmoothStep(0,1,InverseLerp(17,29,Abs(at-341))));
+                V p=At(s,side*Rail(s)),q=At(e,side*Rail(e));
                 m.Beam(p,q,.48f,.5f,(i/5)%2==0?shade:slate);
                 if(i%5==0)
                 {

@@ -37,6 +37,7 @@ namespace KartUnity.Meadow
                     case "S007": Clearing(m); break;
                     case "S010": Treasure(m,root); break;
                     case "S015": TileHouse(m); break;
+                    case "S012": Dispatch(m); break;
                     case "S016": LampTable(m); break;
                     case "C010-A": case "C010-B": case "C010-C": Watchers(m,root,s); break;
                     case "C046": Gallery(m,root); break;

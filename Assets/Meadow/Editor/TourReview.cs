@@ -10,7 +10,7 @@ using Object=UnityEngine.Object;
 
 public static class TourReview
 {
-    static readonly float[] viewpoints={87,346,292,319,269,152,185,342,375,253};
+    static readonly float[] viewpoints={152,155,292,99,269,82,158,420,105,253,452};
 
     public static void VerifyAndCapture()
     {
@@ -22,7 +22,7 @@ public static class TourReview
     {
         string folder="Builds/Tour/";
         Directory.CreateDirectory(folder);
-        for(int n=1;n<=10;n++)
+        for(int n=1;n<=viewpoints.Length;n++)
         {
             string id="course"+n.ToString("00");
             EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(id));
@@ -46,7 +46,7 @@ public static class TourReview
             {
                 float s=j==0?-4:j<15?t.Length*j/15:viewpoints[n-1]+(j-15)*8;
                 if(j==18 && n==10) {s=viewpoints[9]; stage.SetMist(false);}
-                if(j>=19) s=TracksideCrew.Stations[n-1]-(j==19?20:12);
+                if(j>=19 && stage.crew) s=TracksideCrew.Stations[n-1]-(j==19?20:12);
                 stage.Pose(j==18 && n==10?15*.86f:j*.86f);
                 V p=t.Sample(s),f=t.Forward(s);
                 if(j==0) p+=V.Cross(V.up,f).normalized*2.45f;

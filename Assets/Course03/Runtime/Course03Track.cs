@@ -16,12 +16,16 @@ namespace KartUnity.Courses
         // Optional cliff profile. Old tracks keep the continuous 12 m ribbon.
         [SerializeField] float[] ledgeHalfWidths;
         public bool HasLedges => ledgeHalfWidths != null && ledgeHalfWidths.Length != 0;
-        public float HalfWidth(float station) => HasLedges ? Interp(ledgeHalfWidths, station) : RoadWidth * .5f;
+        public bool HasFork => courseId=="course09";
+        public float HalfWidth(float station) => HasLedges ? Interp(ledgeHalfWidths, station)
+            : RoadWidth*.5f + (HasFork && HillFork.Active(station) ? HillFork.Extra(station) : 0);
 
         public const float RoadWidth = 12f;
         public const float VergeDrop = .32f;
         public string CourseId => courseId;
         [System.NonSerialized] public TourStage Tour;
+        [HideInInspector] public Texture3D cavernBounce;
+        [HideInInspector] public Vector3 cavernOrigin, cavernExtent;
         public float Length => length;
         public int Count => centerline.Length;
 
@@ -84,6 +88,7 @@ namespace KartUnity.Courses
             float half = HalfWidth(station);
             float edge = Mathf.Clamp(rightOffset, -half, half);
             float y = Sample(station).y + edge * Bank(station);
+            if(HasFork && HillFork.Active(station)) y+=HillFork.Height(station,edge,half);
             return y - VergeDrop * Mathf.InverseLerp(half, half + 1.45f, Mathf.Abs(rightOffset));
         }
 

@@ -66,6 +66,13 @@ namespace KartUnity.Meadow
                 point.y+=2.36f*Crest(135,218);
                 point+=side*(3.08f*Crest(209,263)-2.94f*Crest(287,344));
             }
+            if(Lake || Valley)
+            {
+                var travel=Courses.TravelProfile.For(Lake?2:4);
+                float w=travel.Basin(s);
+                point.y=Lerp(point.y,travel.Bed,w);
+                bank*=1-w;
+            }
         }
     }
 }

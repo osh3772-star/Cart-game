@@ -16,9 +16,9 @@ namespace KartUnity.Meadow
             {
                 m.Face(At(s,left,y),At(e,left,y),At(e,right,y),At(s,right,y),rgb);
             }
-            int surface=Sky?0x505695:Ranch?0x966E63:Picnic?0xAD8978:Festival?0x635976:
+            int surface=Island?0xECB879:Sky?0x505695:Ranch?0x966E63:Picnic?0xAD8978:Festival?0x635976:
                 Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88;
-            int curb=Sky?0x55E7FA:Ranch?0xED984D:Picnic?0xE95F87:Festival?0xEB765C:
+            int curb=Island?0x11BDBB:Sky?0x55E7FA:Ranch?0xED984D:Picnic?0xE95F87:Festival?0xEB765C:
                 Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659;
             // Subdivide across the width on graded bends. This limits the gap between
             // the two triangles of a twisted road panel and the interpolated driving plane.
@@ -33,22 +33,42 @@ namespace KartUnity.Meadow
                     continue;
                 }
                 float d=Min(s,len-e);
-                bool bridge=Sky || Hollow || (Outing ? OnDeck((s+e)*.5f) : !Lake && !Ranch && d<55);
-                for(int x=-6;x<6;x+=width) Strip(road,s,e,x,x+width,surface);
+                bool bridge=Island || Sky || Hollow || (Outing ? OnDeck((s+e)*.5f) : !Lake && !Ranch && d<55);
+                float extra=route.HalfWidth(s)-6,next=route.HalfWidth(e)-6;
+                bool fork=extra>0 || next>0;
+                for(int x=-6;x<6;x+=width)
+                {
+                    if(!fork) Strip(road,s,e,x,x+width,surface);
+                    else
+                    {
+                        float a=1+extra/6,b=1+next/6;
+                        road.Face(At(s,x*a),At(e,x*b),At(e,(x+width)*b),At(s,(x+width)*a),surface);
+                    }
+                }
                 for(int sign=-1;sign<=1;sign+=2)
                 {
-                    void Edge(InkMesh m,float a,float b,int color,float y=0) =>
-                        Strip(m,s,e,sign<0?-b:a,sign<0?-a:b,color,y);
+                    void Edge(InkMesh m,float a,float b,int color,float y=0)
+                    {
+                        float l=sign<0?-b:a,r=sign<0?-a:b;
+                        if(!fork) Strip(m,s,e,l,r,color,y);
+                        else m.Face(At(s,l+sign*extra,y),At(e,l+sign*next,y),
+                                    At(e,r+sign*next,y),At(s,r+sign*extra,y),color);
+                    }
                     Edge(details,5.25f,5.4f,cream,.012f);
                     Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:curb,.017f);
-                    Edge(verge,6,7.45f,Sky?0x7864AB:Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
+                    var lake=Courses.TravelProfile.For(Lake?2:Valley?4:0);
+                    float water=lake.Basin((s+e)*.5f);
+                    Edge(verge,6,7.45f,water>.06f?Lake?0x88ABB7:0x7ECAAE:Island?0xF5D390:Sky?0x7864AB:Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
                     if(!bridge)
                     {
-                        V a=At(s,sign*7.45f), b=At(e,sign*7.45f);
-                        V c=At(e,sign*9.8f), f=At(s,sign*9.8f);
+                        V a=At(s,sign*(7.45f+extra)), b=At(e,sign*(7.45f+next));
+                        V c=At(e,sign*(9.8f+next)), f=At(s,sign*(9.8f+extra));
                         c.y=Floor(c); f.y=Floor(f);
-                        if(sign>0) verge.Face(a,b,c,f,0xB5D687);
-                        else verge.Face(b,a,f,c,0xB5D687);
+                        int paint=water>.45f?(Lake?0x326C88:0x378F86):water>.04f?0x70AEA0:0xB5D687;
+                        if(water>.05f) verge.finish=216;
+                        if(sign>0) verge.Face(a,b,c,f,paint);
+                        else verge.Face(b,a,f,c,paint);
+                        verge.finish=255;
                     }
                 }
             }
@@ -66,7 +86,7 @@ namespace KartUnity.Meadow
             for(int i=1;i<marks;i++)
             {
                 float s=i*len/marks;
-                if(Forest && OnTerrace(s)) continue;
+                if((Ranch && Courses.HillFork.Active(s)) || (Forest && OnTerrace(s)) || (Lake && s>159 && s<228) || (Festival && Courses.CourseChallenges.OnKeys(s))) continue;
                 Strip(details,s-1,s+1,-.065f,.065f,0xFCE2BA,.02f);
             }
             foreach(float u in plan.pads)
@@ -97,7 +117,7 @@ namespace KartUnity.Meadow
             if(Valley) BridgeTrim(timber);
             if(Sky) SkyRail(timber);
             else if(Outing) Crossings(timber);
-            else if(!Lake && !Hollow && !Ranch && !Forest) Viaduct(timber);
+            else if(!Island && !Lake && !Hollow && !Ranch && !Forest) Viaduct(timber);
             if(Forest) ForestGate(timber);
             else if(Festival) FinishLanterns(timber);
             else if(Sky) OrbitGate(timber,0,true);
@@ -211,12 +231,12 @@ namespace KartUnity.Meadow
                 if(Forest && s>=193 && s<=207) continue;
                 int sign=angle>0?1:-1;
                 V post=At(s,-10.6f*sign); post.y=Hollow?route.Sample(s).y+ground:Floor(post);
-                if(Sky) post=At(s,-8.23f*sign,-.8f);
-                if(Distance(post)<(Sky?7.95f:10) || (Sky && (Abs(s-43)<18 || Abs(s-160)<18)) || (Festival && (s<80 || s>len-22))) continue;
+                if(Sky || Island) post=At(s,-8.23f*sign,-.8f);
+                if(Distance(post)<(Sky || Island?7.95f:10) || (Sky && (Abs(s-43)<18 || Abs(s-160)<18)) || (Festival && (s<80 || s>len-22))) continue;
                 last=s;
                 var rot=Quaternion.LookRotation(Flat(route.Forward(s-7)));
                 V p=post+up*(Picnic?2.88f:1.91f);
-                if(Festival || Sky || Forest) p.y=Max(p.y,route.Sample(s).y+1.72f);
+                if(Festival || Sky || Forest || Island) p.y=Max(p.y,route.Sample(s).y+1.72f);
                 m.Rod(post,p+up*.09f,.125f,.125f,bark);
                 m.Box(p,new V(3.3f,1.55f,.28f),cream,rot);
                 m.Box(p,new V(3.14f,1.4f,.31f),Forest?0x255859:Sky?0x433585:Festival?0x6B355A:Picnic?0x9E415D:Hollow?0x442F44:Lake?0x295B84:teal,rot);
