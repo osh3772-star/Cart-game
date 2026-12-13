@@ -29,13 +29,13 @@ namespace KartUnity.Courses
 
         public static string Describe(Course03Item item) => item switch
         {
-            Course03Item.Dash => "별사탕 파워로 1.5초 동안 강력한 순간 가속! 코너 탈출이나 지름길 돌파에 좋아요.",
-            Course03Item.TripleDash => "작은 별사탕 3개를 차례대로 사용해 3번 연속 가속할 수 있어요!",
-            Course03Item.Bubble => "반짝이는 비눗방울 보호막이 8초간 꿀·물풍선·먹구름 공격을 1회 막아줘요.",
-            Course03Item.Honey => "뒤쪽에 달콤끈적한 꿀 웅덩이를 떨어뜨려 뒤따르는 라이벌을 빙글빙글 돌게 해요.",
-            Course03Item.Balloon => "앞선 라이벌을 자동으로 추적해 펑! 터지는 유도 물풍선을 발사해요.",
-            Course03Item.Rocket => "4초간 무적 로켓 질주! 부딪히는 상대를 모두 튕겨내는 최강 역전 아이템!",
-            Course03Item.Cloud => "내 앞을 달리는 모든 라이벌 머리 위에 3초간 감속 먹구름을 띄워요!",
+            Course03Item.Dash => "별사탕 파워로 1.5초 동안 강력한 순간 가속!\n코너 탈출이나 지름길 돌파에 좋아요.",
+            Course03Item.TripleDash => "작은 별사탕 3개를 차례대로 사용해\n3번 연속 가속할 수 있어요!",
+            Course03Item.Bubble => "반짝이는 비눗방울 보호막이 8초간\n꿀·물풍선·먹구름 공격을 1회 막아줘요.",
+            Course03Item.Honey => "뒤쪽에 달콤끈적한 꿀 웅덩이를 떨어뜨려\n뒤따르는 라이벌을 빙글빙글 돌게 해요.",
+            Course03Item.Balloon => "앞선 라이벌을 자동으로 추적해\n펑! 터지는 유도 물풍선을 발사해요.",
+            Course03Item.Rocket => "4초간 무적 로켓 질주! 부딪히는 상대를\n모두 튕겨내는 최강 역전 아이템이에요!",
+            Course03Item.Cloud => "내 앞을 달리는 모든 라이벌 머리 위에\n3초간 감속 먹구름을 띄워요!",
             _ => "별사탕 아이템 박스를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요."
         };
 
