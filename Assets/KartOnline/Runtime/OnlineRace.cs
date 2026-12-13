@@ -124,6 +124,14 @@ namespace KartUnity.Online
         void Start()
         {
             fromMenu = GameSession.FromMenu; GameSession.FromMenu = false;
+            if (pendingJoin != null)
+            {
+                string pending = pendingJoin;
+                pendingJoin = null;
+                codeInput = pending;
+                JoinOnline(pending);
+                return;
+            }
             if (fromMenu)
             {
                 mode = GameSession.Mode; laps = GameSession.Laps;
@@ -141,7 +149,21 @@ namespace KartUnity.Online
 
         void EnsureNetwork()
         {
-            if (Net) { transport = Net.GetComponent<UnityTransport>(); return; }
+            ushort protocol = (ushort)(WireRevision * 100 + course.CourseId switch
+                {
+                    "course01" => 1, "course02" => 2, "course03" => 3,
+                    "course04" => 4, "course05" => 5,
+                    "course06" => 6, "course07" => 7,
+                    "course08" => 8, "course09" => 9, "course10" => 10, "course11" => 11,
+                    _ => 0
+                });
+            // Netcode keeps the manager alive when the player changes tracks.
+            if (Net)
+            {
+                transport = Net.GetComponent<UnityTransport>();
+                if (!Net.IsListening) Net.NetworkConfig.ProtocolVersion = protocol;
+                return;
+            }
             var go = new GameObject("NetworkManager");
             transport = go.AddComponent<UnityTransport>();
             transport.DisconnectTimeoutMS = 10000;    // a crashed peer is noticed in 10 s, then a CPU takes its kart
@@ -150,14 +172,7 @@ namespace KartUnity.Online
             manager.NetworkConfig = new NetworkConfig { NetworkTransport = transport,
                 // Scene management is disabled. Refuse peers on a different track before streaming transforms.
                 // Course number + wire revision: peers on another track or an older build (no bumps, balloons, clouds) are refused.
-                ProtocolVersion = (ushort)(WireRevision * 100 + course.CourseId switch
-                {
-                    "course01" => 1, "course02" => 2, "course03" => 3,
-                    "course04" => 4, "course05" => 5,
-                    "course06" => 6, "course07" => 7,
-                    "course08" => 8, "course09" => 9, "course10" => 10, "course11" => 11,
-                    _ => 0
-                }),
+                ProtocolVersion = protocol,
                 EnableSceneManagement = false, ConnectionApproval = false, TickRate = 30 };
         }
 
@@ -217,7 +232,13 @@ namespace KartUnity.Online
                 JoinCode = session.Code;
                 OnStarted();
             }
-            catch (Exception e) { Fail(code + " 방에 참가하지 못했습니다: " + e.Message); }
+            catch (Exception e)
+            {
+                if (!this) return;
+                Leave();
+                Debug.LogWarning("[Online] Join failed: " + e.Message);
+                Fail("참가 실패 · 코드와 코스를 확인하거나 방장의 초대 복사를 사용하세요.");
+            }
         }
 
         async Task<bool> SignIn()
@@ -274,6 +295,14 @@ namespace KartUnity.Online
                 if (Net.IsListening) Net.Shutdown();
             }
             handlersRegistered = false;
+            waiting.Clear();
+            choices.Clear();
+            lastHeard.Clear();
+            offsetSamples.Clear();
+            clockOffset = lastPing = 0;
+            LobbyReset();
+            editingCode = true;
+            selectCode = codeInput.Length > 0;
             ClearKarts();
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
             localSlot = -1; JoinCode = null; State = Phase.Menu;
@@ -443,6 +472,7 @@ namespace KartUnity.Online
             name = string.IsNullOrWhiteSpace(name) ? "Player" : name.Substring(0, Math.Min(name.Length, 16));
             if (choices.TryGetValue(sender, out var known) && driver == 0 && vehicle == 0 && paint == 0xF08C78) (driver, vehicle, paint) = known;
             choices[sender] = (Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1), Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1), paint);
+            if (Array.Exists(slots, seat => seat.owner == sender)) { BroadcastRoster(); return; }
             if (State != Phase.Lobby) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-1)); BroadcastRoster(); return; }
             int slot = Array.FindIndex(slots, s => !s.Active || (s.cpu && s.owner == NoOwner));
             if (slot < 0) { SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return; }
@@ -1336,6 +1366,8 @@ namespace KartUnity.Online
         string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
 
         // Keep the room code independent of the name/IP text editor and the OS IME.
+        static string pendingJoin;
+        string inviteCourse;
         bool editingCode = true, selectCode;
         const int CodeLength = 6;
 
@@ -1354,7 +1386,9 @@ namespace KartUnity.Online
 
         void PasteRoomCode()
         {
-            string value = CleanRoomCode(GUIUtility.systemCopyBuffer);
+            string[] parts = (GUIUtility.systemCopyBuffer ?? "").Trim().Split('/');
+            string value = CleanRoomCode(parts[0]);
+            inviteCourse = parts.Length == 2 ? CourseCatalog.Find(parts[1].Trim())?.id : null;
             if (value.Length == CodeLength) { codeInput = value; Status = ""; }
             else Status = "참가 코드 6자리를 복사한 뒤 붙여넣어 주세요.";
             editingCode = true;
@@ -1374,6 +1408,16 @@ namespace KartUnity.Online
             }
             selectCode = true;
             KartAudio.PlayUiStart();
+            var destination = CourseCatalog.Find(inviteCourse);
+            if (destination != null && destination.id != CourseId)
+            {
+                pendingJoin = codeInput;
+                GameSession.Course = destination.id;
+                GameSession.Mode = GameMode.Online;
+                GameSession.Save();
+                SceneManager.LoadScene(destination.scene);
+                return;
+            }
             JoinOnline(codeInput);
         }
 
@@ -1402,12 +1446,14 @@ namespace KartUnity.Online
                 else if (k == KeyCode.Return || k == KeyCode.KeypadEnter) SubmitRoomCode();
                 else if (k == KeyCode.Backspace || k == KeyCode.Delete || k == KeyCode.Escape)
                 {
+                    inviteCourse = null;
                     codeInput = selectCode || k != KeyCode.Backspace || codeInput.Length == 0 ? "" : codeInput.Substring(0, codeInput.Length - 1);
                     selectCode = false;
                     Status = "";
                 }
                 else if (k >= KeyCode.A && k <= KeyCode.Z || k >= KeyCode.Alpha0 && k <= KeyCode.Alpha9 || k >= KeyCode.Keypad0 && k <= KeyCode.Keypad9)
                 {
+                    inviteCourse = null;
                     int digit = (int)k;
                     if (k >= KeyCode.Keypad0) digit = '0' + (int)k - (int)KeyCode.Keypad0;
                     if (selectCode) codeInput = "";
@@ -1440,7 +1486,7 @@ namespace KartUnity.Online
             string typed = Field(new Rect(x + 80, y + 84, w - 80, 40), playerName, 16);
             if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); }
 
-            GameUi.Text(new Rect(x, y + 146, w, 26), "인터넷으로 (참가 코드)", 15, GameUi.Muted, true);
+            GameUi.Text(new Rect(x, y + 146, w, 26), $"참가 코드  ·  {CourseCatalog.Find(inviteCourse ?? CourseId)?.DisplayName}  ·  방장과 같은 코스를 선택하세요", 15, GameUi.Muted, true);
             if (GameUi.Button(new Rect(x, y + 176, w, 50), "방 만들기", GameUi.Sun, GameUi.Ink, 20)) { KartAudio.PlayUiStart(); HostOnline(); }
             DrawJoinCode(new Rect(x, y + 238, w, 46), idle);
             GameUi.Text(new Rect(x, y + 304, w, 26), "같은 와이파이에서 (LAN)", 15, GameUi.Muted, true);

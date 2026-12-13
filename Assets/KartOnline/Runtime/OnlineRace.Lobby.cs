@@ -323,6 +323,7 @@ namespace KartUnity.Online
                 GameUi.Text(new Rect(qx + 22, 100, qw - 44, 22), GameLoc.T("참가 코드", "参加コード"), 14, GameUi.Muted, true);
                 GameUi.Text(new Rect(qx + 22, 122, qw - 44, 52), JoinCode, 38, GameUi.Ink, true);
                 if (GameUi.Button(new Rect(qx + 22, 180, 120, 34), GameLoc.T("코드 복사", "コードコピー"), GameUi.Card, GameUi.Ink, 14)) GUIUtility.systemCopyBuffer = JoinCode;
+                if (GameUi.Button(new Rect(qx + 152, 180, 122, 34), GameLoc.T("초대 복사", "招待コピー"), GameUi.Mint, GameUi.Ink, 14)) GUIUtility.systemCopyBuffer = JoinCode + "/" + CourseId;
             }
             else
             {

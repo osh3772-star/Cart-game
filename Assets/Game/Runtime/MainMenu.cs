@@ -11,6 +11,153 @@ namespace KartUnity.Game
     // Keyboard: Tab mode · Q/E character · 1-9 vehicle · A/D turn the preview · F1 controls · Enter start · Esc quit.
     public class MainMenu : MonoBehaviour
     {
+        Transform titleStage;
+        Camera titleCam;
+        RenderTexture titleView;
+        readonly GarageRig[] paradeRigs = new GarageRig[4];
+        readonly Vector3[] paradeRestPos = new Vector3[4];
+        readonly Vector3[] paradePilotRest = new Vector3[4];
+        static readonly int[] ParadeVehicles = { 0, 1, 3, 6 };
+        static readonly Color32[] ParadePaints =
+        {
+            new Color32(247, 168, 184, 255), new Color32(121, 195, 251, 255),
+            new Color32(153, 192, 135, 255), new Color32(252, 227, 138, 255)
+        };
+
+
+        static bool titleDismissed;
+        bool showingTitle;
+        int titleSceneIdx;
+        float titleSceneTimer;
+        Texture2D titleBgCur, titleBgPrev, titleLogo;
+        void BuildTitleParade()
+        {
+            if (Application.isBatchMode || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            titleStage = new GameObject("Title parade stage").transform;
+            titleStage.position = new Vector3(0f, 540f, 0f);
+            titleCam = new GameObject("Title parade camera").AddComponent<Camera>();
+            titleCam.transform.SetParent(titleStage, false);
+            titleCam.clearFlags = CameraClearFlags.SolidColor;
+            titleCam.backgroundColor = new Color(0, 0, 0, 0);
+            titleCam.fieldOfView = 30f;
+            titleCam.nearClipPlane = 0.2f;
+            titleCam.farClipPlane = 40f;
+            titleCam.allowHDR = false;
+            titleView = new RenderTexture(1600, 720, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            titleCam.targetTexture = titleView;
+
+            float[] xs = { -3.15f, -1.08f, 1.08f, 3.15f };
+            float[] zs = { 0.45f, -0.35f, -0.35f, 0.45f };
+            float[] yaws = { 26f, 10f, -10f, -26f };
+            for (int i = 0; i < 4; i++)
+            {
+                if (!catalog) continue;
+                var rig = catalog.Spawn(i, ParadeVehicles[i], titleStage);
+                if (!rig) continue;
+                rig.transform.localPosition = new Vector3(xs[i], 0f, zs[i]);
+                rig.transform.localRotation = Quaternion.Euler(0f, yaws[i], 0f);
+                rig.SetBodyColor(ParadePaints[i]);
+                paradeRigs[i] = rig;
+                paradeRestPos[i] = rig.transform.localPosition;
+                paradePilotRest[i] = rig.pilot ? rig.pilot.transform.localPosition : Vector3.zero;
+            }
+        }
+
+        void LoadTitleBackdrop(int nextIdx)
+        {
+            var list = CourseCatalog.Courses;
+            titleBgPrev = titleBgCur;
+            titleSceneIdx = (nextIdx + list.Length) % list.Length;
+            titleBgCur = Resources.Load<Texture2D>("Scenery/" + list[titleSceneIdx].id);
+            if (!titleBgCur && coursePreviews != null && titleSceneIdx < coursePreviews.Length)
+                titleBgCur = coursePreviews[titleSceneIdx];
+            titleSceneTimer = 0f;
+        }
+
+        void UpdateTitle(float dt)
+        {
+            titleSceneTimer += dt;
+            if (titleSceneTimer >= 7.5f) LoadTitleBackdrop(titleSceneIdx + 1);
+
+            if (titleCam && titleStage)
+            {
+                float t = Time.unscaledTime;
+                float angle = Mathf.Sin(t * 0.22f) * 6f * Mathf.Deg2Rad;
+                float camDist = 9.5f;
+                Vector3 focus = titleStage.position + new Vector3(0f, 0.80f, 0f);
+                titleCam.transform.position = focus + new Vector3(Mathf.Sin(angle) * camDist, 2.05f + 0.12f * Mathf.Sin(t * 0.6f), Mathf.Cos(angle) * camDist);
+                titleCam.transform.LookAt(focus);
+
+                int activeHopper = Mathf.FloorToInt(t / 2.2f) % 4;
+                float hopPhase = Mathf.Repeat(t, 2.2f);
+                for (int i = 0; i < 4; i++)
+                {
+                    var rig = paradeRigs[i];
+                    if (!rig) continue;
+                    float bob = 0.03f * Mathf.Sin(t * 2.5f + i * 1.4f);
+                    rig.transform.localPosition = paradeRestPos[i] + Vector3.up * bob;
+                    if (rig.pilot)
+                    {
+                        float extraY = (i == activeHopper && hopPhase < 0.42f) ? 0.24f * 4f * (hopPhase / 0.42f) * (1f - hopPhase / 0.42f) : 0f;
+                        rig.pilot.transform.localPosition = paradePilotRest[i] + Vector3.up * extraY;
+                    }
+                    rig.Tick(2.5f, Mathf.Sin(t * 0.85f + i * 1.1f) * 0.42f, dt);
+                }
+            }
+
+
+            if (Input.GetKeyDown(KeyCode.Escape)) Application.Quit();
+            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) ||
+                Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) ||
+                Input.GetKeyDown(KeyCode.JoystickButton7)) OpenGarage();
+        }
+
+        void OpenGarage()
+        {
+            showingTitle = false;
+            titleDismissed = true;
+            if (titleStage) Destroy(titleStage.gameObject);
+            if (titleCam) titleCam.targetTexture = null;
+            if (titleView) { titleView.Release(); Destroy(titleView); }
+            titleBgCur = titleBgPrev = null;
+            studio.enabled = true;
+            KartAudio.PlayUiStart();
+        }
+
+        void DrawTitle()
+        {
+            float t = Time.unscaledTime;
+            var bg = new Rect(-28 + 22 * Mathf.Sin(t * .2f), -16, W + 56, H + 32);
+            float fade = Mathf.Clamp01(titleSceneTimer / 1.1f);
+            if (titleBgPrev && fade < 1) GUI.DrawTexture(bg, titleBgPrev, ScaleMode.ScaleAndCrop, false);
+            if (titleBgCur)
+            {
+                GUI.color = new Color(1, 1, 1, titleBgPrev ? fade : 1);
+                GUI.DrawTexture(bg, titleBgCur, ScaleMode.ScaleAndCrop, true);
+                GUI.color = Color.white;
+            }
+            float y = 8 + Mathf.Sin(t * 2f) * 5;
+            if (titleLogo) GUI.DrawTexture(new Rect(290, y, 700, 302), titleLogo, ScaleMode.ScaleToFit);
+            GameUi.Fill(new Rect(526, y + 242, 228, 48), GameUi.Ink, 24);
+            GameUi.Text(new Rect(526, y + 240, 228, 48), "ちいカート", 28, Color.white, true, TextAnchor.MiddleCenter);
+            var parade = new Rect(0, 189, W, 525);
+            for (int i = 0; i < paradeRigs.Length; i++)
+            {
+                var rig = paradeRigs[i];
+                if (!rig || !titleCam) continue;
+                Vector3 at = titleCam.WorldToViewportPoint(rig.transform.position);
+                float sx = parade.center.x + (at.x - .5f) * parade.height * titleCam.aspect;
+                float sy = parade.yMax - at.y * parade.height;
+                GUI.DrawTexture(new Rect(sx - 114, sy - 23, 228, 46), shadow);
+            }
+            if (titleView) GUI.DrawTexture(parade, titleView, ScaleMode.ScaleToFit, true);
+            var start = new Rect(454, 609 + Mathf.Sin(t * 3) * 3, 372, 68);
+            GameUi.Fill(new Rect(start.x-4, start.y-4, start.width+8, start.height+12), GameUi.Ink, 40);
+            GameUi.Fill(start, GameUi.Sun, 34);
+            GameUi.Text(start, GameLoc.T("시작하기   ▶", "スタート   ▶"), 30, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            if (GUI.Button(new Rect(0,0,W,H), GUIContent.none, GUIStyle.none)) OpenGarage();
+        }
+
         public GarageCatalog catalog;
         public Texture2D[] driverIcons = new Texture2D[KartRoster.DriverNames.Length];
         public Texture2D[] vehicleIcons = new Texture2D[KartRoster.VehicleNames.Length];
@@ -36,7 +183,7 @@ namespace KartUnity.Game
         static string CpuName(int i) => i == 0 ? GameLoc.T("쉬움", "かんたん") : i == 1 ? GameLoc.T("보통", "ふつう") : GameLoc.T("어려움", "むずかしい");
 
         // Test and server flags skip the menu and go straight to the race scene (see OnlineRace).
-        static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
+        static readonly string[] DirectFlags = { "-kart-online-menu", "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join" };
 
 
         static string DrivingTip(string course) => course switch
@@ -84,11 +231,19 @@ namespace KartUnity.Game
                     shadow.SetPixel(x, y, new Color(.02f, .12f, .16f, .26f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1f, r)))));
                 }
             shadow.Apply();
+            showingTitle = !Application.isBatchMode && !titleDismissed && !args.Contains("-kart-menu");
+            if (showingTitle)
+            {
+                studio.enabled = false;
+                titleLogo = Resources.Load<Texture2D>("UiArt/title_logo");
+                BuildTitleParade();
+                LoadTitleBackdrop(0);
+            }
             Spawn();
             KartAudio.PlayMenuBgm();
         }
 
-        void OnDestroy() { if (guest) Destroy(guest.gameObject); if (view) view.Release(); if (shadow) Destroy(shadow); if (stage) Destroy(stage.gameObject); }
+        void OnDestroy() { if (titleView) titleView.Release(); if (titleStage) Destroy(titleStage.gameObject); if (guest) Destroy(guest.gameObject); if (view) view.Release(); if (shadow) Destroy(shadow); if (stage) Destroy(stage.gameObject); }
 
         void Spawn()
         {
@@ -111,6 +266,13 @@ namespace KartUnity.Game
 
         void Update()
         {
+            if (showingTitle) { UpdateTitle(Time.unscaledDeltaTime); return; }
+            if (showControls || showSound)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.F1))
+                    showControls = showSound = false;
+                return;
+            }
             if (Input.GetKeyDown(KeyCode.Q)) Choose(GameSession.Driver - 1, GameSession.Vehicle);
             if (Input.GetKeyDown(KeyCode.E)) Choose(GameSession.Driver + 1, GameSession.Vehicle);
             for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
@@ -128,7 +290,7 @@ namespace KartUnity.Game
             }
             if (Input.GetKeyDown(KeyCode.F1)) { showControls = !showControls; if (showControls) showSound = false; KartAudio.PlayUiClick(); }
             if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) StartRace();
+            if (!showSound && !showControls && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) StartRace();
             if (Input.GetKeyDown(KeyCode.Escape)) { if (showSound) { showSound = false; KartAudio.PlayUiBack(); } else if (showControls) { showControls = false; KartAudio.PlayUiBack(); } else Application.Quit(); }
             float turn = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
             spinVelocity = Mathf.MoveTowards(spinVelocity, turn != 0 ? turn * 120f : 18f, 240f * Time.deltaTime);
@@ -172,6 +334,8 @@ namespace KartUnity.Game
             GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - W * scale) / 2, (Screen.height - H * scale) / 2, 0), Quaternion.identity, new Vector3(scale, scale, 1));
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Sky);
 
+            if (showingTitle) { DrawTitle(); return; }
+            if (showControls || showSound) GUI.enabled = false;
             // Header: title and modes.
             GameUi.Fill(new Rect(0, 0, W, 76), GameUi.Ink);
             GameUi.Text(new Rect(36, 12, 360, 52), "ちいカート", 30, Color.white, true);
@@ -315,6 +479,7 @@ namespace KartUnity.Game
 
             if (GameUi.Button(new Rect(px, panel.yMax - 66, pw, 50), $"{GameLoc.T("출발", "スタート")}   ›   {ModeTitle(GameSession.Mode)}", GameUi.Sun, GameUi.Ink, 22)) StartRace();
             GameUi.Text(new Rect(36, H - 26, 560, 22), $"{ModeNote(GameSession.Mode)}{(GameSession.Mode == GameMode.TimeAttack ? $" · {GameLoc.T("최고", "ベスト")} {GameUi.Time(GameSession.BestRace(GameSession.Course, GameSession.Laps))}" : "")}   ·   A / D {GameLoc.T("회전", "回転")}   ·   Tab {GameLoc.T("모드", "モード")}   ·   F1 {GameLoc.T("조작법", "操作方法")}", 13, GameUi.Muted);
+            GUI.enabled = true;
             if (showControls) DrawControls();
             if (showSound) showSound = KartAudioUi.DrawModal(W, H);
         }
