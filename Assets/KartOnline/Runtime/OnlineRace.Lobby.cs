@@ -171,7 +171,9 @@ namespace KartUnity.Online
             if (LocalNow - lastEmote[slot] < LobbyEmotes.Cooldown - .1) return;    // a little slack for the sender's own clock
             lastEmote[slot] = LocalNow;
             if (person) lastHumanEmote = LocalNow;
-            bool voice = !stage || stage.VoiceFree;
+            // First human wins, but a human press can always interrupt an ambient CPU voice so players never hear silence.
+            bool voice = !stage || stage.VoiceFree || (person && !stage.VoiceIsHuman);
+            if (voice && stage) stage.MarkVoiceOwner(person);
             int driver = seat.driver, variant = dice.Next(256);
             ToClients("ems", (ref FastBufferWriter w) =>
             {

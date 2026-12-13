@@ -20,7 +20,7 @@ namespace KartUnity.Online
         public const float Aspect = 1600f / 560f;
         const int StageLayer = 30;                                  // nothing else uses it; only the stage camera draws it
         const float Ortho = 1.78f, Spacing = Ortho * 2f * Aspect / Columns;   // one kart per quarter of the picture
-        const float FlashAt = .8f;                                  // the photo key's shutter
+        const float FlashAt = .85f;                                 // the photo key's shutter (right after "撮りまーす!")
 
         GarageCatalog catalog;
         GameObject fallbackPrefab;
@@ -35,6 +35,9 @@ namespace KartUnity.Online
 
         public int Played { get; private set; }
         public bool VoiceFree => !voice || !voice.isPlaying;
+        public bool VoiceIsHuman { get; private set; }
+
+        public void MarkVoiceOwner(bool fromHuman) => VoiceIsHuman = fromHuman;
 
         class Seat
         {
@@ -108,7 +111,7 @@ namespace KartUnity.Online
             this.live = live;
             if (cam) cam.enabled = live;
             foreach (var s in seats) if (s.visual) s.visual.SetActive(live && s.shown);
-            if (!live && voice) voice.Stop();
+            if (!live && voice) { voice.Stop(); VoiceIsHuman = false; }
             if (!live) foreach (var s in seats) s.emote = null;
         }
 
@@ -161,15 +164,21 @@ namespace KartUnity.Online
             float length = e.seconds;
             if (withVoice && voice && e.clips.Length > 0)
             {
-                var clip = Clip(e.clips[variant % e.clips.Length]);
+                AudioClip clip = null;
+                for (int attempt = 0; attempt < e.clips.Length && !clip; attempt++)
+                    clip = Clip(e.clips[(variant + attempt) % e.clips.Length]);
                 if (clip)
                 {
-                    voice.Stop(); voice.clip = clip;
+                    voice.Stop();
+                    voice.clip = clip;
+                    voice.panStereo = Mathf.Lerp(-0.22f, 0.22f, i / (float)(Columns - 1));
+                    voice.pitch = e.motion == LobbyMotion.Rap ? 1f : 1f + (((variant % 7) - 3) * 0.004f);
                     voice.volume = KartAudio.VoiceGain * 0.95f;
                     voice.time = Mathf.Clamp(e.clipStart, 0f, Mathf.Max(0f, clip.length - .05f));
                     voice.Play();
-                    KartAudio.DuckBgm(Mathf.Min(clip.length - e.clipStart + .2f, 4f), -6.5f);
-                    length = Mathf.Max(length, Mathf.Min(clip.length - e.clipStart + .2f, 6f));
+                    float playLen = (clip.length - e.clipStart) / Mathf.Max(0.5f, voice.pitch);
+                    KartAudio.DuckBgm(Mathf.Min(playLen + .2f, 4f), -6.5f);
+                    length = Mathf.Max(length, Mathf.Min(playLen + .2f, 6f));
                 }
             }
             s.emote = e; s.start = Time.unscaledTime; s.length = length; s.seed = variant; s.shutterPlayed = false;
@@ -178,6 +187,11 @@ namespace KartUnity.Online
 
         void LateUpdate()
         {
+            if (voice)
+            {
+                if (voice.isPlaying) voice.volume = KartAudio.VoiceGain * 0.95f;
+                else VoiceIsHuman = false;
+            }
             if (!visuals || !cam || !cam.enabled) return;
             float now = Time.unscaledTime;
             for (int i = 0; i < Columns; i++)

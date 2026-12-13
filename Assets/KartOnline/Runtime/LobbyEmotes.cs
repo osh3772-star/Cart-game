@@ -36,40 +36,41 @@ namespace KartUnity.Online
         public const int Keys = 6;
         public const float Cooldown = 1.5f;     // per player, so nobody can spam the room
 
-        // [driver, key]. Voice clips are the voice pack's cuts named by character: see voice-pack/INDEX_voice.md.
+        // [driver, key]. Mastered, audibly verified voice cuts live in StreamingAssets/lobby-voice/
+        // (exported by voice-pack/export_lobby_voice.ps1 from voice-pack/lobby-mastered/).
         static readonly LobbyEmote[,] Table =
         {
             {   // original1: small and timid; no taunt in character, so the strongest real reaction (refusal) takes the slot
-                new LobbyEmote("인사", "왓", LobbyMotion.Wave, LobbyFx.None, 1.3f, 0f, "original1_idle_01"),
-                new LobbyEmote("기쁨", "와아~", LobbyMotion.JoyJump, LobbyFx.Sparkle, 1.5f, 0f, "original1_win_01"),
-                new LobbyEmote("놀람", "왓!", LobbyMotion.Startle, LobbyFx.Exclaim, 1.0f, 0f, "original1_hit_01"),
-                new LobbyEmote("거부", "싫어! 싫어! 싫어!", LobbyMotion.Refuse, LobbyFx.Steam, 1.6f, 0f, "original1_refuse"),   // line not cut from the pack yet
-                new LobbyEmote("울먹임", "와아……아……", LobbyMotion.Cry, LobbyFx.Tears, 2.2f, 0f, "original1_lose_01"),
-                new LobbyEmote("먹방 흉내", "(볼 빵빵)", LobbyMotion.Puff, LobbyFx.None, 1.8f, 0f, "original1_item_01"),
+                new LobbyEmote("인사", "왓", LobbyMotion.Wave, LobbyFx.None, 1.3f, 0f, "original1_lobby_greet"),
+                new LobbyEmote("기쁨", "와아~", LobbyMotion.JoyJump, LobbyFx.Sparkle, 1.5f, 0f, "original1_lobby_joy"),
+                new LobbyEmote("놀람", "우왓!", LobbyMotion.Startle, LobbyFx.Exclaim, 1.1f, 0f, "original1_lobby_surprise"),
+                new LobbyEmote("거부", "싫어! 싫어! 싫어!", LobbyMotion.Refuse, LobbyFx.Steam, 2.1f, 0f, "original1_refuse"),
+                new LobbyEmote("울먹임", "와아……아……", LobbyMotion.Cry, LobbyFx.Tears, 2.0f, 0f, "original1_lobby_cry"),
+                new LobbyEmote("먹방 흉내", "(볼 빵빵)", LobbyMotion.Puff, LobbyFx.None, 1.8f, 0f, "original1_lobby_puff_01", "original1_lobby_puff_02"),
             },
-            {   // original2: the catchphrase answers both greet and surprise; a contented nod replaces the taunt
-                new LobbyEmote("인사", "이거 그거잖아!", LobbyMotion.Greet, LobbyFx.None, 1.5f, 0f, "original2_idle_01"),
-                new LobbyEmote("기쁨", "최고야!", LobbyMotion.Cheer, LobbyFx.Sparkle, 1.5f, 0f, "original2_win_01"),
-                new LobbyEmote("놀람", "그거잖아!?", LobbyMotion.Wonder, LobbyFx.ExclaimQuestion, 1.2f, 0f, "original2_idle_01"),
-                new LobbyEmote("흐뭇", "(흐뭇)", LobbyMotion.Nod, LobbyFx.Hearts, 1.9f, 0f, "original2_idle_02"),
-                new LobbyEmote("어떻게든 돼라", "어떻게든 되어라!", LobbyMotion.Shout, LobbyFx.Burst, 1.6f, 0f, "original2_start_01"),
-                new LobbyEmote("사진 찍기", "(찰칵)", LobbyMotion.Photo, LobbyFx.Flash, 1.8f, 0f, "original2_item_01"),
+            {   // original2: friendly greeting, catchphrase on surprise, contented chuckle instead of taunt, photo call before shutter
+                new LobbyEmote("인사", "안녕~!", LobbyMotion.Greet, LobbyFx.None, 1.5f, 0f, "original2_lobby_greet"),
+                new LobbyEmote("기쁨", "최고야!", LobbyMotion.Cheer, LobbyFx.Sparkle, 1.5f, 0f, "original2_lobby_joy_01", "original2_lobby_joy_02"),
+                new LobbyEmote("놀람", "그거잖아!?", LobbyMotion.Wonder, LobbyFx.ExclaimQuestion, 1.2f, 0f, "original2_lobby_surprise"),
+                new LobbyEmote("흐뭇", "(흐뭇)", LobbyMotion.Nod, LobbyFx.Hearts, 1.9f, 0f, "original2_lobby_nod"),
+                new LobbyEmote("어떻게든 돼라", "어떻게든 되어라!", LobbyMotion.Shout, LobbyFx.Burst, 1.8f, 0f, "original2_lobby_shout"),
+                new LobbyEmote("사진 찍기", "찍을게요~!", LobbyMotion.Photo, LobbyFx.Flash, 1.8f, 0f, "original2_lobby_photo_01", "original2_lobby_photo_02", "original2_lobby_photo_03"),
             },
-            {   // original3: loud; surprise and taunt share "하아?"
-                new LobbyEmote("인사", "야하!", LobbyMotion.BigJump, LobbyFx.Sparkle, 1.3f, 0f, "original3_idle_01"),
-                new LobbyEmote("기쁨", "푸루루루루!", LobbyMotion.Hyper, LobbyFx.Burst, 1.6f, 0f, "original3_boost_01", "original3_boost_02"),
-                new LobbyEmote("놀람", "하아?", LobbyMotion.Tilt, LobbyFx.Question, 1.1f, 0f, "original3_hit_01"),
-                new LobbyEmote("도발", "하아?", LobbyMotion.Taunt, LobbyFx.None, 1.8f, 0f, "original3_hit_01"),
-                new LobbyEmote("기합", "우라!", LobbyMotion.Banzai, LobbyFx.Burst, 1.3f, 0f, "original3_start_01"),
-                new LobbyEmote("랩", "(랩 타임)", LobbyMotion.Rap, LobbyFx.Notes, 3.2f, 0f, "original3_rap"),   // cut from the movie soundtrack: still to do
+            {   // original3: loud and wild; authentic tongue-trill on joy, distinct "하아?" / "フゥン!" on surprise/taunt, 111-bpm rap
+                new LobbyEmote("인사", "야하!", LobbyMotion.BigJump, LobbyFx.Sparkle, 1.3f, 0f, "original3_lobby_greet_01", "original3_lobby_greet_02"),
+                new LobbyEmote("기쁨", "푸루루루루!", LobbyMotion.Hyper, LobbyFx.Burst, 1.8f, 0f, "original3_lobby_joy_01", "original3_lobby_joy_02"),
+                new LobbyEmote("놀람", "하아?", LobbyMotion.Tilt, LobbyFx.Question, 1.1f, 0f, "original3_lobby_surprise"),
+                new LobbyEmote("도발", "하아?", LobbyMotion.Taunt, LobbyFx.None, 1.8f, 0f, "original3_lobby_taunt_01", "original3_lobby_taunt_02"),
+                new LobbyEmote("기합", "우라!", LobbyMotion.Banzai, LobbyFx.Burst, 1.3f, 0f, "original3_lobby_banzai"),
+                new LobbyEmote("랩", "(랩 타임)", LobbyMotion.Rap, LobbyFx.Notes, 3.3f, 0f, "original3_rap"),
             },
-            {   // original4: bossy; whining takes the surprise slot, an order takes the taunt slot
-                new LobbyEmote("인사", "날 봐~", LobbyMotion.SpinShow, LobbyFx.Sparkle, 1.6f, 0f, "original4_idle_01", "original4_idle_02"),
-                new LobbyEmote("기쁨", "헤헷", LobbyMotion.Smug, LobbyFx.Sparkle, 1.5f, .95f, "original4_win_01"),   // second half of the clip
-                new LobbyEmote("칭얼", "(칭얼칭얼)", LobbyMotion.Stomp, LobbyFx.Tears, 1.5f, 0f, "original4_lose_01"),
-                new LobbyEmote("명령", "(명령!)", LobbyMotion.Command, LobbyFx.Exclaim, 1.5f, 0f, "original4_overtake_01"),
-                new LobbyEmote("칭찬해", "날 보고 칭찬해라", LobbyMotion.Proud, LobbyFx.Hearts, 1.8f, 0f, "original4_item_01"),
-                new LobbyEmote("활공 자랑", "(활공!)", LobbyMotion.Glide, LobbyFx.Wind, 2.6f, 0f, "original4_boost_01", "original4_boost_02"),
+            {   // original4: bossy; sparkle-smug joy, solo "慰めろ!" whine, iconic commands, playful "トゥルリラー" glide
+                new LobbyEmote("인사", "날 봐~", LobbyMotion.SpinShow, LobbyFx.Sparkle, 2.2f, 0f, "original4_lobby_greet"),
+                new LobbyEmote("기쁨", "반짝~♪", LobbyMotion.Smug, LobbyFx.Sparkle, 1.8f, 0f, "original4_lobby_joy_01", "original4_lobby_joy_02"),
+                new LobbyEmote("칭얼", "위로해!", LobbyMotion.Stomp, LobbyFx.Tears, 1.5f, 0f, "original4_lobby_whine_01"),
+                new LobbyEmote("명령", "(명령!)", LobbyMotion.Command, LobbyFx.Exclaim, 1.5f, 0f, "original4_lobby_command_01", "original4_lobby_command_02"),
+                new LobbyEmote("칭찬해", "날 보고 칭찬해라", LobbyMotion.Proud, LobbyFx.Hearts, 1.8f, 0f, "original4_lobby_proud"),
+                new LobbyEmote("활공 자랑", "(활공!)", LobbyMotion.Glide, LobbyFx.Wind, 2.6f, 0f, "original4_lobby_glide"),
             },
         };
 
