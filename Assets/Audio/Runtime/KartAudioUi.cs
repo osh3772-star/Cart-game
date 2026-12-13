@@ -99,7 +99,9 @@ namespace KartUnity.Audio
                     GameSession.Save();
                     KartAudio.PlayUiClick();
                 }
-                return (curY + 38f) - y;
+                curY += 38f;
+                DrawVoiceLangRow(x, curY, width, 32f, playPreview: true);
+                return (curY + 36f) - y;
             }
 
             string simpleMute = KartAudio.Muted ? "음소거 해제  (M)" : "전체 음소거  (M)";
@@ -110,13 +112,45 @@ namespace KartUnity.Audio
                 KartAudio.SetMuted(!KartAudio.Muted);
                 if (!KartAudio.Muted) KartAudio.PlayUiClick();
             }
-            return (curY + 38f) - y;
+            curY += 38f;
+            DrawVoiceLangRow(x, curY, width, 32f, playPreview: true);
+            return (curY + 36f) - y;
+        }
+
+        // Reusable Korean / Japanese voice toggle row (used in Sound Settings modal, Pause menu, and Waiting Room).
+        public static bool DrawVoiceLangRow(float x, float y, float width, float height = 32f, bool playPreview = true, int previewDriver = -1)
+        {
+            bool wide = width >= 330f;
+            float labelW = wide ? 86f : 56f;
+            GameUi.Text(new Rect(x, y, labelW, height), wide ? "보이스 언어" : "보이스", 14, GameUi.Ink, true);
+
+            float bx = x + labelW + 6f;
+            float gap = 8f;
+            float bw = (width - labelW - 6f - gap) * 0.5f;
+            bool isKo = !KartAudio.IsJapanese;
+            bool changed = false;
+
+            if (GameUi.Button(new Rect(bx, y, bw, height), "한국어",
+                isKo ? GameUi.Ink : GameUi.Card, isKo ? Color.white : GameUi.Ink, 14))
+            {
+                if (!isKo) { KartAudio.SetVoiceLang(KartAudio.LangKo); changed = true; }
+                KartAudio.PlayUiClick();
+                if (playPreview) KartAudio.PlayDriverVoice(previewDriver >= 0 ? previewDriver : GameSession.Driver, "idle", 2, 0f);
+            }
+            if (GameUi.Button(new Rect(bx + bw + gap, y, bw, height), "일본어",
+                !isKo ? GameUi.Ink : GameUi.Card, !isKo ? Color.white : GameUi.Ink, 14))
+            {
+                if (isKo) { KartAudio.SetVoiceLang(KartAudio.LangJa); changed = true; }
+                KartAudio.PlayUiClick();
+                if (playPreview) KartAudio.PlayDriverVoice(previewDriver >= 0 ? previewDriver : GameSession.Driver, "idle", 2, 0f);
+            }
+            return changed;
         }
 
         // Storybook Settings modal dialog for Title / Garage / Lobby. Returns false when closed.
         public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
         {
-            var r = new Rect((uiW - 564f) * 0.5f, (uiH - 468f) * 0.5f, 564f, 468f);
+            var r = new Rect((uiW - 564f) * 0.5f, (uiH - 506f) * 0.5f, 564f, 506f);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
             var cIn = GameUi.CardContentRect(r, 8f);

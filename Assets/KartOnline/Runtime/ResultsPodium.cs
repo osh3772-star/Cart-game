@@ -127,7 +127,7 @@ namespace KartUnity.Online
                 mount.localPosition = new Vector3(xs[idx], h - 0.06f, 0f);
                 mount.localRotation = Quaternion.Euler(0f, yaws[idx], 0f);
 
-                var rig = catalog ? catalog.Spawn(Mathf.Clamp(info.driver, 0, 3), Mathf.Clamp(info.vehicle, 0, KartRoster.VehicleNames.Length - 1), mount) : null;
+                var rig = catalog ? catalog.Spawn(Mathf.Clamp(info.driver, 0, KartRoster.DriverNames.Length - 1), Mathf.Clamp(info.vehicle, 0, KartRoster.VehicleNames.Length - 1), mount) : null;
                 var visual = rig ? rig.gameObject : fallback ? Instantiate(fallback, mount) : null;
                 if (rig) rig.SetBodyColor(new Color32((byte)(info.paint >> 16), (byte)(info.paint >> 8), (byte)info.paint, 255));
                 if (!visual) continue;

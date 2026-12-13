@@ -69,7 +69,7 @@ namespace KartUnity.Game
         public static readonly Color RankFourth = new Color(.565f, .475f, .890f); // vivid periwinkle-violet for instant 4th-place peripheral legibility
 
         public static readonly Color[] BuntingPalette = { Berry, Sun, SkyTop, Meadow, Lavender, Apricot, Cream };
-        public static readonly Color[] DriverPastels = { Berry, SkyTop, Sun, Lavender };
+        public static readonly Color[] DriverPastels = { Berry, SkyTop, Sun, Lavender, Apricot };
 
         static Font displayFont, bodyFont;
         static GUIStyle labelStyle, bodyStyle, wrapStyle;
@@ -77,7 +77,7 @@ namespace KartUnity.Game
         static Texture2D titleLogo, slotFrame, countdownCloud, crownGold, trophyGold;
         static Texture2D speedoDial, btnCtaGold, btnPillCream, ribbonBanner, panelParchment, rankEmblem, flagCheckered, stampReady;
         static Texture2D iconSound, iconGuide, iconGamepad, iconBack, iconExit, iconPhone, iconKeyboard, iconGlobe;
-        static readonly Texture2D[] driverPortraits = new Texture2D[4];
+        static readonly Texture2D[] driverPortraits = new Texture2D[KartRoster.DriverNames.Length];
         static bool artLoaded;
 
         public static Font Font
@@ -131,7 +131,7 @@ namespace KartUnity.Game
             iconPhone = Resources.Load<Texture2D>("UiArt/icon_phone");
             iconKeyboard = Resources.Load<Texture2D>("UiArt/icon_keyboard");
             iconGlobe = Resources.Load<Texture2D>("UiArt/icon_globe");
-            for (int i = 0; i < 4; i++) driverPortraits[i] = Resources.Load<Texture2D>("UiArt/driver_" + i);
+            for (int i = 0; i < driverPortraits.Length; i++) driverPortraits[i] = Resources.Load<Texture2D>("UiArt/driver_" + i);
         }
 
         public static Texture2D TitleLogo { get { EnsureArt(); return titleLogo; } }
@@ -155,7 +155,7 @@ namespace KartUnity.Game
         public static Texture2D IconPhone { get { EnsureArt(); return iconPhone; } }
         public static Texture2D IconKeyboard { get { EnsureArt(); return iconKeyboard; } }
         public static Texture2D IconGlobe { get { EnsureArt(); return iconGlobe; } }
-        public static Texture2D DriverPortrait(int idx) { EnsureArt(); return driverPortraits[Mathf.Clamp(idx, 0, 3)]; }
+        public static Texture2D DriverPortrait(int idx) { EnsureArt(); return driverPortraits[Mathf.Clamp(idx, 0, driverPortraits.Length - 1)]; }
 
         // ------------------------------------------------------------------ Procedural Atmospheric & Utility Textures
         public static Texture2D SkyGradient
@@ -640,7 +640,7 @@ namespace KartUnity.Game
         // Expressive Circular Character Face Portrait Medallion!
         public static void DrawDriverPortrait(Rect r, int driverIdx, Color? ringCol = null, bool showShadow = true)
         {
-            int idx = Mathf.Clamp(driverIdx, 0, 3);
+            int idx = Mathf.Clamp(driverIdx, 0, DriverPastels.Length - 1);
             float rad = Mathf.Min(r.width, r.height) * 0.5f;
             if (showShadow)
                 Fill(new Rect(r.x + 1f, r.y + 2.5f, r.width, r.height), new Color(Cocoa.r, Cocoa.g, Cocoa.b, .24f), rad);

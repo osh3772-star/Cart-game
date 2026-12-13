@@ -180,14 +180,26 @@ namespace KartUnity.Courses
                     pod.visual.gameObject.SetActive(shown);
                     if (shown) pod.shownSince = t;
                 }
+                if (pod.shade && pod.shade.gameObject.activeSelf != shown) pod.shade.gameObject.SetActive(shown);
                 if (!shown) continue;
-                Vector3 basePos = PodPosition(pod);
-                pod.visual.position = basePos + Vector3.up * (.18f * Mathf.Sin(t * 2.2f + pod.lateral));
-                pod.visual.rotation = Quaternion.Euler(18f * Mathf.Sin(t * 1.3f + pod.station), t * 70f + pod.lateral * 40f, 0);
-                // Elastic pop-in scale when a pod respawns
-                float age = t - pod.shownSince;
-                float s = age < 0.36f ? KartUnity.Game.UiEase.OutBack(Mathf.Clamp01(age / 0.36f)) : 1f + 0.04f * Mathf.Sin(t * 3.6f + pod.station);
-                pod.visual.localScale = pod.baseScale * Mathf.Max(0.01f, s);
+                // Keep the bow or the stamp facing approaching racers. Use a
+                // bounded turn instead of showing the blank back at pickup.
+                float phase = pod.station * .082f + pod.lateral * .45f;
+                float bob = Mathf.Sin(t * 2.35f + phase);
+                Vector3 pos = PodPosition(pod) + Vector3.up * (.07f + .126f * bob);
+                Vector3 along = Vector3.ProjectOnPlane(course.Forward(pod.station), Vector3.up);
+                var swivel = Quaternion.Euler(-5f + 3f * bob, 191f + 22f * Mathf.Sin(1.29f * t + phase),
+                    6f * Mathf.Sin(t * 2.05f + phase));
+                pod.visual.SetPositionAndRotation(pos, Quaternion.LookRotation(along) * swivel);
+                float age = now - pod.hiddenUntil;
+                pod.visual.localScale = pod.hiddenUntil > 0f && age < .44f
+                    ? ItemBoxes.ItemBox.EvaluateChiikawaPopScale(Mathf.Max(.035f, age / .44f))
+                    : Vector3.one;
+                if (pod.shade)
+                {
+                    float spread = (.67f - .046f * bob) * pod.visual.localScale.x;
+                    pod.shade.localScale = new Vector3(spread, 1, spread * .75f);
+                }
                 // Subtle pastel ambient glimmer so item pods sparkle invitingly down the track
                 if (Application.isPlaying && Course03Fx.material && t >= pod.gleamNext)
                 {

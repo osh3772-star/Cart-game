@@ -59,7 +59,7 @@ namespace KartUnity.Online
                 var s = slots[i];
                 seat.shown = seat.person = true; seat.me = i == localSlot; seat.host = i == 0;
                 seat.ready = seat.host || IsSeatReady(i);
-                seat.driver = Mathf.Clamp(s.driver, 0, 3); seat.vehicle = Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1); seat.paint = s.paint;
+                seat.driver = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1); seat.vehicle = Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1); seat.paint = s.paint;
                 seat.name = s.name + (seat.me ? " (나)" : ""); seat.note = KartLabel(s);
                 return seat;
             }
@@ -213,7 +213,8 @@ namespace KartUnity.Online
         void RequestOnlineKartChange(int driver, int vehicle, int paint)
         {
             if (State != Phase.Lobby || localSlot < 0 || localSlot >= Seats) return;
-            driver = (driver + 4) % 4;
+            int nd = KartRoster.DriverNames.Length;
+            driver = ((driver % nd) + nd) % nd;
             vehicle = (vehicle + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length;
             GameSession.Driver = driver;
             GameSession.Vehicle = vehicle;
@@ -227,7 +228,7 @@ namespace KartUnity.Online
         void HostApplyKartChoice(int slot, int driver, int vehicle, int paint)
         {
             if (State != Phase.Lobby || slot < 0 || slot >= maxSlots || slots[slot].owner == NoOwner) return;
-            slots[slot].driver = Mathf.Clamp(driver, 0, 3);
+            slots[slot].driver = Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1);
             slots[slot].vehicle = Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1);
             slots[slot].paint = paint;
             choices[slots[slot].owner] = (slots[slot].driver, slots[slot].vehicle, paint);
@@ -432,7 +433,7 @@ namespace KartUnity.Online
                 var cr = new Rect(startX + k * slotW, r.center.y - 13, slotW - 6, 26);
                 GameUi.Fill(cr, k >= 4 ? GameUi.SunSoft : GameUi.Card, 13f);
                 GameUi.Outline(cr, GameUi.WithAlpha(GameUi.Cocoa, .55f), 1.2f, 13f);
-                GameUi.Text(cr, $"{k + 1} {em.label}", 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(cr, $"{k + 1} {em.ActiveLabel}", 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
             }
         }
 
@@ -486,8 +487,9 @@ namespace KartUnity.Online
                     GameUi.Chip(new Rect(cx + cw * 0.5f - 48, y + 70, 96, 24), "현재 CPU", GameUi.Card, GameUi.Muted, 11);
                     continue;
                 }
+                int nd = KartRoster.DriverNames.Length;
                 if (Stepper(new Rect(cx, y, cw, 32), KartRoster.DriverNames[localDriver[i]], out int dd))
-                { localDriver[i] = (localDriver[i] + dd + 4) % 4; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
+                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
                 if (Stepper(new Rect(cx, y + 37, cw, 32), KartRoster.VehicleNames[localVehicle[i]], out int dv))
                 { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; KartAudio.PlayUiSelect(); }
                 if (localVehicle[i] == 0)
@@ -586,13 +588,14 @@ namespace KartUnity.Online
             if (localSlot >= 0 && localSlot < Seats)
             {
                 var me = slots[localSlot];
-                int myDriver = Mathf.Clamp(me.driver, 0, 3);
+                int nd = KartRoster.DriverNames.Length;
+                int myDriver = Mathf.Clamp(me.driver, 0, nd - 1);
                 int myVeh = Mathf.Clamp(me.vehicle, 0, KartRoster.VehicleNames.Length - 1);
                 int myPaint = me.paint;
 
                 GameUi.Text(new Rect(cuIn.x + 4, cuIn.y, 220, 22), $"내 카트 설정  (P{localSlot + 1})", 15, GameUi.Ink, true);
                 if (Stepper(new Rect(cuIn.x + 4, cuIn.y + 28, 198, 34), KartRoster.DriverNames[myDriver], out int dd))
-                { RequestOnlineKartChange(myDriver + dd, myVeh, myPaint); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice((myDriver + dd + 4) % 4, "idle", 1, 0.35f); }
+                { RequestOnlineKartChange(myDriver + dd, myVeh, myPaint); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(((myDriver + dd) % nd + nd) % nd, "idle", 1, 0.35f); }
                 if (Stepper(new Rect(cuIn.x + 212, cuIn.y + 28, 214, 34), KartRoster.VehicleNames[myVeh], out int dv))
                 { RequestOnlineKartChange(myDriver, myVeh + dv, myPaint); KartAudio.PlayUiSelect(); }
 

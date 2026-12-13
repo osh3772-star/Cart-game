@@ -170,7 +170,7 @@ namespace KartUnity.Online
                 transport.SetConnectionData("127.0.0.1", p, "127.0.0.1");
                 if (Net.StartHost()) { autostartLocal = autostart; OnStarted(); if (mode == GameMode.Local) InitLocalLobby(); return; }
             }
-            Fail("로컬 레이스를 시작하지 못했습니다");
+            Fail(GameLoc.T("로컬 레이스를 시작하지 못했습니다", "ローカルレースを開始できませんでした"));
         }
 
         public void HostLan()
@@ -184,13 +184,13 @@ namespace KartUnity.Online
         {
             EnsureNetwork();
             transport.SetConnectionData(address.Trim(), lanPort);
-            State = Phase.Connecting; Status = $"{address}:{lanPort} 에 연결 중...";
-            if (Net.StartClient()) OnStarted(); else Fail("클라이언트를 시작하지 못했습니다");
+            State = Phase.Connecting; Status = GameLoc.T($"{address}:{lanPort} 에 연결 중...", $"{address}:{lanPort} に接続中...");
+            if (Net.StartClient()) OnStarted(); else Fail(GameLoc.T("클라이언트를 시작하지 못했습니다", "クライアントを開始できませんでした"));
         }
 
         public async void HostOnline()
         {
-            State = Phase.Connecting; Status = "온라인 방을 만드는 중...";
+            State = Phase.Connecting; Status = GameLoc.T("온라인 방을 만드는 중...", "オンラインルームを作成中...");
             if (!await SignIn()) return;
             try
             {
@@ -201,14 +201,14 @@ namespace KartUnity.Online
                 if (file != null) File.WriteAllText(file, JoinCode);
                 OnStarted();
             }
-            catch (Exception e) { Fail("방을 만들지 못했습니다: " + e.Message); }
+            catch (Exception e) { Fail(GameLoc.T("방을 만들지 못했습니다: ", "ルームを作成できませんでした: ") + e.Message); }
         }
 
         public async void JoinOnline(string code)
         {
             code = CleanRoomCode(code);
             if (code.Length != CodeLength) { Status = "참가 코드 6자리를 입력해 주세요."; return; }
-            State = Phase.Connecting; Status = code + " 방에 참가하는 중...";
+            State = Phase.Connecting; Status = code + GameLoc.T(" 방에 참가하는 중...", " ルームに参加中...");
             if (!await SignIn()) return;
             try
             {
@@ -241,7 +241,7 @@ namespace KartUnity.Online
             }
             catch (Exception e)
             {
-                Fail("온라인 서비스를 쓸 수 없습니다 (Unity Cloud 연결과 Relay 사용 설정을 확인하세요): " + e.Message);
+                Fail(GameLoc.T("온라인 서비스를 쓸 수 없습니다 (Unity Cloud 연결과 Relay 사용 설정을 확인하세요): ", "オンラインサービスを利用できません（Unity Cloud接続とRelay設定を確認してください）: ") + e.Message);
                 return false;
             }
         }
@@ -266,7 +266,7 @@ namespace KartUnity.Online
             SelectCourse(CourseId);
             if (IsHost)
             {
-                State = Phase.Lobby; Status = JoinCode != null ? "참가 코드 " + JoinCode : $"같은 네트워크에서 {Course03PhonePad.LanAddress()}:{lanPort} 로 참가";
+                State = Phase.Lobby; Status = JoinCode != null ? GameLoc.T("참가 코드 ", "参加コード ") + JoinCode : GameLoc.T($"같은 네트워크에서 {Course03PhonePad.LanAddress()}:{lanPort} 로 참가", $"同じネットワークから {Course03PhonePad.LanAddress()}:{lanPort} で参加");
                 slots[0].owner = Net.LocalClientId; slots[0].name = playerName; localSlot = 0; MyKart(slots[0]);
                 readyMask = 1;
                 BroadcastRoster();
@@ -306,14 +306,14 @@ namespace KartUnity.Online
 
         void Fail(string message) { Status = message; Debug.LogWarning("[Online] " + message); if (State == Phase.Connecting) State = Phase.Menu; }
 
-        void OnTransportFailure() { Fail("네트워크 연결이 끊겼습니다"); Leave(); }
+        void OnTransportFailure() { Fail(GameLoc.T("네트워크 연결이 끊겼습니다", "ネットワーク接続が切れました")); Leave(); }
 
         void OnClientConnected(ulong id)
         {
             Debug.Log($"[Online] connect id={id} local={Net.LocalClientId} host={IsHost}");
             if (!IsHost && id == Net.LocalClientId)
             {
-                Status = "연결됨";
+                Status = GameLoc.T("연결됨", "接続済み");
                 int driver = GameSession.Driver, vehicle = GameSession.Vehicle, paint = PaintInt(GameSession.Paint);
                 ToHost("j", (ref FastBufferWriter w) => { w.WriteValueSafe(playerName); w.WriteValueSafe((byte)driver); w.WriteValueSafe((byte)vehicle); w.WriteValueSafe(paint); });
                 for (int i = 0; i < 5; i++) Ping();
@@ -329,10 +329,10 @@ namespace KartUnity.Online
             {
                 if (id == Net.LocalClientId || id == NetworkManager.ServerClientId)
                 {
-                    Status = "호스트와 연결이 끊겼습니다";
+                    Status = GameLoc.T("호스트와 연결이 끊겼습니다", "ホストとの接続が切れました");
                     bool racing = State == Phase.Racing || State == Phase.Countdown;
                     Leave();
-                    Status = racing ? "호스트가 나가서 레이스가 끝났습니다" : "호스트와 연결이 끊겼습니다";
+                    Status = racing ? GameLoc.T("호스트가 나가서 레이스가 끝났습니다", "ホストが退出したためレースが終了しました") : GameLoc.T("호스트와 연결이 끊겼습니다", "ホストとの接続が切れました");
                 }
                 return;
             }
@@ -401,7 +401,7 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("s", (sender, r) => { Heard(sender); ReceiveState(sender, ReadState(ref r)); });
             // Client side
             m.RegisterNamedMessageHandler("po", (sender, r) => { r.ReadValueSafe(out double sent); r.ReadValueSafe(out double hostTime); AddClockSample(sent, hostTime); });
-            m.RegisterNamedMessageHandler("w", (sender, r) => { r.ReadValueSafe(out int slot); Status = slot >= 0 ? $"P{slot + 1} 로 참가했습니다" : slot == -1 ? "레이스 진행 중: 다음 판부터 참가합니다" : "방이 가득 찼습니다"; });
+            m.RegisterNamedMessageHandler("w", (sender, r) => { r.ReadValueSafe(out int slot); Status = slot >= 0 ? GameLoc.T($"P{slot + 1} 로 참가했습니다", $"P{slot + 1} として参加しました") : slot == -1 ? GameLoc.T("레이스 진행 중: 다음 판부터 참가합니다", "レース進行中：次のレースから参加します") : GameLoc.T("방이 가득 찼습니다", "ルームが満員です"); });
             m.RegisterNamedMessageHandler("r", (sender, r) => { if (!IsHost && sender == NetworkManager.ServerClientId) ReadRoster(ref r); });
             m.RegisterNamedMessageHandler("go", (sender, r) => { if (IsHost || sender != NetworkManager.ServerClientId || !preparing || !localLoaded || LobbyCourse != CourseId) return; r.ReadValueSafe(out double start); r.ReadValueSafe(out int lapCount); BeginRace(start, lapCount); });
             m.RegisterNamedMessageHandler("g", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte item); if (slot == localSlot && slots[slot].kart) slots[slot].kart.GrantItem((Course03Item)item); });
@@ -859,13 +859,13 @@ namespace KartUnity.Online
 
         string Banner(float clock, int me)
         {
-            if (clock < 0f) return clock > -3f ? Mathf.CeilToInt(-clock).ToString() : "준비";
+            if (clock < 0f) return clock > -3f ? Mathf.CeilToInt(-clock).ToString() : GameLoc.T("준비", "準備");
             if (clock < 1f) return "GO!";
             if (State == Phase.Results) return null;
             int position = standings.FindIndex(e => e.Item1 == me) + 1;
             var k = slots[me].kart;
-            if (k && k.CompletedLaps >= laps) return $"완주!  {position}위";
-            return position > 0 ? $"{position}위/{standings.Count}   ·   {Mathf.Min(laps, (k ? k.CompletedLaps : 0) + 1)}/{laps} 바퀴" : "";
+            if (k && k.CompletedLaps >= laps) return GameLoc.T($"완주!  {position}위", $"ゴール！  {position}位");
+            return position > 0 ? GameLoc.T($"{position}위/{standings.Count}   ·   {Mathf.Min(laps, (k ? k.CompletedLaps : 0) + 1)}/{laps} 바퀴", $"{position}位/{standings.Count}   ·   {Mathf.Min(laps, (k ? k.CompletedLaps : 0) + 1)}/{laps} 周") : "";
         }
 
         // ------------------------------------------------------------------ items (host decides)
@@ -1003,7 +1003,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots && i < 8; i++)
                 if ((mask & (1 << i)) != 0 && slots[i].kart) slots[i].kart.TakeHit(Course03Hit.Cloud);
             var k = shooter >= 0 && shooter < maxSlots ? slots[shooter].kart : null;
-            if (k && k.humanInput) k.Flash(mask == 0 ? "먹구름: 앞에 아무도 없음" : "먹구름 발사!", new Color(.55f, .6f, .72f));
+            if (k && k.humanInput) k.Flash(mask == 0 ? GameLoc.T("먹구름: 앞에 아무도 없음", "雨雲：前方に誰もいません") : GameLoc.T("먹구름 발사!", "雨雲発射！"), new Color(.55f, .6f, .72f));
         }
 
         // ------------------------------------------------------------------ karts
@@ -1246,8 +1246,8 @@ namespace KartUnity.Online
         string DeviceLabel(int i)
         {
             bool p = PhoneOn(i);
-            string keys = i == 0 ? (keyboard2 ? "키보드 WASD" : "키보드 · 패드") : i == 1 && keyboard2 ? "키보드 방향키" : null;
-            return keys != null && p ? keys + " + 휴대폰" : keys ?? (p ? "휴대폰" : null);
+            string keys = i == 0 ? (keyboard2 ? GameLoc.T("키보드 WASD", "キーボード WASD") : GameLoc.T("키보드 · 패드", "キーボード · パッド")) : i == 1 && keyboard2 ? GameLoc.T("키보드 방향키", "キーボード 矢印") : null;
+            return keys != null && p ? keys + GameLoc.T(" + 휴대폰", " + スマホ") : keys ?? (p ? GameLoc.T("휴대폰", "スマホ") : null);
         }
 
         void ClaimLocalSlots()
@@ -1307,7 +1307,7 @@ namespace KartUnity.Online
                 if (s.phoneLost < 0) { s.phoneLost = now; continue; }
                 if (now - s.phoneLost < 2.0) continue;
                 // The phone is gone: a CPU takes the wheel where the kart is.
-                k.humanInput = false; k.steerAssist = false; k.autopilot = Autopilot(i, 18.2f); k.raceBanner = "CPU가 대신 달리는 중";
+                k.humanInput = false; k.steerAssist = false; k.autopilot = Autopilot(i, 18.2f); k.raceBanner = GameLoc.T("CPU가 대신 달리는 중", "CPUが代走中");
                 s.cpu = true; s.local = false; s.owner = NoOwner; s.name += " (CPU)";
                 localTakeovers++; takeovers++;
                 Debug.Log($"[Local] P{i + 1} phone lost: CPU takes over");
@@ -1523,7 +1523,7 @@ namespace KartUnity.Online
             string caret = active && !selectCode && Time.unscaledTime % 1f < .55f ? "|" : "";
             GameUi.Text(box, empty ? "참가 코드 6자리" : codeInput + caret, empty ? 16 : 24, empty ? GameUi.Muted : GameUi.Ink, true, TextAnchor.MiddleCenter);
             if (GameUi.Button(new Rect(box.xMax + 8, row.y, 106, row.height), "붙여넣기", GameUi.Card, GameUi.Ink, 16)) PasteRoomCode();
-            if (GameUi.Button(new Rect(row.xMax - 158, row.y, 158, row.height), "코드로 참가", GameUi.Ink, Color.white, 17)) SubmitRoomCode();
+            if (GameUi.Button(new Rect(row.xMax - 158, row.y, 158, row.height), GameLoc.T("코드로 참가", "コードで参加"), GameUi.Ink, Color.white, 17)) SubmitRoomCode();
         }
 
         float resultsShownAt = -99f;
@@ -1594,11 +1594,11 @@ namespace KartUnity.Online
             GameUi.Outline(lanCard, GameUi.CardBorder, 1.5f, 16f);
             if (GameUi.IconPhone) GUI.DrawTexture(new Rect(lanCard.x + 14f, lanCard.y + 10f, 28f, 28f), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(lanCard.x + 48f, lanCard.y + 11f, lanCard.width - 62f, 24f), $"같은 와이파이 LAN   ·   내 IP: {Course03PhonePad.LanAddress()}", 14, GameUi.Ink, true);
-            if (GameUi.Button(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), "LAN 방 열기", GameUi.MintSoft, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); HostLan(); }
+            if (GameUi.Button(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); HostLan(); }
             var ipR = new Rect(lanCard.x + 184f, lanCard.y + 46f, rowW - 332f, 40f);
             ipInput = Field(ipR, ipInput, 15);
             if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), "호스트 IP 입력 (예: 192.168.0.10)", 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
-            if (GameUi.Button(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), "IP로 참가", GameUi.Cream, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
+            if (GameUi.Button(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
             GUI.enabled = true;
 
             if (!string.IsNullOrEmpty(Status) && idle)
@@ -1608,7 +1608,7 @@ namespace KartUnity.Online
                 GameUi.Outline(stR, GameUi.Coral, 1.4f, 12f);
                 GameUi.Text(new Rect(stR.x + 14f, stR.y, stR.width - 28f, stR.height), Status, 13, new Color(.75f, .24f, .20f), true);
             }
-            if (GameUi.Button(new Rect(x, cIn.yMax - 44f, 180f, 44f), "‹  메인 메뉴", GameUi.Cream, GameUi.Ink, 15, true, 22f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            if (GameUi.Button(new Rect(x, cIn.yMax - 44f, 180f, 44f), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 15, true, 22f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
 
             // Dedicated Animated Storybook Connecting / Matchmaking Overlay!
             if (State == Phase.Connecting || Flag("-kart-online-connect")) DrawConnectingOverlay();
@@ -1647,14 +1647,14 @@ namespace KartUnity.Online
 
         void DrawPause()
         {
-            var r = Panel(500, LocalPause ? 614 : 566, GameUi.Scrim);
+            var r = Panel(500, LocalPause ? 654 : 606, GameUi.Scrim);
             var pIn = GameUi.CardContentRect(r, 8f);
-            GameUi.DrawRibbon(new Rect(r.center.x - 156f, r.y - 18f, 312f, 56f), "일시정지", 22);
+            GameUi.DrawRibbon(new Rect(r.center.x - 156f, r.y - 18f, 312f, 56f), GameLoc.T("일시정지", "ポーズ"), 22);
             float x = pIn.x, w = pIn.width, by = pIn.y + 22f;
-            if (!LocalPause) { GameUi.BodyText(new Rect(x, by - 4f, w, 20f), "온라인 레이스는 멈추지 않습니다", 13, GameUi.Muted, true, TextAnchor.MiddleCenter); by += 22f; }
+            if (!LocalPause) { GameUi.BodyText(new Rect(x, by - 4f, w, 20f), GameLoc.T("온라인 레이스는 멈추지 않습니다", "オンラインレースは止まりません"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter); by += 22f; }
             if (GameUi.ButtonEx(new Rect(x, by, w, 46f), "계속하기   (Esc)", GameUi.Sun, GameUi.Ink, 18, true, 23f, focused: true)) SetPaused(false);
             by += 54f;
-            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 42f), "처음부터 다시", GameUi.MintSoft, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
+            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 42f), GameLoc.T("처음부터 다시", "最初からやり直す"), GameUi.MintSoft, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
             if (GameUi.Button(new Rect(x, by, w, 42f), "메인 메뉴로 나가기", GameUi.Cream, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
             by += 52f;
             GameUi.Fill(new Rect(x, by - 4f, w, 1.6f), GameUi.WithAlpha(GameUi.Cocoa, .30f));
@@ -1694,7 +1694,7 @@ namespace KartUnity.Online
             float x = r.x + 32, w = r.width - 64, y = r.y + 20;
 
             var curCourse = CourseCatalog.Find(CourseId);
-            string headline = mode == GameMode.TimeAttack ? "★  타임 어택 완주!  ★" : myRank == 1 ? "★  1위 우승!  ★" : "레이스 결과";
+            string headline = mode == GameMode.TimeAttack ? "★  타임 어택 완주!  ★" : myRank == 1 ? "★  1위 우승!  ★" : GameLoc.T("레이스 결과", "レース結果");
             GameUi.DrawRibbon(new Rect(r.center.x - 200f, r.y - 20f, 400f, 58f), headline, 23);
             if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(x, y - 4, 42, 42), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
             if (curCourse != null) GameUi.BodyText(new Rect(x + 48, y + 12, 260, 22), $"{curCourse.name}  ·  {laps}바퀴", 13, GameUi.Muted, true);
@@ -1729,7 +1729,7 @@ namespace KartUnity.Online
 
                 // Character Face Portrait Medallion on every Results row!
                 GameUi.DrawDriverPortrait(new Rect(row.x + 52, row.center.y - 19, 38, 38), s.driver, KartRoster.SlotColors[e.Item1 % 4], false);
-                GameUi.Text(new Rect(row.x + 100, row.y + 4, 340, 22), s.name + (isMe ? "  (나)" : ""), 15, GameUi.Ink, true);
+                GameUi.Text(new Rect(row.x + 100, row.y + 4, 340, 22), s.name + (isMe ? GameLoc.T("  (나)", "  (自分)") : ""), 15, GameUi.Ink, true);
                 GameUi.BodyText(new Rect(row.x + 100, row.y + 25, 340, 18), KartLabel(s), 12, GameUi.Muted, true);
 
                 if (e.Item2)
@@ -1738,7 +1738,7 @@ namespace KartUnity.Online
                     string gapTxt = pos == 1 ? "★ WINNER" : firstTime > 0f ? $"+{Mathf.Max(0f, e.Item3 - firstTime):0.00}초" : "";
                     GameUi.Text(new Rect(row.xMax - 190, row.y + 26, 174, 18), gapTxt, 11, pos == 1 ? GameUi.SunDeep : GameUi.Muted, true, TextAnchor.MiddleRight);
                 }
-                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, rowH), "완주 못함", 16, GameUi.Muted, true, TextAnchor.MiddleRight);
+                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, rowH), GameLoc.T("완주 못함", "リタイア"), 16, GameUi.Muted, true, TextAnchor.MiddleRight);
 
                 ry += rowStep; pos++;
             }
@@ -1759,20 +1759,20 @@ namespace KartUnity.Online
             if (mode == GameMode.Solo || mode == GameMode.TimeAttack)
             {
                 float bw = (w - 24f) / 3f;
-                if (GameUi.Button(new Rect(x, r.yMax - 68, bw, 48), "다시 달리기", GameUi.Mint, GameUi.Ink, 17, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
+                if (GameUi.Button(new Rect(x, r.yMax - 68, bw, 48), GameLoc.T("다시 달리기", "もう一度走る"), GameUi.Mint, GameUi.Ink, 17, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
                 if (GameUi.ButtonEx(new Rect(x + bw + 12f, r.yMax - 68, bw, 48), "다음 코스   ›", GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); NextCourseRace(); }
-                if (GameUi.Button(new Rect(x + (bw + 12f) * 2f, r.yMax - 68, bw, 48), "메뉴로", GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
+                if (GameUi.Button(new Rect(x + (bw + 12f) * 2f, r.yMax - 68, bw, 48), GameLoc.T("메뉴로", "メニューへ"), GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
             }
             else if (mode == GameMode.Local)
             {
-                if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), "다시 달리기", GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
-                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), "메뉴로", GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
+                if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("다시 달리기", "もう一度走る"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
+                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), GameLoc.T("메뉴로", "メニューへ"), GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
             }
             else
             {
                 if (IsHost) { if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), "대기방으로 (한 판 더)", GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiClick(); BackToLobby(); } }
-                else GameUi.Text(new Rect(x, r.yMax - 68, w - 208, 48), "호스트를 기다리는 중...", 16, GameUi.Muted, true);
-                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), "나가기", GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); Leave(); }
+                else GameUi.Text(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("호스트를 기다리는 중...", "ホストを待機中..."), 16, GameUi.Muted, true);
+                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), GameLoc.T("나가기", "退出"), GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); Leave(); }
             }
         }
 
@@ -1799,7 +1799,7 @@ namespace KartUnity.Online
                 GameUi.Outline(mR, GameUi.Cocoa, 1.4f * s, 16 * s);
                 GameUi.Text(mR, pos.ToString(), (int)(18 * s), GameUi.Ink, true, TextAnchor.MiddleCenter);
                 GameUi.DrawDriverPortrait(new Rect(row.x + 48 * s, row.y + 6 * s, 36 * s, 36 * s), slots[e.Item1].driver, KartRoster.SlotColors[e.Item1 % 4], false);
-                GameUi.Text(new Rect(row.x + 92 * s, row.y, row.width - 106 * s, 48 * s), slots[e.Item1].name + (e.Item2 ? "  · 완주" : ""), (int)(16 * s), GameUi.Ink, true);
+                GameUi.Text(new Rect(row.x + 92 * s, row.y, row.width - 106 * s, 48 * s), slots[e.Item1].name + (e.Item2 ? GameLoc.T("  · 완주", "  · ゴール") : ""), (int)(16 * s), GameUi.Ink, true);
                 pos++;
             }
         }

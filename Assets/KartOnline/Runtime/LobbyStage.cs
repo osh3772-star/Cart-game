@@ -438,7 +438,7 @@ namespace KartUnity.Online
                 var head = ToGui(view, seat.pivot.TransformPoint(Vector3.up * seat.height));
                 DrawFx(seat, column, head, t, s);
                 float fade = Mathf.Clamp01((seat.length + .4f - t) / .3f) * Mathf.Clamp01(t / .08f);
-                DrawBubble(column, head, seat.emote.line, fade, s, t, KartRoster.SlotColors[i % 4]);
+                DrawBubble(column, head, seat.emote.ActiveLine, fade, s, t, KartRoster.SlotColors[i % 4]);
             }
         }
 

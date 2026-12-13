@@ -85,16 +85,17 @@ namespace KartUnity.Game
 
         static readonly string[] ModeNames = { "싱글", "로컬 멀티", "온라인" };
         static readonly GameMode[] TabModes = { GameMode.Solo, GameMode.Local, GameMode.Online };
-        static readonly string[] DriverShortTraits = { "균형형", "속도+", "최고속", "고가속" };
-        static readonly string[] DriverRecommendedVehicles = { "기본 카트 · 베리 멜로", "시트러스 코멧 · 기본 카트", "달빛 글라이더 · 볼트 핀", "허니 번 · 푸딩 왜건" };
+        static readonly string[] DriverShortTraits = { "균형형", "속도+", "최고속", "고가속", "파워+" };
+        static readonly string[] DriverRecommendedVehicles = { "기본 카트 · 베리 멜로", "시트러스 코멧 · 기본 카트", "달빛 글라이더 · 볼트 핀", "허니 번 · 푸딩 왜건", "캐럿 픽업 · 푸딩 왜건" };
         static readonly string[] DriverBios =
         {
             "부드럽고 안정적인 주행 감각을 지닌 밸런스 드라이버예요.\n처음 달리는 코스에서도 실수가 적고, 어떤 탈것과도 잘 어울려요.",
             "균형 잡힌 조향 감각에 더 빠른 최고 속도를 더한 올라운더예요.\n직선 추월과 안정적인 코너링을 동시에 노리는 분께 추천해요.",
             "폭발적인 최고 속도와 과감한 주행이 매력적인 스피드형이에요.\n드리프트 제어가 까다로운 대신 숙달하면 최속 기록을 낼 수 있어요.",
-            "압도적인 가속력과 예리한 코너링을 자랑하는 테크니션이에요.\n아이템에 맞아도 빠르게 회복하고 급커브 코스에서 특히 강해요."
+            "압도적인 가속력과 예리한 코너링을 자랑하는 테크니션이에요.\n아이템에 맞아도 빠르게 회복하고 급커브 코스에서 특히 강해요.",
+            "든든한 무게감과 최상급 드리프트 그립을 갖춘 파워형 드라이버예요.\n몸싸움에 강하고 거친 코너에서도 흔들림 없이 안정적으로 달려요."
         };
-        static readonly string[] VehicleTags = { "색상 8종", "최고속+", "가속 · 그립", "예리한 조향", "초반 가속+", "충돌 강함", "최고속 특화", "안정 드리프트" };
+        static readonly string[] VehicleTags = { "색상 8종", "최고속+", "가속 · 그립", "예리한 조향", "초반 가속+", "충돌 강함", "최고속 특화", "안정 드리프트", "호버 주행" };
         static readonly string[] VehicleBios =
         {
             "군더더기 없이 균형 잡힌 스탠다드 카트예요.\n8가지 파스텔 차체 색상을 자유롭게 칠해 나만의 카트로 꾸며요.",
@@ -104,7 +105,8 @@ namespace KartUnity.Game
             "귀여운 외형에 놀라운 초반 가속력을 숨긴 초경량 스쿠터예요.\n정지나 감속 후에도 순식간에 최고 속도로 복귀해요.",
             "묵직한 차체로 카트 충돌에서 밀리지 않는 튼튼한 픽업트럭이에요.\n드리프트 그립이 높아 거친 구간에서도 든든하게 달려요.",
             "모든 탈것 중 가장 높은 최고 속도를 자랑하는 롱노즈 카트예요.\n직선 주로와 활공 구간이 긴 코스에서 진가를 발휘해요.",
-            "포근한 주행감과 묵직한 안정감, 부드러운 드리프트 그립을\n고루 갖춘 왜건이에요. 기복 없는 안정 주행에 딱 맞아요."
+            "포근한 주행감과 묵직한 안정감, 부드러운 드리프트 그립을\n고루 갖춘 왜건이에요. 기복 없는 안정 주행에 딱 맞아요.",
+            "별빛을 흩뿌리며 지면 위를 미끄러지듯 떠다니는 신비로운 호버 UFO예요.\n빠른 가속과 경쾌한 코너링으로 어떤 코스든 화려하게 누벼요."
         };
         static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "start", "item" };
         static readonly string[] CpuNames = { "쉬움", "보통", "어려움" };
@@ -179,7 +181,7 @@ namespace KartUnity.Game
 
         void SyncGuideSelection()
         {
-            guideDriver = Mathf.Clamp(GameSession.Driver, 0, 3);
+            guideDriver = Mathf.Clamp(GameSession.Driver, 0, KartRoster.DriverNames.Length - 1);
             guideVehicle = Mathf.Clamp(GameSession.Vehicle, 0, KartRoster.VehicleNames.Length - 1);
             int ci = System.Array.FindIndex(CourseCatalog.Courses, c => c.id == GameSession.Course);
             guideCourse = ci >= 0 ? ci : 0;
@@ -362,8 +364,10 @@ namespace KartUnity.Game
 
         void Choose(int driver, int vehicle)
         {
-            int nextDriver = (driver + 4) % 4;
-            int nextVehicle = (vehicle + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length;
+            int driverCount = KartRoster.DriverNames.Length;
+            int nextDriver = ((driver % driverCount) + driverCount) % driverCount;
+            int vehicleCount = KartRoster.VehicleNames.Length;
+            int nextVehicle = ((vehicle % vehicleCount) + vehicleCount) % vehicleCount;
             bool driverChanged = nextDriver != GameSession.Driver;
             bool vehicleChanged = nextVehicle != GameSession.Vehicle;
             GameSession.Driver = nextDriver;
@@ -462,7 +466,7 @@ namespace KartUnity.Game
                          - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) ? 1 : 0);
                 if (step != 0)
                 {
-                    if (guideTab == 1) { guideDriver = (guideDriver + step + 4) % 4; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(guideDriver, "idle", 1, 0.35f); }
+                    if (guideTab == 1) { int dc = KartRoster.DriverNames.Length; guideDriver = (guideDriver + step + dc) % dc; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(guideDriver, "idle", 1, 0.35f); }
                     else if (guideTab == 2) { guideVehicle = (guideVehicle + step + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length; KartAudio.PlayUiSelect(); }
                     else if (guideTab == 3) { guideCourse = (guideCourse + step + CourseCatalog.Courses.Length) % CourseCatalog.Courses.Length; KartAudio.PlayUiSelect(); }
                     return true;
@@ -571,7 +575,7 @@ namespace KartUnity.Game
             {
                 if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { garageTab = 0; Choose(GameSession.Driver - 1, GameSession.Vehicle); }
                 if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) { garageTab = 0; Choose(GameSession.Driver + 1, GameSession.Vehicle); }
-                for (int i = 0; i < 8; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) { garageTab = 0; Choose(GameSession.Driver, i); }
+                for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) { garageTab = 0; Choose(GameSession.Driver, i); }
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
                 if (Input.GetKeyDown(KeyCode.RightArrow)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
                 if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
@@ -810,7 +814,7 @@ namespace KartUnity.Game
                 float lw = 590f, lh = lw * (440f / 1024f);
                 GUI.DrawTexture(new Rect(W * 0.5f - lw * 0.5f, logoY, lw, lh), GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
             }
-            else GameUi.OutlinedText(new Rect(0, logoY + 42f, W, 96f), "CART  GAME", 78, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
+            else GameUi.OutlinedText(new Rect(0, logoY + 42f, W, 96f), "ちいカート", 78, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
             GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), "★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", 13);
 
@@ -1177,46 +1181,50 @@ namespace KartUnity.Game
             GameUi.Text(new Rect(px, y0, 200, 22), "캐릭터 선택", 16, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 140, y0, 140, 22), "Q / E · LB / RB", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             float dPop = Mathf.Clamp01((Time.unscaledTime - driverPopAt) / 0.24f);
-            float cw4 = (pw - 24f) * 0.25f;
-            for (int i = 0; i < 4; i++)
+            int dc = KartRoster.DriverNames.Length;
+            float cwD = (pw - (dc - 1) * 6f) / dc;
+            for (int i = 0; i < dc; i++)
             {
                 bool on = GameSession.Driver == i;
-                var baseR = new Rect(px + i * (cw4 + 8f), y0 + 26, cw4, 102);
+                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 102);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverDriver = i;
                 float sc = (on && dPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(dPop)) : hov ? 1.03f : 1f;
                 var r = ScaleCentered(baseR, sc);
-                Color cardCol = on ? Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.54f) : hov ? GameUi.SunSoft : GameUi.Card;
-                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 4, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 18f);
-                GameUi.Fill(r, cardCol, 18f);
-                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 18f);
-                GameUi.DrawDriverPortrait(new Rect(r.center.x - 26f, r.y + 6f, 52f, 52f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
-                GameUi.Text(new Rect(r.x + 2, r.y + 59f, r.width - 4, 19), KartRoster.DriverNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                var pill = new Rect(r.center.x - 36f, r.yMax - 23f, 72f, 18f);
-                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.58f), 9f);
+                Color cardCol = on ? Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.54f) : hov ? GameUi.SunSoft : GameUi.Card;
+                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 4, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 16f);
+                GameUi.Fill(r, cardCol, 16f);
+                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 16f);
+                GameUi.DrawDriverPortrait(new Rect(r.center.x - 24f, r.y + 6f, 48f, 48f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
+                GameUi.Text(new Rect(r.x + 2, r.y + 57f, r.width - 4, 19), KartRoster.DriverNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                float pillW = Mathf.Min(r.width - 10f, 68f);
+                var pill = new Rect(r.center.x - pillW * 0.5f, r.yMax - 23f, pillW, 18f);
+                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.58f), 9f);
                 GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 9f);
-                GameUi.Text(pill, DriverShortTraits[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(pill, DriverShortTraits[i], 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
 
-            float yv = y0 + 136;
+            float yv = y0 + 134;
+            int vc = KartRoster.VehicleNames.Length;
             GameUi.Text(new Rect(px, yv, 200, 22), "탈것 선택", 16, GameUi.Ink, true);
-            GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), "1 - 8 · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), $"1 - {vc} · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             float vPop = Mathf.Clamp01((Time.unscaledTime - vehiclePopAt) / 0.24f);
-            for (int i = 0; i < 8; i++)
+            float cw3 = (pw - 16f) / 3f;
+            for (int i = 0; i < vc; i++)
             {
                 bool on = GameSession.Vehicle == i;
-                var baseR = new Rect(px + (i % 4) * (cw4 + 8f), yv + 26 + (i / 4) * 82, cw4, 75);
+                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 24 + (i / 3) * 57, cw3, 52);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverVehicle = i;
                 float sc = (on && vPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(vPop)) : hov ? 1.03f : 1f;
                 var r = ScaleCentered(baseR, sc);
-                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 3.5f, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .16f), 16f);
-                GameUi.Fill(r, on ? GameUi.MintSoft : hov ? GameUi.SunSoft : GameUi.Card, 16f);
-                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.3f, 16f);
+                if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 3.5f, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .16f), 14f);
+                GameUi.Fill(r, on ? GameUi.MintSoft : hov ? GameUi.SunSoft : GameUi.Card, 14f);
+                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.3f, 14f);
                 if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i])
-                    GUI.DrawTexture(new Rect(r.x + 10, r.y + 4, r.width - 20, r.height - 26), vehicleIcons[i], ScaleMode.ScaleToFit);
-                GameUi.Text(new Rect(r.x, r.yMax - 22, r.width, 20), KartRoster.VehicleNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                    GUI.DrawTexture(new Rect(r.x + 8, r.y + 4, 62, r.height - 8), vehicleIcons[i], ScaleMode.ScaleToFit);
+                GameUi.Text(new Rect(r.x + 72, r.y, r.width - 78, r.height), KartRoster.VehicleNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleLeft);
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }
 
@@ -1412,7 +1420,7 @@ namespace KartUnity.Game
             { showItemGuide = false; KartAudio.PlayUiBack(); }
 
             // 4 Segmented Category Tabs
-            string[] tabLabels = { "★  아이템 (7)", "☺  캐릭터 (4)", "◈  탈것 (8)", "✦  코스 맵 (11)" };
+            string[] tabLabels = { "★  아이템 (7)", $"☺  캐릭터 ({KartRoster.DriverNames.Length})", $"◈  탈것 ({KartRoster.VehicleNames.Length})", $"✦  코스 맵 ({CourseCatalog.Courses.Length})" };
             Color[] tabCols = { GameUi.Sun, GameUi.Berry, GameUi.Mint, GameUi.SkyTop };
             float tabY = cIn.y + 38f, tabGap = 10f, tabW = (cIn.width - tabGap * 3f) * 0.25f;
             for (int t = 0; t < 4; t++)
@@ -1479,40 +1487,41 @@ namespace KartUnity.Game
         {
             float leftW = 412f, gap = 16f, rightW = body.width - leftW - gap;
 
-            // Left: 2x2 Character Portrait Grid
-            GameUi.Text(new Rect(body.x, body.y, 240, 22), "드라이버 목록 (4명)", 15, GameUi.Ink, true);
+            // Left: 2x3 Character Portrait Grid
+            int dc = KartRoster.DriverNames.Length;
+            GameUi.Text(new Rect(body.x, body.y, 240, 22), $"드라이버 목록 ({dc}명)", 15, GameUi.Ink, true);
             GameUi.BodyText(new Rect(body.x + leftW - 170, body.y, 170, 22), "클릭 시 목소리 미리듣기", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
 
-            float cw = (leftW - 12f) * 0.5f, ch = 212f;
-            for (int i = 0; i < 4; i++)
+            float cw = (leftW - 12f) * 0.5f, ch = 138f;
+            for (int i = 0; i < dc; i++)
             {
                 int col = i % 2, row = i / 2;
-                var baseR = new Rect(body.x + col * (cw + 12f), body.y + 28f + row * (ch + 12f), cw, ch);
+                var baseR = new Rect(body.x + col * (cw + 12f), body.y + 28f + row * (ch + 10f), cw, ch);
                 bool sel = guideDriver == i;
                 bool eq = GameSession.Driver == i;
                 bool hov = baseR.Contains(Event.current.mousePosition);
                 var card = ScaleCentered(baseR, hov && !sel ? 1.02f : 1f);
 
-                Color fill = sel ? Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.50f) : hov ? GameUi.SunSoft : GameUi.Card;
-                if (sel) GameUi.Fill(new Rect(card.x + 2, card.y + 4, card.width - 2, card.height), GameUi.WithAlpha(GameUi.Cocoa, 0.18f), 18f);
-                GameUi.Fill(card, fill, 18f);
-                GameUi.Outline(card, sel ? GameUi.Cocoa : GameUi.CardBorder, sel ? 2.8f : 1.5f, 18f);
+                Color fill = sel ? Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.50f) : hov ? GameUi.SunSoft : GameUi.Card;
+                if (sel) GameUi.Fill(new Rect(card.x + 2, card.y + 4, card.width - 2, card.height), GameUi.WithAlpha(GameUi.Cocoa, 0.18f), 16f);
+                GameUi.Fill(card, fill, 16f);
+                GameUi.Outline(card, sel ? GameUi.Cocoa : GameUi.CardBorder, sel ? 2.8f : 1.5f, 16f);
 
                 if (eq)
                 {
-                    var eqR = new Rect(card.xMax - 64f, card.y + 8f, 56f, 20f);
-                    GameUi.Fill(eqR, GameUi.Mint, 10f);
-                    GameUi.Outline(eqR, GameUi.Cocoa, 1.2f, 10f);
-                    GameUi.Text(eqR, "장착 중", 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                    var eqR = new Rect(card.xMax - 60f, card.y + 6f, 52f, 18f);
+                    GameUi.Fill(eqR, GameUi.Mint, 9f);
+                    GameUi.Outline(eqR, GameUi.Cocoa, 1.2f, 9f);
+                    GameUi.Text(eqR, "장착 중", 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 }
 
-                GameUi.DrawDriverPortrait(new Rect(card.center.x - 54f, card.y + 22f, 108f, 108f), i, sel ? GameUi.Cocoa : GameUi.CardBorder, true);
-                GameUi.Text(new Rect(card.x + 6, card.y + 138f, card.width - 12, 26), KartRoster.DriverNames[i], 18, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.DrawDriverPortrait(new Rect(card.center.x - 36f, card.y + 10f, 72f, 72f), i, sel ? GameUi.Cocoa : GameUi.CardBorder, true);
+                GameUi.Text(new Rect(card.x + 6, card.y + 86f, card.width - 12, 22), KartRoster.DriverNames[i], 16, GameUi.Ink, true, TextAnchor.MiddleCenter);
 
-                var tagR = new Rect(card.center.x - 46f, card.yMax - 36f, 92f, 24f);
-                GameUi.Fill(tagR, sel ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i], Color.white, 0.56f), 12f);
-                GameUi.Outline(tagR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 12f);
-                GameUi.Text(tagR, DriverShortTraits[i], 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                var tagR = new Rect(card.center.x - 42f, card.yMax - 26f, 84f, 20f);
+                GameUi.Fill(tagR, sel ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.56f), 10f);
+                GameUi.Outline(tagR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 10f);
+                GameUi.Text(tagR, DriverShortTraits[i], 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
 
                 if (GUI.Button(baseR, GUIContent.none, GUIStyle.none))
                 {
@@ -1527,7 +1536,7 @@ namespace KartUnity.Game
                 "※ 캐릭터의 주행 성향이 기본 속도와 코너링을 결정해요!", 12, GameUi.Muted, true);
 
             // Right: Character Dossier Detail Panel
-            int d = Mathf.Clamp(guideDriver, 0, 3);
+            int d = Mathf.Clamp(guideDriver, 0, dc - 1);
             var det = new Rect(body.x + leftW + gap, body.y, rightW, body.height);
             GameUi.Fill(det, GameUi.Card, 20f);
             GameUi.Outline(det, GameUi.Cocoa, 1.8f, 20f);
@@ -1593,7 +1602,7 @@ namespace KartUnity.Game
                 GameUi.Outline(er, activeEm ? GameUi.Cocoa : GameUi.CardBorder, activeEm ? 2.2f : 1.3f, 12f);
                 GameUi.Text(new Rect(er.x + 8f, er.y + 6f, er.width - 30f, 22f), $"{k + 1}. {em.label}", 14, GameUi.Ink, true);
                 GameUi.Text(new Rect(er.xMax - 22f, er.y + 6f, 16f, 20f), "♪", 12, activeEm ? GameUi.Ink : GameUi.Muted, true, TextAnchor.MiddleRight);
-                GameUi.BodyText(new Rect(er.x + 8f, er.y + 31f, er.width - 16f, 22f), $"\"{em.line}\"", 12, GameUi.Muted, true);
+                GameUi.BodyText(new Rect(er.x + 8f, er.y + 31f, er.width - 16f, 22f), $"\"{em.ActiveLine}\"", 12, GameUi.Muted, true);
                 if (GUI.Button(er, GUIContent.none, GUIStyle.none))
                 {
                     activeEmoteIdx = k;
@@ -1630,42 +1639,42 @@ namespace KartUnity.Game
         {
             float leftW = 468f, gap = 16f, rightW = body.width - leftW - gap;
 
-            GameUi.Text(new Rect(body.x, body.y, 240, 22), "탈것 컬렉션 (8종)", 15, GameUi.Ink, true);
+            GameUi.Text(new Rect(body.x, body.y, 240, 22), $"탈것 컬렉션 ({KartRoster.VehicleNames.Length}종)", 15, GameUi.Ink, true);
             GameUi.BodyText(new Rect(body.x + leftW - 150, body.y, 150, 22), "◀ ▶ 항목 이동", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
 
-            float cw = (leftW - 10f) * 0.5f, ch = 108f;
+            float cw = (leftW - 10f) * 0.5f, ch = 84f;
             for (int i = 0; i < KartRoster.VehicleNames.Length; i++)
             {
                 int col = i % 2, row = i / 2;
-                var baseR = new Rect(body.x + col * (cw + 10f), body.y + 28f + row * (ch + 10f), cw, ch);
+                var baseR = new Rect(body.x + col * (cw + 10f), body.y + 28f + row * (ch + 8f), cw, ch);
                 bool sel = guideVehicle == i;
                 bool eq = GameSession.Vehicle == i;
                 bool hov = baseR.Contains(Event.current.mousePosition);
                 var card = ScaleCentered(baseR, hov && !sel ? 1.02f : 1f);
 
-                if (sel) GameUi.Fill(new Rect(card.x + 2, card.y + 4, card.width - 2, card.height), GameUi.WithAlpha(GameUi.Cocoa, 0.16f), 16f);
-                GameUi.Fill(card, sel ? GameUi.MintSoft : hov ? GameUi.SunSoft : GameUi.Card, 16f);
-                GameUi.Outline(card, sel ? GameUi.Cocoa : GameUi.CardBorder, sel ? 2.6f : 1.4f, 16f);
+                if (sel) GameUi.Fill(new Rect(card.x + 2, card.y + 4, card.width - 2, card.height), GameUi.WithAlpha(GameUi.Cocoa, 0.16f), 14f);
+                GameUi.Fill(card, sel ? GameUi.MintSoft : hov ? GameUi.SunSoft : GameUi.Card, 14f);
+                GameUi.Outline(card, sel ? GameUi.Cocoa : GameUi.CardBorder, sel ? 2.6f : 1.4f, 14f);
 
                 if (vehicleIcons != null && i < vehicleIcons.Length && vehicleIcons[i])
-                    GUI.DrawTexture(new Rect(card.x + 8f, card.y + 22f, 84f, 74f), vehicleIcons[i], ScaleMode.ScaleToFit);
+                    GUI.DrawTexture(new Rect(card.x + 8f, card.y + 14f, 74f, 62f), vehicleIcons[i], ScaleMode.ScaleToFit);
 
                 if (eq)
                 {
-                    var eqR = new Rect(card.x + 7f, card.y + 5f, 38f, 16f);
-                    GameUi.Fill(eqR, GameUi.Sun, 8f);
-                    GameUi.Outline(eqR, GameUi.Cocoa, 1.1f, 8f);
+                    var eqR = new Rect(card.x + 6f, card.y + 4f, 36f, 15f);
+                    GameUi.Fill(eqR, GameUi.Sun, 7f);
+                    GameUi.Outline(eqR, GameUi.Cocoa, 1.1f, 7f);
                     GameUi.Text(eqR, "장착", 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 }
 
-                float tx = card.x + 98f, tw = card.width - 106f;
-                GameUi.Text(new Rect(tx, card.y + 12f, tw, 24f), $"{i + 1}. {KartRoster.VehicleNames[i]}", 15, GameUi.Ink, true);
-                GameUi.BodyText(new Rect(tx, card.y + 38f, tw, 20f), KartRoster.VehicleKinds[i], 12, GameUi.Muted, true);
+                float tx = card.x + 88f, tw = card.width - 94f;
+                GameUi.Text(new Rect(tx, card.y + 8f, tw, 22f), $"{i + 1}. {KartRoster.VehicleNames[i]}", 14, GameUi.Ink, true);
+                GameUi.BodyText(new Rect(tx, card.y + 32f, tw, 18f), KartRoster.VehicleKinds[i], 11, GameUi.Muted, true);
 
-                var tagR = new Rect(tx, card.yMax - 30f, Mathf.Min(tw, 94f), 20f);
-                GameUi.Fill(tagR, sel ? GameUi.Cream : GameUi.SunSoft, 10f);
-                GameUi.Outline(tagR, GameUi.WithAlpha(GameUi.Cocoa, 0.45f), 1.1f, 10f);
-                GameUi.Text(tagR, VehicleTags[i], 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                var tagR = new Rect(tx, card.yMax - 25f, Mathf.Min(tw, 90f), 18f);
+                GameUi.Fill(tagR, sel ? GameUi.Cream : GameUi.SunSoft, 9f);
+                GameUi.Outline(tagR, GameUi.WithAlpha(GameUi.Cocoa, 0.45f), 1.1f, 9f);
+                GameUi.Text(tagR, VehicleTags[i], 10, GameUi.Ink, true, TextAnchor.MiddleCenter);
 
                 if (GUI.Button(baseR, GUIContent.none, GUIStyle.none))
                 {
