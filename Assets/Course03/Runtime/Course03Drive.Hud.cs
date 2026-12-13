@@ -32,11 +32,12 @@ namespace KartUnity.Courses
         protected void OnGUI()
         {
             if (!showHud || !course) return;
-            bool open = !compactHud && showHelp && (manualHelp || !LapStarted);
+            // Keep the race starting grid & track 100% unobstructed: controls sheet only opens when F1 / button is toggled (QR lives in Waiting Room).
+            bool open = !compactHud && manualHelp && showHelp;
             if (!compactHud && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F1)
             {
-                showHelp = open = !open;
-                manualHelp = true;
+                if (!manualHelp) { manualHelp = true; showHelp = true; open = true; }
+                else { showHelp = open = !showHelp; }
             }
             Rect view = chaseCamera ? chaseCamera.pixelRect : new Rect(0, 0, Screen.width, Screen.height);
             if (view.width < 1 || view.height < 1) return;
@@ -617,13 +618,13 @@ namespace KartUnity.Courses
             }
         }
 
-        // ------------------------------------------------------------------ Bottom Controls Help & Phone QR (Warm Cream Cards!)
+        // ------------------------------------------------------------------ Bottom Controls Help (QR moved cleanly to Waiting Rooms only!)
         void DrawAssistance(float w, float h, bool open)
         {
             const string help = "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기";
             if (compactHud)
             {
-                string text = PhoneDriving ? $"휴대폰  P{slot}" : keys == KeyScheme.ArrowKeys ? "방향키 · 오른쪽 Shift" : keys == KeyScheme.LeftKeys ? "WASD · Space" : $"P{slot} 휴대폰 연결 대기";
+                string text = PhoneDriving ? $"휴대폰  P{slot}" : keys == KeyScheme.ArrowKeys ? "방향키 · 오른쪽 Shift" : keys == KeyScheme.LeftKeys ? "WASD · Space" : $"P{slot} 휴대폰 대기";
                 Ui.HudBox(new Rect(16, h - 40, 178, 28), 14);
                 Ui.Text(new Rect(16, h - 40, 178, 28), text, 12, Ui.Ink, true, Middle);
                 return;
@@ -632,21 +633,13 @@ namespace KartUnity.Courses
             {
                 Ui.HudBox(new Rect(w - 322, h - 224, 306, 208), 20);
                 Ui.BodyText(new Rect(w - 306, h - 214, 282, 196), help, 13, Ui.Ink, true, TextAnchor.UpperLeft);
-                if (phone && phone.Running && !PhoneDriving && phone.Qr)
-                {
-                    Ui.HudBox(new Rect(16, h - 284, 248, 224), 20);
-                    Ui.Fill(new Rect(64, h - 274, 152, 152), Color.white, 14f);
-                    Ui.Outline(new Rect(64, h - 274, 152, 152), Ui.Cocoa, 1.8f, 14f);
-                    GUI.DrawTexture(new Rect(68, h - 270, 144, 144), phone.Qr);
-                    Ui.BodyText(new Rect(24, h - 120, 232, 56), "같은 Wi-Fi 휴대폰으로 QR 연결\n" + phone.Address, 12, Ui.Ink, true, Middle);
-                }
             }
-            string status = phone && phone.Error != null ? "휴대폰 연결 불가" : PhoneDriving ? $"휴대폰 P{slot} 연결됨" : "휴대폰 연결";
-            string hint = open ? "F1   접기" : "F1   조작법 · " + status;
-            if (Ui.Button(new Rect(16, h - 48, open ? 114 : 234, 34), hint, Ui.HudGlass, Ui.Ink, 13, true, 17))
+            string hint = open ? "F1   접기" : PhoneDriving ? $"F1   조작법 · 휴대폰 P{slot}" : "F1   조작법";
+            float btnW = open ? 114f : PhoneDriving ? 204f : 122f;
+            if (Ui.Button(new Rect(16, h - 48, btnW, 34), hint, Ui.HudGlass, Ui.Ink, 13, true, 17))
             {
-                showHelp = !open;
-                manualHelp = true;
+                if (!manualHelp) { manualHelp = true; showHelp = true; }
+                else showHelp = !open;
             }
         }
 
