@@ -8,10 +8,10 @@ namespace KartUnity.Audio
     {
         static string GetLabel(int i) => i switch
         {
-            0 => GameLoc.T("?꾩껜", "?ⓧ퐪"),
-            1 => GameLoc.T("諛곌꼍??, "BGM"),
-            2 => GameLoc.T("?④낵??, "?방옖??),
-            _ => GameLoc.T("蹂댁씠??, "?쒌궎??),
+            0 => GameLoc.T("전체", "全体"),
+            1 => GameLoc.T("배경음", "BGM"),
+            2 => GameLoc.T("효과음", "効果音"),
+            _ => GameLoc.T("보이스", "ボイス"),
         };
 
         static readonly string[] Labels = { "전체 음량", "배경음", "효과음", "보이스" };

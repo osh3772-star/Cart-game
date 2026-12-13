@@ -30,6 +30,7 @@ namespace KartUnity.Courses
             }
             pad.enabled=!airborne;
         }
+        public TourMotion performance;
         public Transform[] moving;
         public V[] motion;
         public Transform boulder,arm,treasureLid,treasureStars;
@@ -67,6 +68,8 @@ namespace KartUnity.Courses
             float f=(s-Takeoff+10)*.1f;
             return f*f*.91f*Clamp01(Min(x-.9f,5.45f-x)/.8f);
         }
+        public JumpProfile Jump {get; private set;}
+        public SideRoute Cut {get; private set;}
         public static TourStage Mount(Course03Track track)
         {
             if(track.Tour) return track.Tour;
@@ -76,6 +79,8 @@ namespace KartUnity.Courses
             track.Tour=scene;
             scene.track=track;
             scene.Travel=TravelProfile.For(scene.number);
+            scene.Jump=JumpProfile.For(scene.number);
+            scene.Cut=SideRoute.For(scene.number);
             scene.travel=SkyTideCourse.Mount(track,scene);
             if(CourseCatalog.Find(track.CourseId)?.story != true)
                 scene.crew=TracksideCrew.Place(track,scene.transform);
