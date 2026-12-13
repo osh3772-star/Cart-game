@@ -37,7 +37,7 @@ namespace KartUnity.Courses
         public ICourse03ItemNet net;
 
         [System.Serializable]
-        public class Pod { public Transform visual; public float station, lateral, hiddenUntil; [System.NonSerialized] public float claimLock; }
+        public class Pod { public Transform visual; public float station, lateral, hiddenUntil; [System.NonSerialized] public float claimLock, shownSince, gleamNext; [System.NonSerialized] public Vector3 baseScale; }
         public List<Pod> pods = new List<Pod>();
 
         public class Puddle { public int id; public Transform visual; public float station, lateral, armedAt; }
@@ -88,18 +88,60 @@ namespace KartUnity.Courses
             return Course03Item.Dash;
         }
 
+        static readonly Color[] PodBurstColors =
+        {
+            new Color(1f, .86f, .34f),   // warm gold
+            new Color(.42f, .92f, .86f), // cheerful mint
+            new Color(1f, .62f, .80f),   // flower pink
+            new Color(.62f, .88f, 1f),   // sky blue
+        };
+
+        void PodPickupBurst(Pod pod)
+        {
+            if (!Application.isPlaying || !course || !Course03Fx.material) return;
+            Vector3 center = PodPosition(pod);
+            // Multi-layered storybook starburst: colorful candy sparks + expanding horizontal star ring
+            for (int i = 0; i < 4; i++)
+                Course03Fx.Burst(center, PodBurstColors[i], 4, 5.2f, .44f, .52f, 2.6f, 7.5f);
+            const int ringDots = 12;
+            for (int i = 0; i < ringDots; i++)
+            {
+                float a = i * (Mathf.PI * 2f / ringDots);
+                Vector3 radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Course03Fx.Emit(center + radial * 0.25f, radial * 5.6f + Vector3.up * 1.1f,
+                    PodBurstColors[i % PodBurstColors.Length], .36f, .38f, 1.5f);
+            }
+        }
+
         void Update()
         {
             FlyBalloons();
             float t = Time.time;
             foreach (var pod in pods)
             {
+                if (!pod.visual) continue;
+                if (pod.baseScale == Vector3.zero) pod.baseScale = pod.visual.localScale;
                 bool shown = now >= pod.hiddenUntil;
-                if (pod.visual.gameObject.activeSelf != shown) pod.visual.gameObject.SetActive(shown);
+                if (pod.visual.gameObject.activeSelf != shown)
+                {
+                    pod.visual.gameObject.SetActive(shown);
+                    if (shown) pod.shownSince = t;
+                }
                 if (!shown) continue;
                 Vector3 basePos = PodPosition(pod);
                 pod.visual.position = basePos + Vector3.up * (.18f * Mathf.Sin(t * 2.2f + pod.lateral));
                 pod.visual.rotation = Quaternion.Euler(18f * Mathf.Sin(t * 1.3f + pod.station), t * 70f + pod.lateral * 40f, 0);
+                // Elastic pop-in scale when a pod respawns
+                float age = t - pod.shownSince;
+                float s = age < 0.36f ? KartUnity.Game.UiEase.OutBack(Mathf.Clamp01(age / 0.36f)) : 1f + 0.04f * Mathf.Sin(t * 3.6f + pod.station);
+                pod.visual.localScale = pod.baseScale * Mathf.Max(0.01f, s);
+                // Subtle pastel ambient glimmer so item pods sparkle invitingly down the track
+                if (Application.isPlaying && Course03Fx.material && t >= pod.gleamNext)
+                {
+                    pod.gleamNext = t + Random.Range(.65f, 1.25f);
+                    Course03Fx.Emit(pod.visual.position + Random.insideUnitSphere * .45f, Vector3.up * .75f,
+                        PodBurstColors[Random.Range(0, PodBurstColors.Length)], .18f, .42f, -.3f);
+                }
             }
         }
 
@@ -135,12 +177,23 @@ namespace KartUnity.Courses
             foreach (var pod in pods)
             {
                 if (time < pod.hiddenUntil) continue;
-                if (Gap(station, pod.station) < PodReach && Mathf.Abs(lateral - pod.lateral) < PodReach) { pod.hiddenUntil = time + respawnSeconds; touched++; }
+                if (Gap(station, pod.station) < PodReach && Mathf.Abs(lateral - pod.lateral) < PodReach)
+                {
+                    pod.hiddenUntil = time + respawnSeconds;
+                    PodPickupBurst(pod);
+                    touched++;
+                }
             }
             return touched;
         }
 
-        public void HidePod(int index, float until) { if (index >= 0 && index < pods.Count) pods[index].hiddenUntil = until; }
+        public void HidePod(int index, float until)
+        {
+            if (index < 0 || index >= pods.Count) return;
+            bool wasVisible = now >= pods[index].hiddenUntil && until > now;
+            pods[index].hiddenUntil = until;
+            if (wasVisible) PodPickupBurst(pods[index]);
+        }
 
         // Offline drop; returns the new puddle id.
         public int DropHoney(float station, float lateral, float time)

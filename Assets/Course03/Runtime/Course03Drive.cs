@@ -83,12 +83,16 @@ namespace KartUnity.Courses
         public float SlipCharge => slipCharge;
         public int DashCharges => dashCharges;
         public Course03Item CurrentItem { get; private set; }
+        public Course03Item ReserveItem { get; private set; }
         public bool Rolling => rollRemaining > 0f;
+        public bool ReserveRolling => reserveRollRemaining > 0f;
+        public bool AnyRolling => Rolling || ReserveRolling;
         public bool PhoneDriving { get; private set; }
         public float SimTime { get; private set; }
         public float SlideAngle => slide;
         public float SteerInput { get; private set; }
         public float BestLap { get; private set; }
+        [System.NonSerialized] public int racePosition, raceTotal, raceLaps = 3;
 
         // IKartBody: how other karts, balloons and the minimap see this one.
         int IKartBody.RaceSlot => raceSlot;
@@ -108,9 +112,19 @@ namespace KartUnity.Courses
         // Optional model animation (a garage rig): speed, steer, dt. When set, the wheel/steer pivots are not driven here.
         public System.Action<float, float, float> visualTick;
         public float Heading => heading;
-        public bool CanTakeItem => CurrentItem == Course03Item.None && !Rolling;
+        public bool CanTakeItem => (CurrentItem == Course03Item.None && !Rolling) || (ReserveItem == Course03Item.None && !ReserveRolling);
         public int ItemsGranted { get; private set; }
-        Course03Item pendingItem;
+        Course03Item pendingItem, pendingReserveItem;
+        const float RollDuration = 1.15f;
+        float reserveRollRemaining;
+        float pickupPopTime = -99f, usePopTime = -99f, slot1LockTime = -99f, slot2LockTime = -99f, slotPromoteTime = -99f;
+        float slot1PickupTime = -99f, slot2PickupTime = -99f, rankPopTime = -99f, lapBannerTime = -99f;
+        int prevHudRank = -1, prevHudLap = 0;
+        string lapBannerText;
+        Color lapBannerColor = Color.white;
+        Color slot1LockColor = Color.white, slot2LockColor = Color.white;
+        Vector3 bodyRestScale = Vector3.one;
+        float rouletteSparkDebt;
 
         public const int CheckpointCount = 12;
         const float FallGravity = 18f;
@@ -150,7 +164,7 @@ namespace KartUnity.Courses
             wheelRest = Capture(wheels);
             steeringRest = Capture(frontSteering);
             helmRest = steeringWheel ? steeringWheel.localRotation : Quaternion.identity;
-            if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; }
+            if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; bodyRestScale = body.localScale; }
             if (!phone) phone = FindFirstObjectByType<Course03PhonePad>();
             if (sparkMaterial && !Course03Fx.material) Course03Fx.material = sparkMaterial;
             if (humanInput && !GetComponent<KartDriveAudio>())
@@ -190,7 +204,13 @@ namespace KartUnity.Courses
             bumpVelocity = stepVelocity = Vector3.zero; contactUntil.Clear(); ramUntil.Clear(); Drafting = false;
             startArmed = startGas = false;
             Drifting = false; driftWasHeld = itemWasHeld = false; lastPad = -1;
-            CurrentItem = Course03Item.None; dashCharges = 0; dice = new System.Random(3);
+            CurrentItem = Course03Item.None; ReserveItem = Course03Item.None;
+            pendingItem = Course03Item.None; pendingReserveItem = Course03Item.None;
+            rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
+            pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
+            slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = -99f;
+            prevHudRank = -1; prevHudLap = 0; lapBannerText = null; rouletteSparkDebt = 0f;
+            if (body) body.localScale = bodyRestScale;
             LapStarted = false;
             NextCheckpoint = 1;
             flashUntil = hitUntil = 0f;
@@ -227,7 +247,9 @@ namespace KartUnity.Courses
             if (humanInput && phone && Time.unscaledTime - stateSent > .2f)
             {
                 stateSent = Time.unscaledTime;
-                phone.SetState(slot, Rolling ? "rolling" : CurrentItem == Course03Item.None ? "" : CurrentItem.ToString().ToLowerInvariant(), CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting);
+                string mainState = Rolling ? "rolling" : CurrentItem == Course03Item.None ? "" : CurrentItem.ToString().ToLowerInvariant();
+                string resState = ReserveRolling ? "rolling" : ReserveItem == Course03Item.None ? "" : ReserveItem.ToString().ToLowerInvariant();
+                phone.SetState(slot, mainState, CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, resState, dashCharges);
             }
         }
 
@@ -286,15 +308,31 @@ namespace KartUnity.Courses
             if (Slowed) steer *= .71f;
             if (Spinning) { throttle = 0f; steer = 0f; }
 
-            // Item button: use on press.
-            if (input.item && !itemWasHeld) UseItem();
+            // Item button: use on press (or speed up the final stretch of Slot 1's roulette when tapped by a human).
+            if (input.item && !itemWasHeld)
+            {
+                if (Rolling && CurrentItem == Course03Item.None && humanInput && rollRemaining < RollDuration * 0.55f)
+                    rollRemaining = 0.01f;
+                else
+                    UseItem();
+            }
             itemWasHeld = input.item;
             if (rollRemaining > 0f && (rollRemaining -= dt) <= 0f)
             {
                 CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
                 dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
                 pendingItem = Course03Item.None;
+                OnSlotLocked(1, CurrentItem);
             }
+            if (reserveRollRemaining > 0f && (reserveRollRemaining -= dt) <= 0f)
+            {
+                ReserveItem = pendingReserveItem != Course03Item.None ? pendingReserveItem : OfflineRoll();
+                pendingReserveItem = Course03Item.None;
+                OnSlotLocked(2, ReserveItem);
+            }
+            // If Slot 1 somehow cleared while Slot 2 is occupied/rolling, promote immediately.
+            if (CurrentItem == Course03Item.None && !Rolling && (ReserveItem != Course03Item.None || ReserveRolling))
+                PromoteReserveSlot();
             shieldRemaining = Mathf.Max(0f, shieldRemaining - dt);
             rocketRemaining = Mathf.Max(0f, rocketRemaining - dt);
             cloudRemaining = Mathf.Max(0f, cloudRemaining - dt);
@@ -435,10 +473,9 @@ namespace KartUnity.Courses
             if (items && !Airborne)
             {
                 if (items.net != null) { foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
-                else if (items.Collect(Distance, Lateral, itemNow) > 0 && CurrentItem == Course03Item.None && !Rolling)
+                else if (items.Collect(Distance, Lateral, itemNow) > 0 && CanTakeItem)
                 {
-                    rollRemaining = 1.1f; PodRolls++;
-                    if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.85f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f); }
+                    StartItemRoll(Course03Item.None);
                 }
                 int puddle = items.HitHoneyId(Distance, Lateral, itemNow);
                 if (puddle >= 0)
@@ -601,20 +638,24 @@ namespace KartUnity.Courses
         public void UseItem()
         {
             if (CurrentItem == Course03Item.None || Rolling) return;
+            var used = CurrentItem;
             var c = KartAudio.Clips;
-            switch (CurrentItem)
+            switch (used)
             {
                 case Course03Item.Dash:
-                    Boost(1.5f, 7f, 8f);
+                    Boost(1.5f, 7f, 8f); fovKick = Mathf.Max(fovKick, 5.5f);
                     if (humanInput) { KartAudio.PlaySfx(c?.boostPad, 0.90f, 1.02f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "boost", 0, 2.4f); }
                     else KartAudio.PlaySfxWorld(c?.boostPad, transform.position, 0.55f);
                     break;
                 case Course03Item.TripleDash:
-                    Boost(1.2f, 7f, 7f); ItemsUsed++; fovKick = Mathf.Max(fovKick, 4f);
+                    Boost(1.2f, 7f, 7f); ItemsUsed++; fovKick = Mathf.Max(fovKick, 4.5f);
+                    PlayItemUseFx(used);
                     if (humanInput) { KartAudio.PlaySfx(c?.boostMini, 0.90f, 1.08f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "boost", 0, 2.4f); }
                     else KartAudio.PlaySfxWorld(c?.boostMini, transform.position, 0.55f);
                     if (--dashCharges > 0) return;   // keep the rest
-                    CurrentItem = Course03Item.None; return;
+                    CurrentItem = Course03Item.None;
+                    PromoteReserveSlot();
+                    return;
                 case Course03Item.Bubble:
                     shieldRemaining = 8f;
                     if (humanInput) KartAudio.PlaySfx(c?.itemBubbleOn, 0.88f, 1f, 0.04f);
@@ -651,7 +692,117 @@ namespace KartUnity.Courses
                     else KartAudio.PlaySfxWorld(c?.itemCloudCast, transform.position, 0.65f);
                     break;
             }
+            PlayItemUseFx(used);
             CurrentItem = Course03Item.None; dashCharges = 0; ItemsUsed++;
+            PromoteReserveSlot();
+        }
+
+        void PlayItemUseFx(Course03Item used)
+        {
+            usePopTime = Time.unscaledTime;
+            if (!Application.isPlaying || !Course03Fx.material) return;
+            Color col = ItemColors[Mathf.Clamp((int)used, 0, ItemColors.Length - 1)];
+            Vector3 center = transform.position + Vector3.up * 0.75f;
+            switch (used)
+            {
+                case Course03Item.Dash:
+                case Course03Item.TripleDash:
+                    Course03Fx.Burst(transform.position - transform.forward * .9f + Vector3.up * .35f, col, 14, 4.8f, .44f, .38f, 1.4f, 3f);
+                    break;
+                case Course03Item.Bubble:
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a = i * (Mathf.PI * 2f / 12f);
+                        Vector3 dir = new Vector3(Mathf.Cos(a), 0.25f, Mathf.Sin(a));
+                        Course03Fx.Emit(center + dir * 0.55f, dir * 3.8f + stepVelocity * 0.35f, col, .36f, .42f, 0.5f);
+                    }
+                    break;
+                case Course03Item.Honey:
+                    Course03Fx.Burst(transform.position - transform.forward * 1.4f + Vector3.up * .3f, HoneyColor, 10, 3.2f, .38f, .45f, 1.8f, 8f);
+                    break;
+                case Course03Item.Balloon:
+                    Course03Fx.Burst(transform.position + transform.forward * 1.4f + Vector3.up * .75f, BalloonColor, 12, 4.2f, .34f, .38f, 1.5f, 4f);
+                    break;
+                case Course03Item.Rocket:
+                    Course03Fx.Burst(center, RocketColor, 18, 6.2f, .52f, .48f, 2.2f, 3f);
+                    Course03Fx.Burst(center, StarColor, 10, 5.0f, .42f, .42f, 2.5f, 4f);
+                    break;
+                case Course03Item.Cloud:
+                    Course03Fx.Burst(transform.position + Vector3.up * 1.8f, CloudColor, 14, 4.6f, .44f, .55f, 3.8f, 2f);
+                    Course03Fx.Burst(transform.position + Vector3.up * 2.0f, StarColor, 8, 5.2f, .30f, .35f, 3.2f, 1f);
+                    break;
+            }
+        }
+
+        void StartItemRoll(Course03Item granted)
+        {
+            int targetSlot = (CurrentItem == Course03Item.None && !Rolling) ? 1
+                           : (ReserveItem == Course03Item.None && !ReserveRolling) ? 2 : 0;
+            if (targetSlot == 0) return;
+
+            if (targetSlot == 1)
+            {
+                pendingItem = granted;
+                rollRemaining = RollDuration;
+                slot1PickupTime = Time.unscaledTime;
+            }
+            else
+            {
+                pendingReserveItem = granted;
+                reserveRollRemaining = RollDuration;
+                slot2PickupTime = Time.unscaledTime;
+            }
+            PodRolls++;
+            TriggerPickupFeel(targetSlot);
+        }
+
+        void TriggerPickupFeel(int targetSlot)
+        {
+            pickupPopTime = Time.unscaledTime;
+            if (humanInput)
+            {
+                fovKick = Mathf.Max(fovKick, 2.2f);
+                AddTrauma(.10f);
+                KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.88f, targetSlot == 2 ? 1.12f : 1f, 0.04f);
+                KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f);
+            }
+            else KartAudio.PlaySfxWorld(KartAudio.Clips?.itemPickup, transform.position, 0.55f);
+
+            if (Application.isPlaying && Course03Fx.material)
+            {
+                Vector3 at = transform.position + Vector3.up * 0.9f;
+                Course03Fx.Burst(at, StarColor, 10, 4.2f, .38f, .44f, 2.4f, 5f);
+                Course03Fx.Burst(at, Ui.Mint, 8, 3.8f, .32f, .40f, 2.0f, 4f);
+            }
+        }
+
+        void OnSlotLocked(int slotNum, Course03Item item)
+        {
+            Color col = ItemColors[Mathf.Clamp((int)item, 0, ItemColors.Length - 1)];
+            if (slotNum == 1) { slot1LockTime = Time.unscaledTime; slot1LockColor = col; }
+            else { slot2LockTime = Time.unscaledTime; slot2LockColor = col; }
+            pickupPopTime = Time.unscaledTime;
+            if (Application.isPlaying && Course03Fx.material)
+                Course03Fx.Burst(transform.position + Vector3.up * 1.45f, col, 12, 3.6f, .36f, .45f, 2.6f, 4f);
+        }
+
+        void PromoteReserveSlot()
+        {
+            if (ReserveItem == Course03Item.None && !ReserveRolling) return;
+            CurrentItem = ReserveItem;
+            dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
+            pendingItem = pendingReserveItem;
+            rollRemaining = reserveRollRemaining;
+            ReserveItem = Course03Item.None;
+            pendingReserveItem = Course03Item.None;
+            reserveRollRemaining = 0f;
+            slotPromoteTime = Time.unscaledTime;
+            if (CurrentItem != Course03Item.None)
+            {
+                slot1LockTime = Time.unscaledTime;
+                slot1LockColor = ItemColors[Mathf.Clamp((int)CurrentItem, 0, ItemColors.Length - 1)];
+            }
+            if (humanInput) KartAudio.PlayUiSelect();
         }
 
         bool AbsorbWithBubble()
@@ -733,14 +884,16 @@ namespace KartUnity.Courses
         }
 
         // For tests and tutorials.
-        public void GiveItem(Course03Item item) { CurrentItem = item; rollRemaining = 0f; dashCharges = item == Course03Item.TripleDash ? 3 : 0; }
+        public void GiveItem(Course03Item item) { CurrentItem = item; rollRemaining = 0f; dashCharges = item == Course03Item.TripleDash ? 3 : 0; OnSlotLocked(1, item); }
 
-        // Online: the host granted a pod's item; it appears after the usual roll.
+        public void GiveReserveItem(Course03Item item) { ReserveItem = item; reserveRollRemaining = 0f; OnSlotLocked(2, item); }
+
+        // Online: the host granted a pod's item; it appears after the usual roll (fills Slot 1, then Reserve Slot 2).
         public void GrantItem(Course03Item item)
         {
             if (!CanTakeItem) return;
-            pendingItem = item; rollRemaining = 1.1f; PodRolls++; ItemsGranted++;
-            if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.85f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f); }
+            ItemsGranted++;
+            StartItemRoll(item);
         }
 
         // Continue from another peer's kart state (a CPU takes over a slot whose player left).
@@ -791,6 +944,27 @@ namespace KartUnity.Courses
                 float bank = trick ? Mathf.Sin(Mathf.Min(1f,trickTime/.56f)*Mathf.PI)*28 : 0;
                 body.localRotation = Quaternion.Euler(0, slide + spinAngle + shake, bank) * bodyRest;
                 body.localPosition = bodyRestPos + Vector3.up * (Mathf.Sin(hop / .2f * Mathf.PI) * .22f + (Rocket ? .04f * Mathf.Sin(SimTime * 60f) : 0f));
+                // Baseline-preserving squash & stretch pop on item pickup / use (craft-game-floors: game-feel)
+                Vector3 popScale = Vector3.one;
+                float pAge = Time.unscaledTime - pickupPopTime;
+                if (pAge >= 0f && pAge < 0.26f)
+                {
+                    float u = pAge / 0.26f;
+                    float env = Mathf.Sin(u * Mathf.PI) * (1f - u * 0.4f);
+                    float wave = Mathf.Sin(u * Mathf.PI * 2f) * (1f - u);
+                    popScale = new Vector3(1f + 0.14f * env - 0.06f * wave, 1f + 0.16f * wave + 0.06f * env, 1f + 0.14f * env - 0.06f * wave);
+                }
+                else
+                {
+                    float uAge = Time.unscaledTime - usePopTime;
+                    if (uAge >= 0f && uAge < 0.22f)
+                    {
+                        float u = uAge / 0.22f;
+                        float kick = Mathf.Sin(u * Mathf.PI) * (1f - u * 0.5f);
+                        popScale = new Vector3(1f - 0.08f * kick, 1f - 0.06f * kick, 1f + 0.18f * kick);
+                    }
+                }
+                body.localScale = Vector3.Scale(bodyRestScale, popScale);
             }
             if (bubble)
             {
@@ -867,6 +1041,16 @@ namespace KartUnity.Courses
                 windDebt -= 1f;
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(Random.Range(-1f, 1f), Random.Range(.3f, 1.3f), 2.2f)), -transform.forward * Random.Range(14f, 20f) + transform.forward * Speed,
                     new Color(.8f, .9f, 1f, .6f), .12f, .25f, 0f);
+            }
+            // Orbiting star-candy sparkles around the kart while item roulette is spinning
+            rouletteSparkDebt += (AnyRolling ? 24f : 0f) * dt;
+            while (rouletteSparkDebt >= 1f)
+            {
+                rouletteSparkDebt -= 1f;
+                float ang = SimTime * 11f + Random.Range(0f, 1.2f);
+                Vector3 ring = new Vector3(Mathf.Cos(ang) * 1.05f, 0.7f + 0.45f * Mathf.Sin(ang * 1.7f), Mathf.Sin(ang) * 1.05f);
+                Color sc = ItemColors[1 + Random.Range(0, ItemColors.Length - 1)];
+                Course03Fx.Emit(transform.position + ring, stepVelocity * 0.55f + Vector3.up * 1.3f, sc, .24f, .32f, 1.5f);
             }
         }
 
@@ -983,9 +1167,9 @@ namespace KartUnity.Courses
             }
             cameraBase = next;
             Vector3 shake = Vector3.zero;
-            if (trauma > 0f)
+            if (trauma > 0f && KartUnity.Game.GameSession.ShakeStrength > 0.001f)
             {
-                float t = Time.time * 22f, k = trauma * trauma * .4f;
+                float t = Time.time * 22f, k = trauma * trauma * .4f * KartUnity.Game.GameSession.ShakeStrength;
                 shake = (side * (Mathf.PerlinNoise(t, 1.3f) - .5f) + Vector3.up * (Mathf.PerlinNoise(4.7f, t) - .5f)) * 2f * k;
             }
             chaseCamera.transform.position = next + shake;
@@ -996,7 +1180,7 @@ namespace KartUnity.Courses
             chaseCamera.fieldOfView = Mathf.Lerp(chaseCamera.fieldOfView, fov, blend);
         }
 
-        // ------------------------------------------------------------------ HUD
+        // HUD rendering lives in Course03Drive.Hud.cs.
         public bool showHelp = true;
         string flashText; Color flashColor, hitColor; float flashUntil, flashLength = 1.2f, hitUntil;
 
@@ -1004,201 +1188,11 @@ namespace KartUnity.Courses
         public void Flash(string text, Color color) => Flash(text, color, 1.2f);
         public void Flash(string text, Color color, float seconds) { flashText = text; flashColor = color; flashLength = seconds; flashUntil = Time.time + seconds; }
 
-        // All sizes below live in a single camera's viewport. Split-screen prompts and
-        // course progress belong to the local kart, just like its inventory.
-        bool manualHelp;
-        Texture2D courseBadge;
-        static readonly Color PanelInk = new Color(.055f,.118f,.208f,.83f);
-        static readonly Color PanelLight = new Color(.78f,.91f,1);
-        static readonly Color Foam = new Color(.54f,.94f,1);
-        static readonly Color Silk = new Color(1,.72f,.88f);
-        const TextAnchor Middle=TextAnchor.MiddleCenter, Right=TextAnchor.MiddleRight;
-
-        protected void OnGUI()
+        public void TriggerLapBanner(string text, Color color)
         {
-            if(!showHud || !course) return;
-            bool open=!compactHud && showHelp && (manualHelp || !LapStarted);
-            if(!compactHud && Event.current.type==EventType.KeyDown && Event.current.keyCode==KeyCode.F1)
-            {
-                showHelp=open=!open;
-                manualHelp=true;
-            }
-            Rect view=chaseCamera ? chaseCamera.pixelRect : new Rect(0,0,Screen.width,Screen.height);
-            if(view.width<1 || view.height<1) return;
-            float scale=compactHud?Mathf.Min(view.width/770f,view.height/415f):Mathf.Min(view.width/1280f,view.height/720f);
-            scale=Mathf.Clamp(scale,Mathf.Min(view.width/842f,.79f),2.7f);
-            float w=view.width/scale,h=view.height/scale;
-            var matrix=GUI.matrix;
-            var colour=GUI.color;
-            int depth=GUI.depth;
-            GUI.depth=2;
-            GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-            GUI.BeginGroup(new Rect(view.x/scale,(Screen.height-view.yMax)/scale,w,h));
-            try
-            {
-                GUI.color=Color.white;
-                if(Time.time<hitUntil)
-                    Ui.Fill(new Rect(0,0,w,h),new Color(hitColor.r,hitColor.g,hitColor.b,.32f*(hitUntil-Time.time)/.35f));
-                if(!string.IsNullOrEmpty(slotLabel))
-                {
-                    var tag=KartUnity.Game.KartRoster.SlotColors[(slot-1+4)%4];
-                    Ui.Fill(new Rect(0,0,w,4),tag);
-                    Ui.Fill(new Rect(w-102,h-44,86,30),PanelInk,14);
-                    Ui.Text(new Rect(w-102,h-44,86,30),slotLabel,17,tag,true,Middle);
-                }
-                Instruments(w,h,open);
-                Feedback(w,h);
-                Assistance(w,h,open);
-            }
-            finally
-            {
-                GUI.EndGroup();
-                GUI.matrix=matrix;
-                GUI.color=colour;
-                GUI.depth=depth;
-            }
+            lapBannerText = text;
+            lapBannerColor = color;
+            lapBannerTime = Time.unscaledTime;
         }
-
-        void Instruments(float w,float h,bool open)
-        {
-            const float x=16,y=16;
-            bool narrow=compactHud || w<1040;
-            float width=narrow?211:240;
-            float height=narrow?75:99;
-            var accent=Gliding?Silk:Submerged?Foam:Ui.Mint;
-            Ui.Fill(new Rect(x,y,width,height),PanelInk,16);
-            if(!courseBadge) courseBadge=Resources.Load<Texture2D>("Symbols/"+course.CourseId);
-            if(courseBadge) GUI.DrawTexture(new Rect(x+10,y+10,32,32),courseBadge,ScaleMode.ScaleToFit);
-            Ui.Text(new Rect(x+(narrow?46:50),y+6,width-84,39),$"{Mathf.RoundToInt(Mathf.Abs(Speed)*3.6f)} km/h",narrow?17:22,Color.white,true);
-            Ui.Text(new Rect(x+width-88,y+10,75,30),Timer.ToString("0.00")+"초",narrow?12:14,accent,true,Right);
-            string status=StatusLine();
-            if(!narrow)
-            {
-                string gate=LapStarted?$"체크포인트  {NextCheckpoint-1} / {CheckpointCount-1}":"출발선을 지나세요";
-                Ui.Text(new Rect(x+13,y+47,width-22,18),gate,13,PanelLight,true);
-                if(CompletedLaps>0) Ui.Text(new Rect(x+width-106,y+47,92,18),$"지난 {LastLap:0.00}초",12,PanelLight,false,Right);
-            }
-            if(string.IsNullOrEmpty(status))
-                status=narrow ? $"체크포인트  {NextCheckpoint-1} / {CheckpointCount-1}" : KartUnity.Game.CourseCatalog.Find(course.CourseId)?.name;
-            Ui.Text(new Rect(x+13,y+height-31,width-26,23),status??"",15,accent,true);
-            if(slipCharge>.02f || Drafting)
-            {
-                Ui.Fill(new Rect(x,y+height+4,width,7),PanelInk,4);
-                Ui.Fill(new Rect(x+1,y+height+5,(width-2)*Mathf.Clamp01(slipCharge/SlipNeed),5),Foam,3);
-            }
-            float map=compactHud?Mathf.Clamp(h*.265f,92,130):Mathf.Clamp(h*.238f,116,188);
-            if(!open || h>map+height+295)
-                Course03Minimap.Draw(new Rect(x,compactHud?h-map-48:y+height+17,map,map),course,this,items?items.BalloonPositions:null);
-
-            bool count=!string.IsNullOrEmpty(raceBanner) && raceClock<1;
-            bool place=!count && !string.IsNullOrEmpty(raceBanner);
-            float cx=w*.5f, boxW=narrow?104:122, rankW=narrow?165:203;
-            float bx=cx-boxW*.5f+(place?rankW*.5f+4:0);
-            if(place)
-            {
-                var r=new Rect(bx-rankW-8,y,rankW,57);
-                Ui.Fill(r,PanelInk,15);
-                Ui.Text(r,raceBanner,narrow?14:17,Color.white,true,Middle);
-            }
-            else if(count)
-            {
-                var r=new Rect(cx-75,Mathf.Max(82,h*.223f),150,71);
-                Ui.Fill(r,PanelInk,26);
-                Ui.Text(r,raceBanner,40,Ui.Sun,true,Middle);
-            }
-            Ui.Fill(new Rect(bx,y,boxW,57),PanelInk,15);
-            int i=Rolling ? 1+(int)(Time.unscaledTime*12f)%(ItemNames.Length-1):(int)CurrentItem;
-            string label=ShieldTime>0?$"버블  {ShieldTime:0.0}초":Rocket?$"로켓  {rocketRemaining:0.0}초":"아이템";
-            string item=!Rolling && CurrentItem==Course03Item.TripleDash?$"대시 ×{dashCharges}":ItemNames[i];
-            Ui.Text(new Rect(bx,y+3,boxW,21),label,13,PanelLight,false,Middle);
-            Ui.Text(new Rect(bx,y+20,boxW,32),item,17,ItemColors[i],true,Middle);
-        }
-
-        void Feedback(float w,float h)
-        {
-            float cx=w*.5f;
-            bool narrow=w<1040 || compactHud;
-            string tip=Spinning || Stalled || Slowed ? null : CourseHint();
-            if(tip!=null)
-            {
-                var tint=Submerged?Foam:Gliding?Silk:Ui.Sun;
-                float width=narrow?268:324;
-                float y=narrow?83:88;
-                var bounds=new Rect(cx-width*.5f,y,width,36);
-                Ui.Fill(bounds,PanelInk,18);
-                Ui.Text(bounds,tip,narrow?15:17,tint,true,Middle);
-                if(course.Tour.number==2)
-                {
-                    float t=Mathf.Clamp01(currentMetres/CourseChallenges.CurrentGoal);
-                    Ui.Fill(new Rect(bounds.x+15,bounds.yMax-3,(width-30)*t,4),Foam,2);
-                }
-            }
-            if(flashText!=null && Time.time<flashUntil && (raceClock>=1 || LapStarted || !frozen))
-            {
-                float left=(flashUntil-Time.time)/Mathf.Max(.01f,flashLength);
-                float pop=1+.10f*Mathf.Clamp01((left-.85f)/.15f);
-                int font=Mathf.RoundToInt((narrow?19:24)*pop);
-                float width=Mathf.Min(w-28,Mathf.Max(158,flashText.Length*font*.93f+46));
-                float fy=(tip==null?85:129)-6*Mathf.Clamp01((left-.85f)/.15f);
-                if(raceClock<1) fy=h*.223f+76;
-                var area=new Rect(cx-width*.5f,fy,width,narrow?38:44);
-                GUI.color=new Color(1,1,1,Mathf.Clamp01(left*3));
-                Ui.Fill(area,PanelInk,19);
-                Ui.Text(area,flashText,font,Color.Lerp(flashColor,Color.white,.28f),true,Middle);
-                GUI.color=Color.white;
-            }
-            if(Drifting)
-            {
-                Ui.Fill(new Rect(cx-112,h-43,224,14),PanelInk,7);
-                float charge=Mathf.Clamp01(driftCharge/2.6f);
-                Ui.Fill(new Rect(cx-109,h-40,218*charge,8),TierColor[Mathf.Max(1,DriftTier)],4);
-                for(int i=1;i<=2;i++)
-                    Ui.Fill(new Rect(cx-110+218*(i*.8f/2.6f),h-42,2,12),Color.white,1);
-            }
-        }
-
-        void Assistance(float w,float h,bool open)
-        {
-            const string help="W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템\nC, Q   뒤 보기\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기";
-            if(compactHud)
-            {
-                string text=PhoneDriving?$"휴대폰  P{slot}":keys==KeyScheme.ArrowKeys?"방향키 · 오른쪽 Shift":keys==KeyScheme.LeftKeys?"WASD · Space":$"P{slot} 휴대폰 연결 대기";
-                Ui.Fill(new Rect(16,h-38,165,26),PanelInk,13);
-                Ui.Text(new Rect(16,h-38,165,26),text,13,Color.white,true,Middle);
-                return;
-            }
-            if(open)
-            {
-                Ui.Fill(new Rect(w-316,h-224,300,208),PanelInk,15);
-                Ui.Text(new Rect(w-302,h-215,278,198),help,14,Color.white);
-                if(phone && phone.Running && !PhoneDriving && phone.Qr)
-                {
-                    Ui.Fill(new Rect(16,h-281,248,221),PanelInk,16);
-                    GUI.DrawTexture(new Rect(68,h-271,144,144),phone.Qr);
-                    Ui.Text(new Rect(24,h-126,232,63),"같은 Wi-Fi의 휴대폰으로 연결\n"+phone.Address,13,Color.white,false,Middle);
-                }
-            }
-            string status=phone && phone.Error!=null?"휴대폰 연결 불가":PhoneDriving?$"휴대폰 P{slot} 연결됨":"휴대폰 연결";
-            string hint=open?"F1    접기":"F1    조작법 · "+status;
-            if(Ui.Button(new Rect(16,h-48,open?108:221,32),hint,PanelInk,Color.white,13,true,16))
-            {
-                showHelp=!open;
-                manualHelp=true;
-            }
-        }
-
-        string StatusLine() =>
-            Stalled ? "헛바퀴!" :
-            Spinning ? "빙글빙글!" :
-            Rocket ? $"로켓 질주  {rocketRemaining:0.0}초" :
-            Clouded ? "먹구름 · 감속" :
-            Slowed ? "바위 감속" :
-            Gliding ? (trick ? "활공 · 착지 가속 준비!" : "활공 중") :
-            Submerged ? "잠수 추진기 작동 중" :
-            Airborne ? (trick ? "점프 액션!" : "드리프트 키 · 점프 액션") :
-            Boosting ? "부스트" :
-            Drifting ? "드리프트  " + new string('★', DriftTier + 1) :
-            LookingBack ? "뒤 보는 중" :
-            Drafting ? "슬립스트림" : "";
     }
 }

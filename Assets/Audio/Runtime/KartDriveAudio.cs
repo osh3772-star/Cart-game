@@ -154,14 +154,14 @@ namespace KartUnity.Audio
                 slipSrc.pitch = 0.92f + kart.SlipCharge * 0.35f;
             }
 
-            // 7. Item roulette spin loop + lock chime
-            bool rolling = kart.Rolling;
+            // 7. Item roulette spin loop + lock chime (supports both Slot 1 and Reserve Slot 2)
+            bool rolling = kart.AnyRolling;
             if (rouletteSrc)
             {
                 rouletteSrc.volume = rolling ? 0.48f * sfx : 0f;
                 rouletteSrc.pitch = 1.05f;
             }
-            if (prevRolling && !rolling && kart.CurrentItem != Course03Item.None)
+            if (prevRolling && !rolling && (kart.CurrentItem != Course03Item.None || kart.ReserveItem != Course03Item.None))
             {
                 KartAudio.PlaySfx(KartAudio.Clips?.itemRouletteDone, isPrimaryListener ? 0.85f : 0.45f, 1f, 0.02f);
             }

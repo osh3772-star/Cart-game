@@ -54,7 +54,12 @@
      (--barB, measured by fit()) and the button shrinks instead; object-fit keeps the picture round. */
   #item { left: calc(max(3vw, env(safe-area-inset-left)) + 3 * var(--u)); top: max(calc(17 * var(--u)), calc(var(--barB) + 6px)); bottom: calc(59 * var(--u)); width: calc(24 * var(--u)); }
   #item.ready img { animation: pulse 1s ease-in-out infinite; }
+  #item.rolling img { animation: spinpop .32s ease-in-out infinite alternate; }
   @keyframes pulse { 50% { transform: scale(1.06); } }
+  @keyframes spinpop { from { transform: scale(.94) rotate(-5deg); } to { transform: scale(1.06) rotate(5deg); } }
+  #itemReserve { position: absolute; right: -10px; top: -4px; padding: 2px 7px; border-radius: 99px; font-size: 11px; font-weight: 800;
+    background: #FFF6E6; color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 2px 5px rgba(107,74,58,.25); pointer-events: none; white-space: nowrap; }
+  #itemReserve[hidden] { display: none; }
   #turn { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; text-align: center;
     background: rgba(255, 246, 230, .96); font-size: 20px; font-weight: 700; }
   @media (orientation: portrait) { #turn { display: flex; } }
@@ -75,7 +80,7 @@
 <button class="imgbtn" id="drift"><img src="assets/btn_drift.png" alt=""><span class="label">드리프트</span></button>
 <button class="imgbtn" id="lookback"><img src="assets/btn_lookback.png" alt=""><span class="label">뒤 보기</span></button>
 <button class="imgbtn" id="center"><img src="assets/btn_reset.png" alt=""><span class="label">중앙 리셋</span></button>
-<button class="imgbtn" id="item"><img id="itemImg" src="assets/btn_item_disabled.png" alt=""><span class="label" id="itemLabel">아이템</span></button>
+<button class="imgbtn" id="item"><img id="itemImg" src="assets/btn_item_disabled.png" alt=""><span id="itemReserve" hidden></span><span class="label" id="itemLabel">아이템</span></button>
 <button class="imgbtn" id="brake"><img src="assets/pedal_brake.png" alt=""><span class="label">브레이크</span></button>
 <button class="imgbtn" id="accel"><img src="assets/pedal_accel.png" alt=""><span class="label">가속</span></button>
 <div id="turn">휴대폰을 가로로 돌려 주세요<br>핸들처럼 기울이면 조향됩니다</div>
@@ -89,7 +94,7 @@ const FULL_LOCK = 22, DEAD = 0.07, WHEEL_SHOW = 80, SEND_HZ = 30;
 const $ = id => document.getElementById(id);
 const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
-let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', status = [false, 'connecting'];
+let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', reserveName = '', itemCharges = 0, status = [false, 'connecting'];
 $('invert').classList.toggle('on', invert);
 
 function bindHold(id, key, onPress) {
@@ -165,11 +170,15 @@ function connect() {
     if (m.type === 'state') {
       Pad.lobby.hide();
       const ready = !!m.itemReady;
+      const rolling = m.item === 'rolling';
       if (ready && !itemReady) navigator.vibrate?.([20, 40, 20]);
       itemReady = ready;
       $('itemImg').src = ready ? 'assets/btn_item.png' : 'assets/btn_item_disabled.png';
       $('item').classList.toggle('ready', ready);
-      itemName = m.item === 'rolling' ? 'rolling' : ready ? m.item : '';
+      $('item').classList.toggle('rolling', rolling);
+      itemName = rolling ? 'rolling' : ready ? m.item : '';
+      reserveName = m.reserve || '';
+      itemCharges = m.charges || 0;
       showItemName();
       $('drift').className = 'imgbtn' + (held.drift ? ' held' : '') + (m.drift ? ' t' + m.drift : '');
     }
@@ -178,7 +187,15 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 function setStatus(on, key, n) { status = [on, key, n]; $('dot').classList.toggle('on', on); $('status').textContent = Pad.t(key, n); }
-function showItemName() { $('itemLabel').textContent = itemName === 'rolling' ? Pad.t('rolling') : itemName ? Pad.item(itemName) : Pad.t('item'); }
+function showItemName() {
+  const base = itemName === 'rolling' ? Pad.t('rolling') : itemName ? Pad.item(itemName) : Pad.t('item');
+  $('itemLabel').textContent = itemCharges > 1 ? base + ' ×' + itemCharges : base;
+  const rEl = $('itemReserve');
+  if (rEl) {
+    if (reserveName) { rEl.hidden = false; rEl.textContent = '+ ' + (reserveName === 'rolling' ? '…' : Pad.item(reserveName)); }
+    else rEl.hidden = true;
+  }
+}
 Pad.lobby.bind(msg => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); });
 Pad.onChange(() => { setStatus(...status); showItemName(); onFullscreenChange(); });
 
