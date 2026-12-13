@@ -37,13 +37,7 @@ namespace KartUnity.Courses
         public ICourse03ItemNet net;
 
         [System.Serializable]
-        public class Pod
-        {
-            public Transform visual;
-            public float station, lateral, hiddenUntil;
-            [System.NonSerialized] public float claimLock;
-            [System.NonSerialized] public Transform shade;
-        }
+        public class Pod { public Transform visual; public float station, lateral, hiddenUntil; [System.NonSerialized] public float claimLock, shownSince, gleamNext; [System.NonSerialized] public Vector3 baseScale; }
         public List<Pod> pods = new List<Pod>();
 
         public class Puddle { public int id; public Transform visual; public float station, lateral, armedAt; }
@@ -63,6 +57,21 @@ namespace KartUnity.Courses
         public const float BalloonSpeed = 38f, BalloonLife = 9f, BalloonReach = 1.35f;
         public int BalloonCount => balloons.Count;
         public IEnumerable<Vector3> BalloonPositions { get { foreach (var b in balloons) yield return b.position; } }
+
+        // Reports the nearest homing water balloon currently chasing `raceSlot` (for HUD rear-threat warning!).
+        public bool HasBalloonTargeting(int raceSlot, Vector3 myPos, out float distMetres)
+        {
+            distMetres = float.PositiveInfinity;
+            if (raceSlot < 0) return false;
+            bool found = false;
+            foreach (var b in balloons)
+            {
+                if (b.target != raceSlot) continue;
+                float d = Vector3.Distance(b.position, myPos);
+                if (d < distMetres) { distMetres = d; found = true; }
+            }
+            return found;
+        }
 
         // Item odds by race position: f = 0 leader .. 1 last. Leaders get defence and traps, the back gets catch-up items.
         static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket };
@@ -92,6 +101,37 @@ namespace KartUnity.Courses
             double pick = dice.NextDouble() * total;
             foreach (var item in Pool) { pick -= Weight(item, f); if (pick < 0) return item; }
             return Course03Item.Dash;
+        }
+
+        static readonly Color[] PodBurstColors =
+        {
+            new Color(1f, .86f, .34f),   // warm gold
+            new Color(.42f, .92f, .86f), // cheerful mint
+            new Color(1f, .62f, .80f),   // flower pink
+            new Color(.62f, .88f, 1f),   // sky blue
+        };
+
+        void PodPickupBurst(Pod pod)
+        {
+            if (!Application.isPlaying || !course || !Course03Fx.material) return;
+            Vector3 center = PodPosition(pod);
+            // Multi-layered storybook konpeito starburst: colorful pastel sparks + expanding shockwave ring + rising star fountain
+            for (int i = 0; i < 4; i++)
+                Course03Fx.Burst(center, PodBurstColors[i], 5, 5.6f, .46f, .54f, 2.8f, 7.5f);
+            const int ringDots = 16;
+            for (int i = 0; i < ringDots; i++)
+            {
+                float a = i * (Mathf.PI * 2f / ringDots);
+                Vector3 radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Course03Fx.Emit(center + radial * 0.25f, radial * 6.2f + Vector3.up * 1.25f,
+                    PodBurstColors[i % PodBurstColors.Length], .40f, .42f, 1.5f);
+            }
+            for (int j = 0; j < 6; j++)
+            {
+                float a = j * (Mathf.PI / 3f);
+                Vector3 off = new Vector3(Mathf.Cos(a) * 0.35f, j * 0.16f, Mathf.Sin(a) * 0.35f);
+                Course03Fx.Emit(center + off, Vector3.up * (3.2f + j * 0.35f), Color.white, .28f, .46f, 0.5f);
+            }
         }
 
         void Update()
@@ -132,27 +172,28 @@ namespace KartUnity.Courses
         {
             foreach (var pod in pods)
             {
+                if (!pod.visual) continue;
+                if (pod.baseScale == Vector3.zero) pod.baseScale = pod.visual.localScale;
                 bool shown = now >= pod.hiddenUntil;
-                if (pod.visual.gameObject.activeSelf != shown) pod.visual.gameObject.SetActive(shown);
-                if (pod.shade && pod.shade.gameObject.activeSelf != shown) pod.shade.gameObject.SetActive(shown);
-                if (!shown) continue;
-                // Keep the bow or the stamp facing approaching racers. Use a
-                // bounded turn instead of showing the blank back at pickup.
-                float phase = pod.station * .082f + pod.lateral * .45f;
-                float bob = Mathf.Sin(t * 2.35f + phase);
-                Vector3 pos = PodPosition(pod) + Vector3.up * (.07f + .126f * bob);
-                Vector3 along = Vector3.ProjectOnPlane(course.Forward(pod.station), Vector3.up);
-                var swivel = Quaternion.Euler(-5f + 3f * bob, 191f + 22f * Mathf.Sin(1.29f * t + phase),
-                    6f * Mathf.Sin(t * 2.05f + phase));
-                pod.visual.SetPositionAndRotation(pos, Quaternion.LookRotation(along) * swivel);
-                float age = now - pod.hiddenUntil;
-                pod.visual.localScale = pod.hiddenUntil > 0f && age < .44f
-                    ? ItemBoxes.ItemBox.EvaluateChiikawaPopScale(Mathf.Max(.035f, age / .44f))
-                    : Vector3.one;
-                if (pod.shade)
+                if (pod.visual.gameObject.activeSelf != shown)
                 {
-                    float spread = (.67f - .046f * bob) * pod.visual.localScale.x;
-                    pod.shade.localScale = new Vector3(spread, 1, spread * .75f);
+                    pod.visual.gameObject.SetActive(shown);
+                    if (shown) pod.shownSince = t;
+                }
+                if (!shown) continue;
+                Vector3 basePos = PodPosition(pod);
+                pod.visual.position = basePos + Vector3.up * (.18f * Mathf.Sin(t * 2.2f + pod.lateral));
+                pod.visual.rotation = Quaternion.Euler(18f * Mathf.Sin(t * 1.3f + pod.station), t * 70f + pod.lateral * 40f, 0);
+                // Elastic pop-in scale when a pod respawns
+                float age = t - pod.shownSince;
+                float s = age < 0.36f ? KartUnity.Game.UiEase.OutBack(Mathf.Clamp01(age / 0.36f)) : 1f + 0.04f * Mathf.Sin(t * 3.6f + pod.station);
+                pod.visual.localScale = pod.baseScale * Mathf.Max(0.01f, s);
+                // Subtle pastel ambient glimmer so item pods sparkle invitingly down the track
+                if (Application.isPlaying && Course03Fx.material && t >= pod.gleamNext)
+                {
+                    pod.gleamNext = t + Random.Range(.65f, 1.25f);
+                    Course03Fx.Emit(pod.visual.position + Random.insideUnitSphere * .45f, Vector3.up * .75f,
+                        PodBurstColors[Random.Range(0, PodBurstColors.Length)], .18f, .42f, -.3f);
                 }
             }
         }
@@ -189,12 +230,23 @@ namespace KartUnity.Courses
             foreach (var pod in pods)
             {
                 if (time < pod.hiddenUntil) continue;
-                if (Gap(station, pod.station) < PodReach && Mathf.Abs(lateral - pod.lateral) < PodReach) { pod.hiddenUntil = time + respawnSeconds; touched++; }
+                if (Gap(station, pod.station) < PodReach && Mathf.Abs(lateral - pod.lateral) < PodReach)
+                {
+                    pod.hiddenUntil = time + respawnSeconds;
+                    PodPickupBurst(pod);
+                    touched++;
+                }
             }
             return touched;
         }
 
-        public void HidePod(int index, float until) { if (index >= 0 && index < pods.Count) pods[index].hiddenUntil = until; }
+        public void HidePod(int index, float until)
+        {
+            if (index < 0 || index >= pods.Count) return;
+            bool wasVisible = now >= pods[index].hiddenUntil && until > now;
+            pods[index].hiddenUntil = until;
+            if (wasVisible) PodPickupBurst(pods[index]);
+        }
 
         // Offline drop; returns the new puddle id.
         public int DropHoney(float station, float lateral, float time)

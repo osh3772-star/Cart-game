@@ -43,6 +43,8 @@ namespace KartUnity.Online
             public Transform mount, pivot; public GameObject visual; public GarageRig rig; public Vector3 rest; public float height = 1.1f;
             public LobbyEmote emote; public float start = -99f, length; public int seed;
             public bool shutterPlayed;
+            public float joinAt = -99f;
+            public Vector3 rigRestScale = Vector3.one;
         }
 
         public static LobbyStage Create(GarageCatalog catalog, GameObject fallbackPrefab)
@@ -68,7 +70,7 @@ namespace KartUnity.Online
                 seats[i] = new Seat { mount = mount };
             }
             if (!visuals) return;
-            picture = new RenderTexture(1600, 560, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "Lobby stage" };
+            picture = new RenderTexture(1920, 672, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, name = "Lobby stage" };
             cam = new GameObject("Lobby stage camera").AddComponent<Camera>();
             cam.transform.SetParent(transform, false);
             cam.transform.localPosition = new Vector3(0f, 3.1f, -9.5f);
@@ -133,6 +135,7 @@ namespace KartUnity.Online
         {
             if (i < 0 || i >= Columns) return;
             var s = seats[i];
+            bool wasShown = s.shown;
             s.shown = shown;
             if (!shown) { if (s.visual) s.visual.SetActive(false); s.emote = null; return; }
             if (s.driver != driver || s.vehicle != vehicle || !s.visual)
@@ -140,7 +143,9 @@ namespace KartUnity.Online
                 if (s.visual) Destroy(s.visual);
                 s.driver = driver; s.vehicle = vehicle; s.paint = -1; s.emote = null;
                 Spawn(s);
+                s.joinAt = Time.unscaledTime;
             }
+            else if (!wasShown) s.joinAt = Time.unscaledTime;
             if (s.paint != paint) { s.paint = paint; if (s.rig) s.rig.SetBodyColor(new Color32((byte)(paint >> 16), (byte)(paint >> 8), (byte)paint, 255)); }
             if (s.visual && !s.visual.activeSelf) s.visual.SetActive(true);
         }
@@ -167,6 +172,7 @@ namespace KartUnity.Online
             pilot.transform.SetParent(s.pivot, true);
             s.rest = s.pivot.localPosition;
             s.height = b.size.y;
+            s.rigRestScale = s.visual.transform.localScale;
         }
 
         // Plays key `key` of character `driver` on column `i`. `variant` picks among the clips (same on every PC).
@@ -232,7 +238,13 @@ namespace KartUnity.Online
                 s.pivot.localPosition = s.rest + p.pos;
                 s.pivot.localRotation = Quaternion.Euler(p.euler);
                 s.pivot.localScale = p.scale;
-                if (s.rig) s.rig.Tick(0f, 0f, Time.unscaledDeltaTime);
+                if (s.visual)
+                {
+                    float jAge = now - s.joinAt;
+                    float jScale = (jAge >= 0f && jAge < 0.34f) ? Mathf.Lerp(0.68f, 1f, UiEase.OutBack(jAge / 0.34f)) : 1f;
+                    s.visual.transform.localScale = s.rigRestScale * jScale;
+                }
+                if (s.rig) s.rig.Tick(0f, Mathf.Sin(now * 1.1f + i * 1.5f) * 0.25f, Time.unscaledDeltaTime);
             }
         }
 
@@ -394,37 +406,60 @@ namespace KartUnity.Online
                 if (!seat.shown || !seat.visual) continue;
                 var foot = ToGui(view, seat.mount.position);
                 float lift = seat.pivot ? Mathf.Clamp01((seat.pivot.localPosition.y - seat.rest.y) / 1.2f) : 0f;
-                float w = (seat.vehicle == 5 ? 190f : 160f) * s * (1f - .25f * lift);
+                float w = (seat.vehicle == 5 ? 190f : 162f) * s * (1f - .25f * lift);
+                // Grounded pastel podium ring matching each seat's color + soft shadow
+                var slotCol = KartRoster.SlotColors[i % 4];
+                var padR = new Rect(foot.x - w * 0.56f, foot.y - 14f * s, w * 1.12f, 32f * s);
+                GameUi.Fill(padR, GameUi.WithAlpha(slotCol, 0.24f), padR.height * 0.5f);
+                GameUi.Outline(padR, GameUi.WithAlpha(slotCol, 0.65f), 2f * s, padR.height * 0.5f);
                 GUI.DrawTexture(new Rect(foot.x - w / 2, foot.y - 18f * s, w, 40f * s), shadow);
             }
             GUI.DrawTexture(view, picture, ScaleMode.StretchToFill, true);
             for (int i = 0; i < Columns; i++)
             {
                 var seat = seats[i];
-                if (!seat.shown || seat.emote == null || !seat.pivot) continue;
+                if (!seat.shown) continue;
+                var column = new Rect(view.x + view.width * i / Columns, view.y, view.width / Columns, view.height);
+                // Join/swap sparkle burst when a racer appears or switches kart
+                float joinAge = now - seat.joinAt;
+                if (joinAge >= 0f && joinAge < 0.55f && seat.pivot)
+                {
+                    var mid = ToGui(view, seat.pivot.TransformPoint(Vector3.up * (seat.height * 0.55f)));
+                    float u = joinAge / 0.55f;
+                    Color jc = KartRoster.SlotColors[i % 4];
+                    for (int n = 0; n < 6; n++)
+                    {
+                        float a = (n * 60f + u * 50f) * Mathf.Deg2Rad, d = (26f + 46f * UiEase.OutCubic(u)) * s;
+                        Glyph(mid + new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d * 0.65f), "★", (10f + 7f * (1f - u)) * s, Alpha(jc, 1f - u));
+                    }
+                }
+                if (seat.emote == null || !seat.pivot) continue;
                 float t = now - seat.start;
                 var head = ToGui(view, seat.pivot.TransformPoint(Vector3.up * seat.height));
-                var column = new Rect(view.x + view.width * i / Columns, view.y, view.width / Columns, view.height);
                 DrawFx(seat, column, head, t, s);
                 float fade = Mathf.Clamp01((seat.length + .4f - t) / .3f) * Mathf.Clamp01(t / .08f);
-                DrawBubble(column, head, seat.emote.ActiveLine, fade, s, t);
+                DrawBubble(column, head, seat.emote.line, fade, s, t, KartRoster.SlotColors[i % 4]);
             }
         }
 
-        void DrawBubble(Rect column, Vector2 head, string text, float alpha, float s, float t)
+        void DrawBubble(Rect column, Vector2 head, string text, float alpha, float s, float t, Color accent)
         {
             if (measure == null) measure = new GUIStyle { font = GameUi.Font, fontStyle = FontStyle.Bold };
             int size = Mathf.RoundToInt(17f * s);
             measure.fontSize = size;
             var c = measure.CalcSize(new GUIContent(text));
-            float w = c.x + 26f * s, h = c.y + 12f * s, rise = (1f - Mathf.Clamp01(t / .15f)) * 10f * s;
+            float pop = t < 0.22f ? UiEase.OutBack(Mathf.Clamp01(t / 0.22f)) : 1f;
+            float w = (c.x + 30f * s) * Mathf.Lerp(0.82f, 1f, pop), h = (c.y + 14f * s) * Mathf.Lerp(0.82f, 1f, pop);
+            float rise = (1f - Mathf.Clamp01(t / .16f)) * 10f * s;
             float x = Mathf.Clamp(head.x - w / 2, column.x - 30f * s, column.xMax + 30f * s - w);
-            var r = new Rect(x, Mathf.Max(column.y + 2f, head.y - h - 26f * s) + rise, w, h);
+            var r = new Rect(x, Mathf.Max(column.y + 4f, head.y - h - 26f * s) + rise, w, h);
             var ink = new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, alpha);
-            GameUi.Fill(new Rect(r.x, r.y + 3f * s, r.width, r.height), new Color(0, 0, 0, .14f * alpha), h / 2);
-            Rotated(45f, new Vector2(Mathf.Clamp(head.x, r.x + 14f * s, r.xMax - 14f * s), r.yMax), () =>
-                GameUi.Fill(new Rect(Mathf.Clamp(head.x, r.x + 14f * s, r.xMax - 14f * s) - 6f * s, r.yMax - 6f * s, 12f * s, 12f * s), new Color(1, 1, 1, alpha)));
-            GameUi.Fill(r, new Color(1, 1, 1, alpha), h / 2);
+            GameUi.Fill(new Rect(r.x, r.y + 3f * s, r.width, r.height), new Color(GameUi.Cocoa.r, GameUi.Cocoa.g, GameUi.Cocoa.b, .24f * alpha), h / 2);
+            Rotated(45f, new Vector2(Mathf.Clamp(head.x, r.x + 16f * s, r.xMax - 16f * s), r.yMax), () =>
+                GameUi.Fill(new Rect(Mathf.Clamp(head.x, r.x + 16f * s, r.xMax - 16f * s) - 6f * s, r.yMax - 6f * s, 12f * s, 12f * s), Alpha(GameUi.Cream, alpha)));
+            GameUi.Fill(r, Alpha(GameUi.Cream, alpha), h / 2);
+            GameUi.Outline(r, Alpha(GameUi.Cocoa, alpha * 0.92f), 2.3f * s, h / 2);
+            GameUi.Outline(new Rect(r.x + 2.5f * s, r.y + 2.5f * s, r.width - 5f * s, r.height - 5f * s), Alpha(accent, alpha * 0.72f), 1.5f * s, Mathf.Max(2f, h / 2 - 2.5f * s));
             GameUi.Text(r, text, size, ink, true, TextAnchor.MiddleCenter);
         }
 

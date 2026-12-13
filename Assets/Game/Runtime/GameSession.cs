@@ -9,6 +9,7 @@ namespace KartUnity.Game
     public static class GameSession
     {
         public static bool FromMenu;            // the race scene was opened from the menu
+        public static bool TitleDismissed;      // session-only: show the animated title screen on cold start
         public static GameMode Mode = GameMode.Solo;
         public static int Driver;               // 0-4: 치이카와, 하치와레, 우사기, 모몽가, 시사
         public static int Vehicle;              // 0-8: garage vehicles
@@ -21,6 +22,8 @@ namespace KartUnity.Game
         }
         public static int Laps = 3;
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
+        public static float ShakeStrength = 1f; // accessibility: 0..1 screen shake intensity
+        public static bool ReduceFlash;         // accessibility: soften bright screen flashes
         const string Key = "kart.session.";
 
         public static void Load()
@@ -34,6 +37,8 @@ namespace KartUnity.Game
             if (CourseCatalog.Find(Course) == null) Course = CourseCatalog.Courses[0].id;
             Laps = Mathf.Clamp(PlayerPrefs.GetInt(Key + "laps", 3), 1, 9);
             CpuLevel = Mathf.Clamp(PlayerPrefs.GetInt(Key + "cpu", 1), 0, 2);
+            ShakeStrength = Mathf.Clamp01(PlayerPrefs.GetFloat(Key + "shake", 1f));
+            ReduceFlash = PlayerPrefs.GetInt(Key + "reduceFlash", 0) != 0;
         }
 
         public static void Save()
@@ -45,7 +50,16 @@ namespace KartUnity.Game
             PlayerPrefs.SetString(Key + "course", Course);
             PlayerPrefs.SetInt(Key + "laps", Laps);
             PlayerPrefs.SetInt(Key + "cpu", CpuLevel);
+            PlayerPrefs.SetFloat(Key + "shake", ShakeStrength);
+            PlayerPrefs.SetInt(Key + "reduceFlash", ReduceFlash ? 1 : 0);
             PlayerPrefs.Save();
+        }
+
+        public static string NextCourseId(string currentId)
+        {
+            var list = CourseCatalog.Courses;
+            int idx = System.Array.FindIndex(list, c => c.id == currentId);
+            return list[(idx < 0 ? 0 : idx + 1) % list.Length].id;
         }
 
         // Best times per course and lap count, for time attack.

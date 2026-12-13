@@ -222,9 +222,9 @@ namespace KartUnity.Courses
             lock (gate) { int n = slots[slot].itemPresses; slots[slot].itemPresses = 0; return n; }
         }
 
-        public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost, int tricks = 0)
+        public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost, string reserve = "", int charges = 0)
         {
-            string json = $"{{\"type\":\"state\",\"pulses\":true,\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")},\"trick\":{tricks}}}";
+            string json = $"{{\"type\":\"state\",\"slot\":{slot},\"item\":\"{item}\",\"itemReady\":{(itemReady ? "true" : "false")},\"drift\":{driftTier},\"boost\":{(boost ? "true" : "false")},\"reserve\":\"{reserve}\",\"charges\":{charges}}}";
             lock (gate) slots[slot].state = json;
         }
 
