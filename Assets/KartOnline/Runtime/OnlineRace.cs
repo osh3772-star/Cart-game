@@ -1171,8 +1171,8 @@ namespace KartUnity.Online
                 if (use && k.CurrentItem == Course03Item.Balloon && holding <= 4f && KartField.Ahead(k) == null) use = false;   // nobody to aim at yet
                 if (use && k.CurrentItem == Course03Item.Rocket && corner >= 25f) use = false;                                  // rockets on gentle road only
                 if (use) holding = 0f;   // one press, then wait again: a triple dash keeps the item for its next charge
-                bool action=k.Airborne && slot%2==0;
-                if(course.Tour && slot%2==0 && !k.steerAssist)
+                bool action=k.Airborne;
+                if(course.Tour && !k.steerAssist)
                 {
                     if(course.Tour.number==7)
                         foreach(var note in CourseChallenges.For(7))
