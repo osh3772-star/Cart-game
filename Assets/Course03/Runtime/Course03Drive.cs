@@ -139,7 +139,7 @@ namespace KartUnity.Courses
         const float BodyHalf = .55f, BodyRadius = .74f;      // a kart is two circles 1.1 m apart
         const float Bounce = .6f, MinKick = 3.5f, RocketMass = 40f;
         const float SlipNeed = 1f, SlipCooldown = 1.2f;
-        static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
+        static readonly float[] MiniBoostSeconds = { 0f, 0.6f, 1.6f, 2.18f }; // bar: tier 1 = 0.6s, tier 2 = 1.6s; tier 3 scaled by 1.6/1.1 to keep tiers monotonic
         static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
         static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
