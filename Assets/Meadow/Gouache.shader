@@ -140,16 +140,20 @@ Shader "KartUnity/Gouache"
                     col*=lerp(half3(.83,.78,1.08),half3(1,.92,1.05),lit);
                     if(tag==215)
                     {
-                        float t=wash(xz*.069)+.19*wash(xz*.41);
-                        half3 ribbon=lerp(half3(.21,.18,.45),half3(.28,.62,.77),t);
-                        ribbon+=half3(.13,.037,.11)*sin(.081*xz.x+.11*xz.y);
+                        float t=wash(xz*.069)+.42*wash(xz*.41);
+                        half3 ribbon=lerp(half3(.17,.15,.41),half3(.34,.68,.83),t);
+                        ribbon+=half3(.16,.045,.135)*sin(.081*xz.x+.11*xz.y);
                         col=lerp(col,ribbon,.82)*lerp(.69,1,shade);
+                        col+=(wash(xz*8.5)-.5)*.07*saturate(1-length(fwidth(xz))*3);
                         col+=.39*smoothstep(.984,.998,wash(xz*5))*saturate(1-length(fwidth(xz))*3);
                     }
                     if(tag==25)
                     {
+                        float puff=wash(xz*.21)*.62+wash(xz*.83)*.38;
                         half light=smoothstep(-.5,.72,n.y*.92+sun*.27);
                         col=lerp(half3(.51,.47,.84),i.paint.rgb,light);
+                        col*=.87+.26*puff;
+                        col+=half3(.05,.045,.075)*(puff-.5);
                         col+=half3(.13,.04,.08)*saturate(-sun);
                     }
                     if(tag==91) col=i.paint.rgb*1.18+.078;
@@ -229,10 +233,10 @@ Shader "KartUnity/Gouache"
                     if(_Course==7)
                     {
                         // Lights reflected along silvery strips of polished tarmac.
-                        float bulb=pow(.5+.5*cos(lane.y*1.88),6);
+                        float bulb=pow(.5+.5*cos(lane.y*1.88),4);
                         float seq=.5+.5*cos(lane.x*.43+TourSeconds()*1.4);
                         col*=half3(.78,.81,.89);
-                        col+=lerp(half3(.44,.082,.039),half3(.48,.221,.051),seq)*bulb*(.12+.88*viewBlue)*(.53+dry);
+                        col+=lerp(half3(.58,.12,.055),half3(.64,.30,.075),seq)*bulb*(.30+.72*viewBlue)*(.58+dry);
                         col+=half3(.051,.017,.133)*dry;
                     }
                     if(_Course==8)
