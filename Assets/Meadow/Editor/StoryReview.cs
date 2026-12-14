@@ -14,7 +14,7 @@ public static class StoryReview
     public static void Check(TourStage stage)
     {
         string[] required=stage.number switch {
-            1=>new[]{"S002","S005","S007","S012","S015","S016"},
+            1=>new[]{"S002","S005","S007","S012","S014-A","S014-B","S015","S016"},
             3=>new[]{"C001","S007","S010"},
             4=>new[]{"S015"},
             5=>new[]{"C010-A","C010-B","C010-C","C046","S016"},
