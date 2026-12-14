@@ -119,7 +119,7 @@ namespace KartUnity.Courses
         float reserveRollRemaining;
         float pickupPopTime = -99f, usePopTime = -99f, slot1LockTime = -99f, slot2LockTime = -99f, slotPromoteTime = -99f;
         float slot1PickupTime = -99f, slot2PickupTime = -99f, rankPopTime = -99f, lapBannerTime = -99f;
-        float diegeticLockTime = -99f, wrongWaySeconds;
+        float diegeticLockTime = -99f, wrongWaySeconds, wrongWayGrace;
         Course03Item diegeticItem;
         public bool WrongWay => wrongWaySeconds > 0.9f && !frozen && !Spinning;
         int prevHudRank = -1, prevHudLap = 0, prevEmitDriftTier;
@@ -215,7 +215,7 @@ namespace KartUnity.Courses
             rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
             pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
             slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = diegeticLockTime = -99f;
-            diegeticItem = Course03Item.None; wrongWaySeconds = 0f;
+            diegeticItem = Course03Item.None; wrongWaySeconds = wrongWayGrace = 0f;
             prevHudRank = -1; prevHudLap = 0; prevEmitDriftTier = 0; lapBannerText = null; rouletteSparkDebt = dustDebt = 0f;
             if (body) body.localScale = bodyRestScale;
             LapStarted = false;
@@ -243,7 +243,7 @@ namespace KartUnity.Courses
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent));
             Speed = 0f; fallSpeed = 0f; bumpVelocity = stepVelocity = Vector3.zero;
             Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f;
-            boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f;
+            boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
         }
 
         protected void Update()
@@ -501,6 +501,15 @@ namespace KartUnity.Courses
             // Wrong-way detector (tracks sustained driving opposite to track tangent)
             bool facingWrong = !frozen && !Spinning && Speed > 1.8f && Vector3.Dot(direction, tangent) < -0.35f;
             wrongWaySeconds = facingWrong ? wrongWaySeconds + dt : Mathf.Max(0f, wrongWaySeconds - dt * 3f);
+            if (Vector3.Dot(direction, tangent) > 0.35f && Speed > 1.8f) wrongWayGrace = 0f;
+            else if (wrongWaySeconds > 0.9f || wrongWayGrace > 0f) wrongWayGrace += dt;
+            if (wrongWayGrace >= 5f)
+            {
+                heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+                Speed = 0f; wrongWayGrace = 0f; wrongWaySeconds = 0f;
+                Drifting = false; driftCharge = 0f;
+                transform.SetPositionAndRotation(transform.position, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0, heading, 0) * Vector3.forward, normal), normal));
+            }
 
             if (items && !Airborne)
             {
