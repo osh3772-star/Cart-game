@@ -32,6 +32,7 @@ namespace KartUnity.Courses
         public Material material;
         public float respawnSeconds = 4f;
         public const float PodReach = 1.7f, HoneyRadius = 1.75f;
+        public const int MaxHoneyPuddles = 1;
         [System.NonSerialized] public float now;            // race clock
         [System.NonSerialized] public bool externalClock;   // online: the race sets `now` from the host clock
         public ICourse03ItemNet net;
@@ -281,7 +282,7 @@ namespace KartUnity.Courses
             Vector3 p = course.Sample(station) + right * lateral; p.y = course.SurfaceHeight(station, lateral) + .005f;
             go.transform.SetPositionAndRotation(p, Quaternion.FromToRotation(Vector3.up, course.SurfaceNormal(station, lateral)) * Quaternion.Euler(0, station * 37f, 0));
             puddles.Add(new Puddle { id = id, visual = go.transform, station = station, lateral = lateral, armedAt = armedAt });
-            if (puddles.Count > 6) { Destroy(puddles[0].visual.gameObject); puddles.RemoveAt(0); }
+            if (puddles.Count > MaxHoneyPuddles) { Destroy(puddles[0].visual.gameObject); puddles.RemoveAt(0); }
         }
 
         public void RemoveHoney(int id)
