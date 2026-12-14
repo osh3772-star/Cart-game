@@ -26,6 +26,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: cc05f5afaa5b10842960e5e64a93598d, type: 3}
   - {fileID: 8300000, guid: 8d087c1ef4faa8547bc08f8ce3645e30, type: 3}
   - {fileID: 8300000, guid: bec9739ca6f9324468c979ebe037a9bd, type: 3}
+  - {fileID: 0}
   uiClick: {fileID: 8300000, guid: a4bc535cbc03a624baca7d8688467f0b, type: 3}
   uiSelect: {fileID: 8300000, guid: 0ef97870a546de4488d892d24423c555, type: 3}
   uiStart: {fileID: 8300000, guid: 472ad4628a7153043a04dbfb7c2a5096, type: 3}

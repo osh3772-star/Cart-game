@@ -9,7 +9,7 @@ namespace KartUnity.Audio
         public AudioClip bgmMenu;
         public AudioClip bgmLobby;
         public AudioClip bgmResults;
-        public AudioClip[] bgmCourses = new AudioClip[10]; // index 0 = course01 .. index 9 = course10
+        public AudioClip[] bgmCourses = new AudioClip[11]; // index 0 = course01 .. index 10 = course11
 
         [Header("UI SFX")]
         public AudioClip uiClick;
@@ -70,10 +70,12 @@ namespace KartUnity.Audio
         {
             if (bgmCourses == null || bgmCourses.Length == 0) return null;
             if (!string.IsNullOrEmpty(courseId) && courseId.StartsWith("course") &&
-                int.TryParse(courseId.Substring(6), out int num) && num >= 1 && num <= bgmCourses.Length)
+                int.TryParse(courseId.Substring(6), out int num))
             {
-                return bgmCourses[num - 1];
+                // Valid course number: out-of-range or missing (null) slot returns null, not course01.
+                return num >= 1 && num <= bgmCourses.Length ? bgmCourses[num - 1] : null;
             }
+            // Unparseable/empty courseId: keep legacy fallback to course01.
             return bgmCourses[0];
         }
     }

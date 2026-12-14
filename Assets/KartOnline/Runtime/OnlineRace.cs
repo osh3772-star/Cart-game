@@ -1039,7 +1039,7 @@ namespace KartUnity.Online
             }
             drive.sparkMaterial = human ? sparkMaterial : null;
             float[] cpuPace = { 16.0f, 18.2f, 20.6f };
-            float pace = bot ? 17f : (mode == GameMode.Solo || mode == GameMode.Local ? cpuPace[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : 18.5f) + slot * .4f;
+            float pace = bot ? 17f : (mode == GameMode.Solo || mode == GameMode.Local ? cpuPace[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : 18.5f);
             if (!human || bot) drive.autopilot = Autopilot(slot, Mathf.Min(pace, drive.topSpeed - .5f));
             float[] startChance = { .3f, .5f, .7f };   // CPU start dash odds by level; online CPUs and test bots .5
             drive.cpuStartChance = !bot && (mode == GameMode.Solo || mode == GameMode.Local) ? startChance[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : .5f;
@@ -1139,6 +1139,26 @@ namespace KartUnity.Online
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
                 float corner = Vector3.Angle(course.Forward(k.Distance + 3), course.Forward(k.Distance + 19));
                 float target = Mathf.Lerp(pace, 8.5f, Mathf.Clamp01(corner / 61f));
+                // Bounded rubber-banding: only a progress gap over 15% of the lap adjusts the target speed.
+                float rubberFactor = 1f;
+                float lapLength = course.Length;
+                if (lapLength > 0f)
+                {
+                    float leaderProgress = k.Progress, chaserProgress = float.NegativeInfinity;
+                    foreach (var other in KartField.All)
+                    {
+                        if (ReferenceEquals(other, k)) continue;
+                        if (other.Progress > leaderProgress) leaderProgress = other.Progress;
+                        if (other.Progress < k.Progress && other.Progress > chaserProgress) chaserProgress = other.Progress;
+                    }
+                    float deadZone = lapLength * .15f;
+                    float behindLeader = leaderProgress - k.Progress;
+                    if (behindLeader > deadZone)
+                        rubberFactor = Mathf.Clamp(1f + (behindLeader - deadZone) / deadZone * .05f, .95f, 1.05f);
+                    else if (behindLeader <= 0f && chaserProgress != float.NegativeInfinity && k.Progress - chaserProgress > deadZone)
+                        rubberFactor = Mathf.Clamp(1f - (k.Progress - chaserProgress - deadZone) / deadZone * .05f, .95f, 1.05f);
+                }
+                target *= rubberFactor;
                 bool ready = k.CurrentItem != Course03Item.None && !k.Rolling;
                 holding = ready ? holding + Time.deltaTime : 0f;
                 bool use = ready && holding > 1.5f && Time.frameCount % 2 == 0;
@@ -1206,7 +1226,8 @@ namespace KartUnity.Online
         // Lobby: P1 is the keyboard (WASD) and gamepads; "키보드 2P" adds P2 on the arrow keys. Every phone that scans the QR
         // takes the lowest free phone slot (P1-P4) and that slot becomes a person. Empty slots are CPUs.
         // Race: one camera per person, split top/bottom for two, quarters for three or four, each with its own HUD.
-        // A phone that drops for 2 s hands its kart to a CPU on the spot (UNITY_REBUILD_PROMPT 3-6).
+        // A phone that drops for 2 s in total (1.5 s for PhoneOn to report the drop, then a 0.5 s grace in
+        // WatchPhones) hands its kart to a CPU on the spot (UNITY_REBUILD_PROMPT 3-6).
         readonly int[] localDriver = new int[4], localVehicle = new int[4];
         readonly List<Camera> extraCameras = new List<Camera>();
         bool keyboard2;
@@ -1305,7 +1326,7 @@ namespace KartUnity.Online
                 if (PhoneOn(i)) { s.phoneSeen = true; s.phoneLost = -1; continue; }
                 if (!s.phoneSeen) continue;
                 if (s.phoneLost < 0) { s.phoneLost = now; continue; }
-                if (now - s.phoneLost < 2.0) continue;
+                if (now - s.phoneLost < 0.5) continue;
                 // The phone is gone: a CPU takes the wheel where the kart is.
                 k.humanInput = false; k.steerAssist = false; k.autopilot = Autopilot(i, 18.2f); k.raceBanner = GameLoc.T("CPU가 대신 달리는 중", "CPUが代走中");
                 s.cpu = true; s.local = false; s.owner = NoOwner; s.name += " (CPU)";

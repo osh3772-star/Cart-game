@@ -582,7 +582,7 @@ namespace KartUnity.Online
             DrawStageCard(card);
 
             // Live Online Kart Customizer & Ready strip (mathematically guaranteed safe stitch padding!)
-            var customCard = new Rect(36, 484, 882, 112);
+            var customCard = new Rect(36, 484, 882, 144);
             GameUi.CardBox(customCard, null, 20f, null, 5f);
             var cuIn = GameUi.CardContentRect(customCard, 4f);
             if (localSlot >= 0 && localSlot < Seats)
@@ -593,26 +593,48 @@ namespace KartUnity.Online
                 int myVeh = Mathf.Clamp(me.vehicle, 0, KartRoster.VehicleNames.Length - 1);
                 int myPaint = me.paint;
 
-                GameUi.Text(new Rect(cuIn.x + 4, cuIn.y, 220, 22), GameLoc.T($"내 카트 설정  (P{localSlot + 1})", $"マイカート設定  (P{localSlot + 1})"), 15, GameUi.Ink, true);
-                if (Stepper(new Rect(cuIn.x + 4, cuIn.y + 28, 198, 34), KartRoster.DriverNames[myDriver], out int dd))
-                { RequestOnlineKartChange(myDriver + dd, myVeh, myPaint); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(((myDriver + dd) % nd + nd) % nd, "idle", 1, 0.35f); }
-                if (Stepper(new Rect(cuIn.x + 212, cuIn.y + 28, 214, 34), KartRoster.VehicleNames[myVeh], out int dv))
+                GameUi.Text(new Rect(cuIn.x + 4, cuIn.y, 220, 20), GameLoc.T($"내 카트 설정  (P{localSlot + 1})", $"マイカート設定  (P{localSlot + 1})"), 15, GameUi.Ink, true);
+                GameUi.Text(new Rect(cuIn.x + 228, cuIn.y, 240, 20), GameLoc.T("캐릭터 선택", "キャラクター選択"), 12, GameUi.Muted, true);
+
+                // Driver selection grid: one portrait card per driver (like the MainMenu garage row), replacing the
+                // old prev/next driver Stepper. Clicking a card picks that driver through the same
+                // RequestOnlineKartChange path, so the stage preview re-renders via stage.SetSeat.
+                float gridW = cuIn.width - 192f, gridGap = 6f, cardW = (gridW - (nd - 1) * gridGap) / nd;
+                for (int d = 0; d < nd; d++)
+                {
+                    bool on = myDriver == d;
+                    var r = new Rect(cuIn.x + 4 + d * (cardW + gridGap), cuIn.y + 23, cardW, 52);
+                    bool hov = r.Contains(Event.current.mousePosition);
+                    Color fill = on ? Color.Lerp(GameUi.DriverPastels[d % GameUi.DriverPastels.Length], Color.white, 0.54f)
+                        : hov ? GameUi.SunSoft : GameUi.Card;
+                    if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 3, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 12f);
+                    GameUi.Fill(r, fill, 12f);
+                    GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 12f);
+                    GameUi.DrawDriverPortrait(new Rect(r.x + 6, r.center.y - 18, 36, 36), d, on ? GameUi.Cocoa : GameUi.CardBorder, false);
+                    GameUi.Text(new Rect(r.x + 46, r.y, r.width - 50, r.height), KartRoster.DriverNames[d], 13, GameUi.Ink, true, TextAnchor.MiddleLeft);
+                    if (GUI.Button(r, GUIContent.none, GUIStyle.none))
+                    {
+                        if (!on) { RequestOnlineKartChange(d, myVeh, myPaint); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(d, "idle", 1, 0.35f); }
+                    }
+                }
+
+                if (Stepper(new Rect(cuIn.x + 4, cuIn.y + 81, 214, 30), KartRoster.VehicleNames[myVeh], out int dv))
                 { RequestOnlineKartChange(myDriver, myVeh + dv, myPaint); KartAudio.PlayUiSelect(); }
 
                 // Paint swatches when Basic Kart
                 if (myVeh == 0)
                 {
-                    GameUi.Text(new Rect(cuIn.x + 440, cuIn.y + 2, 180, 20), GameLoc.T("차체 색", "ボディカラー"), 12, GameUi.Muted, true);
+                    GameUi.Text(new Rect(cuIn.x + 228, cuIn.y + 81, 44, 30), GameLoc.T("차체 색", "ボディカラー"), 12, GameUi.Muted, true, TextAnchor.MiddleLeft);
                     for (int p = 0; p < KartRoster.PaintPresets.Length; p++)
                     {
-                        var pr = new Rect(cuIn.x + 440 + p * 27, cuIn.y + 32, 22, 24);
+                        var pr = new Rect(cuIn.x + 276 + p * 27, cuIn.y + 84, 22, 24);
                         int rgb = PaintInt(KartRoster.PaintPresets[p]);
                         if (rgb == myPaint) GameUi.Fill(new Rect(pr.x - 2, pr.y - 2, pr.width + 4, pr.height + 4), GameUi.Ink, 7f);
                         GameUi.Fill(pr, KartRoster.PaintPresets[p], 6f);
                         if (GUI.Button(pr, GUIContent.none, GUIStyle.none)) { RequestOnlineKartChange(myDriver, myVeh, rgb); KartAudio.PlayUiClick(); }
                     }
                 }
-                else GameUi.Text(new Rect(cuIn.x + 440, cuIn.y + 32, 206, 26), GameLoc.T("기본 카트에서 색상 변경 가능", "ベーシックカートで色変更可能"), 12, GameUi.Muted);
+                else GameUi.Text(new Rect(cuIn.x + 228, cuIn.y + 81, 260, 30), GameLoc.T("기본 카트에서 색상 변경 가능", "ベーシックカートで色変更可能"), 12, GameUi.Muted, false, TextAnchor.MiddleLeft);
 
                 // Ready button for non-host clients; ready status badge for Host
                 if (!IsHost)
@@ -632,13 +654,13 @@ namespace KartUnity.Online
                         allReady ? GameUi.Mint : GameUi.SunSoft, GameUi.Ink, 13);
                 }
 
-                DrawEmoteGuideStrip(new Rect(36, 604, 882, 44), myDriver);
+                DrawEmoteGuideStrip(new Rect(36, 634, 882, 38), myDriver);
             }
             else
             {
                 GameUi.Text(cuIn, string.IsNullOrEmpty(Status) ? GameLoc.T("다음 레이스부터 자리에 자동 배정됩니다", "次のレースから自動で席に割り当てられます") : Status, 15, GameUi.Muted, true, TextAnchor.MiddleCenter);
             }
-            GameUi.Text(new Rect(36, 656, 882, 22), LobbyRules + GameLoc.T("  ·  소리는 각 PC 스피커로", "  ·  音声は各PCスピーカーから"), 12, GameUi.Muted, true);
+            GameUi.Text(new Rect(36, 678, 882, 22), LobbyRules + GameLoc.T("  ·  소리는 각 PC 스피커로", "  ·  音声は各PCスピーカーから"), 12, GameUi.Muted, true);
 
             // Right column: Join code, Phone QR Boarding Pass, Host Controls (100% safe inside stitched parchment!)
             float qx = 938, qw = 306;

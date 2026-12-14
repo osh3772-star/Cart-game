@@ -111,8 +111,8 @@ public static class KartAudioSetup
         catalog.bgmMenu = Bgm("bgm_menu");
         catalog.bgmLobby = Bgm("bgm_lobby");
         catalog.bgmResults = Bgm("bgm_results");
-        catalog.bgmCourses = new AudioClip[10];
-        for (int i = 0; i < 10; i++)
+        catalog.bgmCourses = new AudioClip[11];
+        for (int i = 0; i < 11; i++)
             catalog.bgmCourses[i] = Bgm($"bgm_course{i + 1:00}");
 
         // UI (4)
@@ -179,7 +179,7 @@ public static class KartAudioSetup
         Check("bgmMenu", catalog.bgmMenu);
         Check("bgmLobby", catalog.bgmLobby);
         Check("bgmResults", catalog.bgmResults);
-        for (int i = 0; i < 10; i++) Check($"bgm_course{i + 1:00}", catalog.bgmCourses[i]);
+        for (int i = 0; i < 11; i++) Check($"bgm_course{i + 1:00}", catalog.bgmCourses[i]);
         Check("uiClick", catalog.uiClick); Check("uiSelect", catalog.uiSelect);
         Check("uiStart", catalog.uiStart); Check("uiBack", catalog.uiBack);
         Check("countdownTick", catalog.countdownTick); Check("countdownGo", catalog.countdownGo);
