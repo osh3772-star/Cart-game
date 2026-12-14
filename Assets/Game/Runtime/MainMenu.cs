@@ -824,6 +824,32 @@ namespace KartUnity.Game
 
             GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), 13);
 
+            // Bottom info strip flanking the CTA on its row: courses / racers | modes + version badge.
+            // Row (y 602..670 at 720p) sits below parade shadows (bottom 596) and above the hint line (676),
+            // with 14px+ horizontal gaps to the pulsing CTA (x 466..814), so nothing overlaps.
+            float infoY = H - 118f;
+            var infoL = new Rect(24f, infoY, 428f, 68f);
+            var infoR = new Rect(W - 452f, infoY, 428f, 68f);
+            GameUi.HudBox(infoL, 20f);
+            GameUi.HudBox(infoR, 20f);
+            // Left segment 1: course count with checkered flag
+            if (GameUi.FlagCheckered)
+                GUI.DrawTexture(new Rect(infoL.x + 14f, infoL.y + 17f, 36f, 34f), GameUi.FlagCheckered, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(infoL.x + 58f, infoL.y + 6f, 140f, 32f), CourseCatalog.Courses.Length.ToString(), 26, GameUi.Ink, true);
+            GameUi.Text(new Rect(infoL.x + 58f, infoL.y + 38f, 150f, 22f), GameLoc.T("동화 코스", "絵本コース"), 13, GameUi.Muted, true);
+            GameUi.Fill(new Rect(infoL.x + 214f, infoL.y + 12f, 2f, 44f), GameUi.WithAlpha(GameUi.Cocoa, 0.35f), 1f);
+            // Left segment 2: racer count with driver portraits
+            for (int i = 0; i < 4; i++)
+                GameUi.DrawDriverPortrait(new Rect(infoL.x + 230f + i * 28f, infoL.y + 9f, 24f, 24f), i, GameUi.Cocoa, false);
+            GameUi.Text(new Rect(infoL.x + 224f, infoL.y + 38f, 196f, 22f), GameLoc.T("최대 4인 레이서", "最大4人レーサー"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            // Right panel: mode chips + version badge
+            GameUi.Text(new Rect(infoR.x + 16f, infoR.y + 5f, 160f, 18f), GameLoc.T("플레이 모드", "モード"), 12, GameUi.Muted, true);
+            GameUi.Chip(new Rect(infoR.xMax - 94f, infoR.y + 5f, 80f, 20f), $"Ver {Application.version}", GameUi.Sun, GameUi.Ink, 11);
+            string[] infoModes = { GameLoc.T("싱글", "シングル"), GameLoc.T("로컬 멀티", "ローカル"), GameLoc.T("온라인 멀티", "オンライン"), GameLoc.T("타임 어택", "タイムアタック") };
+            Color[] infoModeCols = { GameUi.Sun, GameUi.Mint, GameUi.Lavender, GameUi.Berry };
+            for (int i = 0; i < infoModes.Length; i++)
+                GameUi.Chip(new Rect(infoR.x + 14f + i * 102f, infoR.y + 32f, 94f, 28f), infoModes[i], infoModeCols[i], GameUi.Ink, 11);
+
             float pulse = 0.5f + 0.5f * Mathf.Sin(now * (Mathf.PI * 2f / 1.6f));
             float ctaScale = 1f + 0.035f * pulse;
             float ctaW = 336f * ctaScale, ctaH = 68f * ctaScale;
