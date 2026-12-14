@@ -152,7 +152,7 @@ namespace KartUnity.Courses
         const float BodyHalf = .55f, BodyRadius = .74f;      // a kart is two circles 1.1 m apart
         const float Bounce = .6f, MinKick = 3.5f, RocketMass = 40f;
         const float SlipNeed = 1f, SlipCooldown = 1.2f;
-        static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
+        static readonly float[] MiniBoostSeconds = { 0f, 0.6f, 1.6f, 2.18f }; // bar: tier 1 = 0.6s, tier 2 = 1.6s; tier 3 scaled by 1.6/1.1 to keep tiers monotonic
         static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
         static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
@@ -776,6 +776,11 @@ namespace KartUnity.Courses
             Vector3 center = transform.position + Vector3.up * 0.75f;
             switch (used)
             {
+                case Course03Item.Dash:
+                case Course03Item.TripleDash:
+                    Course03Fx.Burst(transform.position - transform.forward * 1.2f + Vector3.up * .4f, col, 16, 5f, .42f, .4f, 1.6f, 2f);
+                    Course03Fx.Burst(center, StarColor, 8, 4f, .36f, .36f, 2f, 3f);
+                    break;
                 case Course03Item.Bubble:
                     for (int i = 0; i < 12; i++)
                     {
@@ -1090,7 +1095,7 @@ namespace KartUnity.Courses
             return go.transform;
         }
 
-        float sparkDebt, puffDebt, rainDebt, windDebt;
+        float sparkDebt, puffDebt, rainDebt, windDebt, boostDebt;
 
         void EmitEffects(float dt)
         {
@@ -1136,6 +1141,17 @@ namespace KartUnity.Courses
                 else if (Stalled)
                     Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .15f, -.9f)), Vector3.up * Random.Range(.5f, 1.4f) - transform.forward * .8f,
                         new Color(.85f, .85f, .88f), Random.Range(.4f, .65f), .55f, -.6f);
+            }
+            // Boost puffs: mini-boost release, dash pad, dash item and slipstream all set Boosting.
+            // (RemoteKart already draws these for online peers; the local kart never did.)
+            boostDebt += (Boosting && !Drifting && !Rocket ? 40f : 0f) * dt;
+            while (boostDebt >= 1f)
+            {
+                boostDebt -= 1f;
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
+                    -transform.forward * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + transform.right * side * Random.Range(.2f, 1.2f),
+                    new Color(1f, .78f, .35f), .5f, .32f);
             }
             rainDebt += (Clouded ? 40f : 0f) * dt;
             while (rainDebt >= 1f)
