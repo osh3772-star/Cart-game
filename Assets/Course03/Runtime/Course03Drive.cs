@@ -1139,6 +1139,8 @@ namespace KartUnity.Courses
         private void UpdateLap(float previous, float current, float dt)
         {
             if (LapStarted) Timer += dt;
+            // Airborne projection must not earn checkpoints or laps.
+            if (Airborne) return;
             if (previous > .85f * course.Length && current < .15f * course.Length)
             {
                 if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
