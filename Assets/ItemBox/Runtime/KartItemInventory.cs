@@ -322,6 +322,14 @@ namespace KartUnity.ItemBoxes
             OnSlotsChanged?.Invoke(MainSlot, SubSlot);
         }
 
+        private float CandidateWeight(ItemData candidate)
+        {
+            if (candidate == null) return 0f;
+            if (_drive != null && candidate.mappedCourseItem != Course03Item.None)
+                return Mathf.Max(0f, Course03Items.Weight(candidate.mappedCourseItem, Course03Items.BandIndex(_drive.LeaderGapPercent)));
+            return Mathf.Max(0f, candidate.weight);
+        }
+
         private ItemData RollWeightedItem(ItemData exclude = null)
         {
             EnsureItemPool();
@@ -333,7 +341,7 @@ namespace KartUnity.ItemBoxes
             {
                 if (itemPool[i] != null && itemPool[i] != effectiveExclude)
                 {
-                    totalWeight += Mathf.Max(0f, itemPool[i].weight);
+                    totalWeight += CandidateWeight(itemPool[i]);
                 }
             }
 
@@ -344,7 +352,7 @@ namespace KartUnity.ItemBoxes
                 {
                     if (itemPool[i] != null)
                     {
-                        totalWeight += Mathf.Max(0f, itemPool[i].weight);
+                        totalWeight += CandidateWeight(itemPool[i]);
                     }
                 }
             }
@@ -362,7 +370,7 @@ namespace KartUnity.ItemBoxes
                 {
                     var candidate = itemPool[i];
                     if (candidate == null || candidate == effectiveExclude) continue;
-                    float w = Mathf.Max(0f, candidate.weight);
+                    float w = CandidateWeight(candidate);
                     if (roll <= w) { result = candidate; break; }
                     roll -= w;
                 }
@@ -374,6 +382,14 @@ namespace KartUnity.ItemBoxes
                         if (itemPool[i] != null && itemPool[i] != effectiveExclude) { result = itemPool[i]; break; }
                     }
                     if (result == null) result = itemPool[itemPool.Count - 1];
+                }
+            }
+
+            if (result != null && result.mappedCourseItem == Course03Item.Rocket && Course03Items.RocketFielded())
+            {
+                for (int i = 0; i < itemPool.Count; i++)
+                {
+                    if (itemPool[i] != null && itemPool[i].mappedCourseItem == Course03Item.Dash) { result = itemPool[i]; break; }
                 }
             }
 

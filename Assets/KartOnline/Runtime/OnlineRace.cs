@@ -939,7 +939,14 @@ namespace KartUnity.Online
             items.HidePod(pod, until);
             ToClients("ph", (ref FastBufferWriter w) => { w.WriteValueSafe((short)pod); w.WriteValueSafe(until); });
             Course03Item exclude = lastGrantedBySlot.TryGetValue(slot, out var previous) ? previous : Course03Item.None;
-            var item = Course03Items.Roll(RankFraction(slot), dice, exclude: exclude);   // leaders get defence, the back gets catch-up items
+            float gap = 0f;
+            if (course && course.Length > 0f)
+            {
+                float leader = Progress(slots[slot]);
+                for (int i = 0; i < maxSlots; i++) if (slots[i].Active) leader = Mathf.Max(leader, Progress(slots[i]));
+                gap = Mathf.Max(0f, (leader - Progress(slots[slot])) / course.Length * 100f);
+            }
+            var item = Course03Items.Roll(gap, dice, exclude: exclude);   // leaders get defence, the back gets catch-up items
             lastGrantedBySlot[slot] = item;
             grants++;
             var s = slots[slot];

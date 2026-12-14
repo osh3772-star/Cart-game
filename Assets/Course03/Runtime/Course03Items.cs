@@ -74,40 +74,72 @@ namespace KartUnity.Courses
             return found;
         }
 
-        // Item odds by race position: f = 0 leader .. 1 last. Leaders get defence and traps, the back gets catch-up items.
+        // Item odds by progress gap to the leader (percent of course length):
+        // band A g<5, B 5<=g<12, C 12<=g<25, D g>=25. Each band column sums to 100.
         static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket };
-        static readonly float[,] Odds =
-        {   // leader, middle, last
-            { 20, 18, 10 },   // Dash
-            { 28, 12,  4 },   // Bubble
-            { 34, 14,  4 },   // Honey
-            { 18, 24, 16 },   // Balloon
-            {  0, 16, 22 },   // TripleDash
-            {  0,  8, 20 },   // Cloud
-            {  0,  8, 24 },   // Rocket
+        static readonly float[,] BandOdds =
+        {   // A, B, C, D
+            { 10, 25, 30, 20 },   // Dash
+            { 30, 20, 10,  5 },   // Bubble
+            { 35, 20, 10,  5 },   // Honey
+            { 20, 30, 35, 30 },   // Balloon
+            {  0,  0,  5, 20 },   // TripleDash
+            {  5,  5,  5,  5 },   // Cloud
+            {  0,  0,  5, 15 },   // Rocket
         };
 
-        public static float Weight(Course03Item item, float f)
+        public static int BandIndex(float gapPercent)
+        {
+            if (gapPercent < 5f) return 0;
+            if (gapPercent < 12f) return 1;
+            if (gapPercent < 25f) return 2;
+            return 3;
+        }
+
+        public static float Weight(Course03Item item, int band)
         {
             int i = System.Array.IndexOf(Pool, item);
             if (i < 0) return 0f;
-            f = Mathf.Clamp01(f);
-            return f < .5f ? Mathf.Lerp(Odds[i, 0], Odds[i, 1], f * 2f) : Mathf.Lerp(Odds[i, 1], Odds[i, 2], f * 2f - 1f);
+            band = Mathf.Clamp(band, 0, 3);
+            return BandOdds[i, band];
         }
 
-        public static Course03Item Roll(float f, System.Random dice, Course03Item exclude = Course03Item.None)
+        // At most one Rocket (rainbow star-candy) may exist on the field, held or active.
+        public static bool RocketFielded()
         {
+            foreach (var body in KartField.All)
+            {
+                if (body == null) continue;
+                if (body.Rocket) return true;
+                if (body is Course03Drive drive && (drive.CurrentItem == Course03Item.Rocket || drive.ReserveItem == Course03Item.Rocket)) return true;
+            }
+            return false;
+        }
+
+        public static Course03Item Roll(float gapPercent, System.Random dice, Course03Item exclude = Course03Item.None)
+        {
+            int band = BandIndex(gapPercent);
             float total = 0f;
-            foreach (var item in Pool) total += item == exclude ? 0f : Weight(item, f);
+            foreach (var item in Pool) total += item == exclude ? 0f : Weight(item, band);
             if (total <= 0f)
             {
                 exclude = Course03Item.None;
-                foreach (var item in Pool) total += Weight(item, f);
+                foreach (var item in Pool) total += Weight(item, band);
             }
             double pick = dice.NextDouble() * total;
-            foreach (var item in Pool) { pick -= item == exclude ? 0f : Weight(item, f); if (pick < 0) return item; }
-            foreach (var item in Pool) if (item != exclude) return item;
-            return Course03Item.Dash;
+            Course03Item result = Course03Item.Dash;
+            bool picked = false;
+            foreach (var item in Pool)
+            {
+                pick -= item == exclude ? 0f : Weight(item, band);
+                if (pick < 0) { result = item; picked = true; break; }
+            }
+            if (!picked)
+            {
+                foreach (var item in Pool) if (item != exclude) { result = item; break; }
+            }
+            if (result == Course03Item.Rocket && RocketFielded()) return Course03Item.Dash;
+            return result;
         }
 
         static readonly Color[] PodBurstColors =

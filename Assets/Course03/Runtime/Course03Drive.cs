@@ -102,6 +102,16 @@ namespace KartUnity.Courses
         public Vector3 Velocity => stepVelocity;
         float IKartBody.Weight => weight;
         public float Progress => !course ? 0f : LapStarted ? CompletedLaps * course.Length + Distance : Distance - course.Length;
+        public float LeaderGapPercent
+        {
+            get
+            {
+                if (!course || course.Length <= 0f) return 0f;
+                float leader = Progress;
+                foreach (var k in KartField.All) if (k != null && k.Progress > leader) leader = k.Progress;
+                return Mathf.Max(0f, (leader - Progress) / course.Length * 100f);
+            }
+        }
         float IKartBody.Station => Distance;
         float IKartBody.Side => Lateral;
 
@@ -909,9 +919,7 @@ namespace KartUnity.Courses
 
         Course03Item OfflineRoll()
         {
-            int n = 0, ahead = 0;
-            foreach (var k in KartField.All) { n++; if (!ReferenceEquals(k, this) && k.Progress > Progress) ahead++; }
-            lastGrantedItem = Course03Items.Roll(n > 1 ? ahead / (n - 1f) : 0f, dice, exclude: lastGrantedItem);
+            lastGrantedItem = Course03Items.Roll(LeaderGapPercent, dice, exclude: lastGrantedItem);
             return lastGrantedItem;
         }
 
