@@ -416,8 +416,8 @@ namespace KartUnity.Online
             });
             m.RegisterNamedMessageHandler("br", (sender, r) => { r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
             m.RegisterNamedMessageHandler("ks", (sender, r) => { r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out byte mask); ApplyCloud(shooter, mask); });
-            m.RegisterNamedMessageHandler("st", (sender, r) => standings = ReadStandings(ref r));
-            m.RegisterNamedMessageHandler("end", (sender, r) => { standings = ReadStandings(ref r); EndRace(); });
+            m.RegisterNamedMessageHandler("st", (sender, r) => { standings = ReadStandings(ref r); ApplyStandings(); });
+            m.RegisterNamedMessageHandler("end", (sender, r) => { standings = ReadStandings(ref r); ApplyStandings(); EndRace(); });
             m.RegisterNamedMessageHandler("lob", (sender, r) => BackToLobbyLocal());
             RegisterCourseMessages(m);
             RegisterLobbyHandlers(m);
@@ -853,6 +853,12 @@ namespace KartUnity.Online
             var list = new List<(int, bool, float)>();
             for (int i = 0; i < count; i++) { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool fin); r.ReadValueSafe(out float time); list.Add((slot, fin, time)); }
             return list;
+        }
+
+        void ApplyStandings()
+        {
+            foreach (var e in standings)
+                if (e.slot >= 0 && e.slot < slots.Length) { slots[e.slot].finished = e.finished; slots[e.slot].finishTime = e.time; }
         }
 
         string Banner(float clock) => Banner(clock, localSlot);
