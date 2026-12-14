@@ -43,6 +43,7 @@ namespace KartUnity.Courses
         static int id;
         static float scanAt;
         static bool back;
+        static bool pendingPrime;
         static bool ReadState(out State state)
         {
             state = default;
@@ -61,6 +62,7 @@ namespace KartUnity.Courses
                 {
                     if (XInputGetState(i, out state) != 0) continue;
                     id = (int)i + 1;
+                    pendingPrime = true;
                     return true;
                 }
             }
@@ -76,6 +78,7 @@ namespace KartUnity.Courses
             if (!ReadState(out var s)) return false;
             bool Button(int bits) => (s.buttons & bits) != 0;
             bool reset = Button(0x20);
+            if (pendingPrime) { back = reset; pendingPrime = false; }
             float gas = Button(0x1000) ? 1 : Trigger(s.right / 255f);
             float brake = Button(0x6000) ? 1 : Trigger(s.left / 255f);
             int arrows = (Button(8) ? 1 : 0) - (Button(4) ? 1 : 0);
