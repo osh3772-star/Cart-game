@@ -101,7 +101,7 @@ namespace KartUnity.Courses
         public Vector3 Position => transform.position;
         public Vector3 Velocity => stepVelocity;
         float IKartBody.Weight => weight;
-        public float Progress => !course ? 0f : LapStarted ? CompletedLaps * course.Length + Distance : Distance - course.Length;
+        public float Progress => !course ? 0f : LapStarted ? CompletedLaps * course.Length + Distance - (behindStart ? course.Length : 0f) : Distance - course.Length;
         public float LeaderGapPercent
         {
             get
@@ -171,6 +171,7 @@ namespace KartUnity.Courses
         float lastValidDistance, lastValidLateral, lastValidHeading, lastValidTimer;
         readonly Dictionary<IKartBody, float> contactUntil = new Dictionary<IKartBody, float>();
         bool startArmed, startGas; float startGasSince;
+        bool behindStart;   // reversed across the start line: station wrapped to the lap end, Progress stays behind it
         Quaternion[] wheelRest, steeringRest;
         Quaternion helmRest, bodyRest;
         Vector3 bodyRestPos;
@@ -188,6 +189,7 @@ namespace KartUnity.Courses
             if (sparkMaterial && !Course03Fx.material) Course03Fx.material = sparkMaterial;
             if (humanInput && !GetComponent<KartDriveAudio>())
                 KartDriveAudio.Attach(this, driverIndex, 0, true);
+            BindFeedback();
             ResetRun();
         }
 
@@ -233,6 +235,7 @@ namespace KartUnity.Courses
             prevHudRank = -1; prevHudLap = 0; prevEmitDriftTier = 0; lapBannerText = null; rouletteSparkDebt = dustDebt = 0f;
             if (body) body.localScale = bodyRestScale;
             LapStarted = false;
+            behindStart = false;
             NextCheckpoint = 1;
             flashUntil = hitUntil = 0f;
             Lateral = Vector3.Dot(transform.position - course.Sample(Distance), Vector3.Cross(Vector3.up, forward).normalized);
@@ -273,6 +276,7 @@ namespace KartUnity.Courses
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
+            SelectDevice(input);
             if (input.reset) { RespawnToLastValid(); return; }
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
@@ -291,6 +295,7 @@ namespace KartUnity.Courses
                 string resState = ReserveRolling ? "rolling" : ReserveItem == Course03Item.None ? "" : ReserveItem.ToString().ToLowerInvariant();
                 phone.SetState(slot, mainState, CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, resState, dashCharges);
             }
+            UpdateRumble();
         }
 
         // ------------------------------------------------------------------ start dash
@@ -1005,7 +1010,7 @@ namespace KartUnity.Courses
             waterDepth = route.Depth(distance,course.Sample(distance).y);
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
-            CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
+            CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = false;
             Drifting = false; driftCharge = 0f; spinRemaining = 0f; hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
         }
@@ -1164,8 +1169,17 @@ namespace KartUnity.Courses
             if (Airborne) return;
             if (previous > .85f * course.Length && current < .15f * course.Length)
             {
+                behindStart = false;
                 if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
                 Timer = 0f; LapStarted = true; NextCheckpoint = 1;
+                return;
+            }
+            // Reversing across the start line wraps the station to the end of the lap;
+            // that is not a pass of checkpoint 1, so Progress follows the kart behind
+            // the line until it crosses forward again (the branch above).
+            if (previous < .15f * course.Length && current > .85f * course.Length)
+            {
+                behindStart = true;
                 return;
             }
             if (!LapStarted || NextCheckpoint >= CheckpointCount || current < previous) return;

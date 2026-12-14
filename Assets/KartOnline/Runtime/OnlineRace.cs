@@ -418,8 +418,8 @@ namespace KartUnity.Online
             });
             m.RegisterNamedMessageHandler("br", (sender, r) => { r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
             m.RegisterNamedMessageHandler("ks", (sender, r) => { r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out byte mask); ApplyCloud(shooter, mask); });
-            m.RegisterNamedMessageHandler("st", (sender, r) => standings = ReadStandings(ref r));
-            m.RegisterNamedMessageHandler("end", (sender, r) => { standings = ReadStandings(ref r); EndRace(); });
+            m.RegisterNamedMessageHandler("st", (sender, r) => { standings = ReadStandings(ref r); ApplyStandings(); });
+            m.RegisterNamedMessageHandler("end", (sender, r) => { standings = ReadStandings(ref r); ApplyStandings(); EndRace(); });
             m.RegisterNamedMessageHandler("lob", (sender, r) => BackToLobbyLocal());
             RegisterCourseMessages(m);
             RegisterLobbyHandlers(m);
@@ -862,6 +862,12 @@ namespace KartUnity.Online
             return list;
         }
 
+        void ApplyStandings()
+        {
+            foreach (var e in standings)
+                if (e.slot >= 0 && e.slot < slots.Length) { slots[e.slot].finished = e.finished; slots[e.slot].finishTime = e.time; }
+        }
+
         string Banner(float clock) => Banner(clock, localSlot);
 
         string Banner(float clock, int me)
@@ -1183,8 +1189,8 @@ namespace KartUnity.Online
                 if (use && k.CurrentItem == Course03Item.Balloon && holding <= 4f && KartField.Ahead(k) == null) use = false;   // nobody to aim at yet
                 if (use && k.CurrentItem == Course03Item.Rocket && corner >= 25f) use = false;                                  // rockets on gentle road only
                 if (use) holding = 0f;   // one press, then wait again: a triple dash keeps the item for its next charge
-                bool action=k.Airborne && slot%2==0;
-                if(course.Tour && slot%2==0 && !k.steerAssist)
+                bool action=k.Airborne;
+                if(course.Tour && !k.steerAssist)
                 {
                     if(course.Tour.number==7)
                         foreach(var note in CourseChallenges.For(7))
