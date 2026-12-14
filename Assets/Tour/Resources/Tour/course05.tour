@@ -3,5 +3,8 @@
   {"id":"C010-A","station":124,"lateral":10,"height":-3.8,"approach":5,"scale":0.95},
   {"id":"C010-B","station":253,"lateral":-10,"height":-5.32,"approach":5,"scale":1.04},
   {"id":"C046","station":273,"lateral":-11,"height":-5.32,"approach":4,"scale":1.18},
+  {"id":"S010","station":328,"lateral":-10,"height":-3.69,"approach":5,"scale":1.22},
+  {"id":"C045","station":383,"lateral":10,"height":-0.32,"approach":5,"scale":1.06},
+  {"id":"S014-A","station":438,"lateral":10,"height":-3.19,"approach":5,"scale":1.2},
   {"id":"C010-C","station":493,"lateral":10,"height":-0.32,"approach":5,"scale":1.02}
 ]}
