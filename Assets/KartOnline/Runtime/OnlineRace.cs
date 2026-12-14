@@ -71,6 +71,7 @@ namespace KartUnity.Online
         }
 
         Slot[] slots;
+        readonly Dictionary<int, Course03Item> lastGrantedBySlot = new Dictionary<int, Course03Item>();   // host: previous pod item per slot, excluded from its next grant
         int localSlot = -1;
         double startHostTime, clockOffset, firstFinish = -1, lastSend, lastStandings, lastPing;
         readonly List<double> offsetSamples = new List<double>();
@@ -561,6 +562,7 @@ namespace KartUnity.Online
             ClearKarts();
             items.net = this; items.externalClock = true; items.ClearHazards(); items.now = 0f;
             standings.Clear();
+            lastGrantedBySlot.Clear();
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
@@ -936,7 +938,9 @@ namespace KartUnity.Online
             float until = now + items.respawnSeconds;
             items.HidePod(pod, until);
             ToClients("ph", (ref FastBufferWriter w) => { w.WriteValueSafe((short)pod); w.WriteValueSafe(until); });
-            var item = Course03Items.Roll(RankFraction(slot), dice);   // leaders get defence, the back gets catch-up items
+            Course03Item exclude = lastGrantedBySlot.TryGetValue(slot, out var previous) ? previous : Course03Item.None;
+            var item = Course03Items.Roll(RankFraction(slot), dice, exclude: exclude);   // leaders get defence, the back gets catch-up items
+            lastGrantedBySlot[slot] = item;
             grants++;
             var s = slots[slot];
             if (s.kart) s.kart.GrantItem(item);

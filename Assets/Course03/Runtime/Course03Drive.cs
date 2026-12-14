@@ -85,6 +85,7 @@ namespace KartUnity.Courses
         public int DashCharges => dashCharges;
         public Course03Item CurrentItem { get; private set; }
         public Course03Item ReserveItem { get; private set; }
+        public Course03Item LastGrantedItem => lastGrantedItem;
         public bool Rolling => rollRemaining > 0f;
         public bool ReserveRolling => reserveRollRemaining > 0f;
         public bool AnyRolling => Rolling || ReserveRolling;
@@ -116,6 +117,7 @@ namespace KartUnity.Courses
         public bool CanTakeItem => (CurrentItem == Course03Item.None && !Rolling) || (ReserveItem == Course03Item.None && !ReserveRolling);
         public int ItemsGranted { get; private set; }
         Course03Item pendingItem, pendingReserveItem;
+        Course03Item lastGrantedItem = Course03Item.None;
         const float RollDuration = 1.15f;
         float reserveRollRemaining;
         float pickupPopTime = -99f, usePopTime = -99f, slot1LockTime = -99f, slot2LockTime = -99f, slotPromoteTime = -99f;
@@ -212,6 +214,7 @@ namespace KartUnity.Courses
             Drifting = false; driftWasHeld = itemWasHeld = false; lastPad = -1;
             CurrentItem = Course03Item.None; ReserveItem = Course03Item.None;
             pendingItem = Course03Item.None; pendingReserveItem = Course03Item.None;
+            lastGrantedItem = Course03Item.None;
             rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
             pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
             slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = diegeticLockTime = -99f;
@@ -908,7 +911,8 @@ namespace KartUnity.Courses
         {
             int n = 0, ahead = 0;
             foreach (var k in KartField.All) { n++; if (!ReferenceEquals(k, this) && k.Progress > Progress) ahead++; }
-            return Course03Items.Roll(n > 1 ? ahead / (n - 1f) : 0f, dice);
+            lastGrantedItem = Course03Items.Roll(n > 1 ? ahead / (n - 1f) : 0f, dice, exclude: lastGrantedItem);
+            return lastGrantedItem;
         }
 
         // For tests and tutorials.
@@ -920,6 +924,7 @@ namespace KartUnity.Courses
         public void GrantItem(Course03Item item)
         {
             if (!CanTakeItem) return;
+            lastGrantedItem = item;
             ItemsGranted++;
             StartItemRoll(item);
         }

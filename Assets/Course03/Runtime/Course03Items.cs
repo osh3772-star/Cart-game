@@ -95,12 +95,18 @@ namespace KartUnity.Courses
             return f < .5f ? Mathf.Lerp(Odds[i, 0], Odds[i, 1], f * 2f) : Mathf.Lerp(Odds[i, 1], Odds[i, 2], f * 2f - 1f);
         }
 
-        public static Course03Item Roll(float f, System.Random dice)
+        public static Course03Item Roll(float f, System.Random dice, Course03Item exclude = Course03Item.None)
         {
             float total = 0f;
-            foreach (var item in Pool) total += Weight(item, f);
+            foreach (var item in Pool) total += item == exclude ? 0f : Weight(item, f);
+            if (total <= 0f)
+            {
+                exclude = Course03Item.None;
+                foreach (var item in Pool) total += Weight(item, f);
+            }
             double pick = dice.NextDouble() * total;
-            foreach (var item in Pool) { pick -= Weight(item, f); if (pick < 0) return item; }
+            foreach (var item in Pool) { pick -= item == exclude ? 0f : Weight(item, f); if (pick < 0) return item; }
+            foreach (var item in Pool) if (item != exclude) return item;
             return Course03Item.Dash;
         }
 
