@@ -63,6 +63,7 @@ namespace KartUnity.Online
             public Course03Drive kart; public RemoteKart remote;
             public bool hasState; public KartNetState last;
             public bool finished; public float finishTime;
+            public int validatedLaps; public bool sawFinalCheckpoint; // host: lap claims checked against the final checkpoint
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
@@ -564,7 +565,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                s.finished = false; s.hasState = false; s.crossAt = -1;
+                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
                 if (i == localSlot || s.local) s.kart = SpawnDrive(i, true);
@@ -808,6 +809,10 @@ namespace KartUnity.Online
             if (IsHost)
             {
                 if (slot.owner != sender) return;
+                // A lap counts only once seen at the final checkpoint; clamp unverified claims (position still syncs).
+                if (s.nextCheckpoint >= Course03Drive.CheckpointCount) slot.sawFinalCheckpoint = true;
+                if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint) { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; }
+                else if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.remote) slot.remote.Push(s);
                 ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, s), NetworkDelivery.UnreliableSequenced, sender);
