@@ -475,8 +475,9 @@ namespace KartUnity.Courses
                     Course03Fx.Burst(position + Vector3.up * 0.35f, StarColor, 14, 5.2f, .40f, .40f, 1.6f, 4f);
                 if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.90f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "boost", 0, 2.8f); }
                 else KartAudio.PlaySfxWorld(KartAudio.Clips?.boostPad, position, 0.55f);
+                lastPad = pad;
             }
-            lastPad = pad;
+            else if (pad < 0) lastPad = -1;
 
             // Wrong-way detector (tracks sustained driving opposite to track tangent)
             bool facingWrong = !frozen && !Spinning && Speed > 1.8f && Vector3.Dot(direction, tangent) < -0.35f;
