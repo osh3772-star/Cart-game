@@ -697,8 +697,12 @@ namespace KartUnity.Courses
                     else
                     {
                         int clouded = 0;
+                        bool alreadyClouded = false;
                         foreach (var k in KartField.All.ToArray())
-                            if (k is Course03Drive d && d != this && d.Progress > Progress && d.TakeHit(Course03Hit.Cloud)) clouded++;
+                            if (k is Course03Drive d && d.Clouded) alreadyClouded = true;
+                        if (!alreadyClouded)
+                            foreach (var k in KartField.All.ToArray())
+                                if (k is Course03Drive d && d != this && d.Progress > Progress && d.TakeHit(Course03Hit.Cloud)) clouded++;
                         if (humanInput) Flash(clouded > 0 ? KartUnity.Game.GameLoc.T("먹구름 발사!", "雨雲発射！") : KartUnity.Game.GameLoc.T("먹구름: 앞에 아무도 없음", "雨雲：前方に誰もいません"), CloudColor);
                     }
                     if (humanInput) KartAudio.PlaySfx(c?.itemCloudCast, 0.90f, 1f, 0.04f);

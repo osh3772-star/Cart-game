@@ -989,6 +989,8 @@ namespace KartUnity.Online
         // A rain cloud over every racer ahead of the shooter; each PC rains on the karts it simulates.
         void HostCloud(int shooter)
         {
+            for (int i = 0; i < maxSlots; i++)
+                if (slots[i].Active && slots[i].kart && slots[i].kart.Clouded) return;
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
