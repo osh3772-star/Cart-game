@@ -293,7 +293,6 @@ namespace KartUnity.Courses
             Boost(1.3f, 6f, 9f);
             StartBoosts++; fovKick = Mathf.Max(fovKick, 7f); AddTrauma(.18f);
             Flash(KartUnity.Game.GameLoc.T("스타트 대시!", "スタートダッシュ！"), new Color(1f, .82f, .3f));
-            Course03Fx.Burst(transform.position - transform.forward * .9f + Vector3.up * .3f, new Color(1f, .78f, .35f), 12, 3f, .55f, .4f, 1f, 2f);
             if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.95f, 1.06f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "start", 1, 0.5f); }
         }
 
@@ -718,10 +717,6 @@ namespace KartUnity.Courses
             Vector3 center = transform.position + Vector3.up * 0.75f;
             switch (used)
             {
-                case Course03Item.Dash:
-                case Course03Item.TripleDash:
-                    Course03Fx.Burst(transform.position - transform.forward * .9f + Vector3.up * .35f, col, 14, 4.8f, .44f, .38f, 1.4f, 3f);
-                    break;
                 case Course03Item.Bubble:
                     for (int i = 0; i < 12; i++)
                     {
@@ -942,6 +937,15 @@ namespace KartUnity.Courses
                 if (glideHeight < .05f) glideHeight = 0;
                 lift = Mathf.Clamp(route.Kick - 3.55f*(distance-route.Lip)/Mathf.Max(speed,8),-6,route.Kick);
             }
+            var jump = course.Tour ? course.Tour.Jump : default;
+            if (jump.Active && distance > jump.Lip && speed > 0f)
+            {
+                float lipHeight = jump.Height(jump.Lip, Lateral);
+                float t = (distance - jump.Lip) / Mathf.Max(speed, 8f);
+                float h = lipHeight + t * (jump.Kick - .5f * FallGravity * t);
+                float excess = position.y - course.SurfaceHeight(distance, Lateral) - .015f;
+                if (lipHeight > .24f && h > 0f && excess > .05f) { launchHeight = lipHeight; flight = t; }
+            }
             waterDepth = route.Depth(distance,course.Sample(distance).y);
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
@@ -1060,7 +1064,7 @@ namespace KartUnity.Courses
                     -transform.forward * Random.Range(.8f, 2.0f) + Vector3.up * Random.Range(.5f, 1.2f),
                     dustCol, Random.Range(.28f, .44f), .36f, -0.4f);
             }
-            puffDebt += (Rocket ? 55f : Boosting ? 40f : Stalled ? 30f : 0f) * dt;
+            puffDebt += (Rocket ? 55f : Stalled ? 30f : 0f) * dt;
             while (puffDebt >= 1f)
             {
                 puffDebt -= 1f;
@@ -1071,9 +1075,6 @@ namespace KartUnity.Courses
                 else if (Stalled)
                     Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .15f, -.9f)), Vector3.up * Random.Range(.5f, 1.4f) - transform.forward * .8f,
                         new Color(.85f, .85f, .88f), Random.Range(.4f, .65f), .55f, -.6f);
-                else
-                    Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)), -transform.forward * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + transform.right * side * Random.Range(.2f, 1.2f),
-                        new Color(1f, .78f, .35f), .5f, .32f);
             }
             rainDebt += (Clouded ? 40f : 0f) * dt;
             while (rainDebt >= 1f)

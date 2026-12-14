@@ -84,7 +84,7 @@ namespace KartUnity.Garage
                 Quaternion.Euler(1.25f * Sin(clock * 3.25f + 1) - 3 * thrust, 0, roll));
 
             points.Clear(); colors.Clear(); uv.Clear(); triangles.Clear();
-            Color tint = Color.Lerp(wet && level == 0 ? new Color(.2f, .74f, 1) : Tiers[level], Lemon, thrust);
+            Color tint = wet && level == 0 ? new Color(.2f, .74f, 1) : Tiers[level];
             if (floor > 0)
             {
                 var flat = Quaternion.Inverse(lean.localRotation);

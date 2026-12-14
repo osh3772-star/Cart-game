@@ -97,17 +97,18 @@ namespace KartUnity.Courses
 
         void Arc(float prev,float dt,ref V position)
         {
-            if(course.Tour.number!=4) return;
-            float h=TourStage.Launch(Distance,Lateral);
-            if(flight==0 && prev<=TourStage.Takeoff && Distance>TourStage.Takeoff && Distance-prev<3f && Speed>0)
+            var jump=course.Tour.Jump;
+            if(!jump.Active) return;
+            float h=jump.Height(Distance,Lateral);
+            if(flight==0 && prev<=jump.Lip && Distance>jump.Lip && Distance-prev<3f && Speed>0)
             {
-                launchHeight=TourStage.Launch(TourStage.Takeoff,Lateral);
+                launchHeight=jump.Height(jump.Lip,Lateral);
                 if(launchHeight>.24f) flight=.0001f;
             }
             if(flight>0)
             {
                 flight+=dt;
-                h=launchHeight+flight*(3.2f-FallGravity*flight*.5f);
+                h=launchHeight+flight*(jump.Kick-FallGravity*flight*.5f);
                 if(h<=0){flight=0; h=0;}
             }
             position.y+=h;

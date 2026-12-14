@@ -43,7 +43,7 @@ namespace KartUnity.Courses
 
             float udt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
             displayedSpeed = Mathf.Lerp(displayedSpeed, Mathf.Abs(Speed), 1f - Mathf.Exp(-14f * udt));
-            float targetLines = (Rocket ? 0.92f : Boosting ? 0.68f : Drafting ? 0.40f : 0f) * (GameSession.ReduceFlash ? 0.25f : 1f);
+            float targetLines = (Rocket ? 0.92f : Drafting ? 0.40f : 0f) * (GameSession.ReduceFlash ? 0.25f : 1f);
             speedLineAlpha = Mathf.Lerp(speedLineAlpha, targetLines, 1f - Mathf.Exp(-10f * udt));
 
             if (racePosition > 0 && racePosition != prevHudRank)
@@ -90,7 +90,7 @@ namespace KartUnity.Courses
                     float pulse = 0.88f + 0.12f * Mathf.Sin(Time.unscaledTime * 28f);
                     float expand = 1f + 0.04f * Mathf.Sin(Time.unscaledTime * 34f);
                     var slRect = ScaledRect(new Rect(0, 0, w, h), expand);
-                    Color tint = Rocket ? Ui.Berry : Drafting ? Ui.SkyTop : Ui.Sun;
+                    Color tint = Rocket ? Ui.Berry : Ui.SkyTop;
                     GUI.color = Ui.WithAlpha(Color.Lerp(Ui.Cream, tint, 0.35f), speedLineAlpha * pulse);
                     GUI.DrawTexture(slRect, Ui.SpeedLines, ScaleMode.StretchToFill, true);
                     GUI.color = Color.white;
@@ -203,11 +203,11 @@ namespace KartUnity.Courses
             float dy = h - dialSz - (compactHud ? 34f : 14f);
             var dialR = new Rect(dx, dy, dialSz, dialSz);
 
-            // Radiant golden/pink aura behind speedometer when Boosting or Rocket!
-            if (Boosting || Rocket || Drafting)
+            // Soft aura behind the speedometer while rocketing or drafting.
+            if (Rocket || Drafting)
             {
                 float p = 0.55f + 0.35f * Mathf.Sin(Time.unscaledTime * 14f);
-                Color glow = Rocket ? Ui.Berry : Drafting ? Ui.SkyTop : Ui.Sun;
+                Color glow = Rocket ? Ui.Berry : Ui.SkyTop;
                 GUI.color = Ui.WithAlpha(glow, p);
                 GUI.DrawTexture(new Rect(dialR.x - 18f, dialR.y - 18f, dialR.width + 36f, dialR.height + 36f), Ui.RadialGlow);
                 GUI.color = Color.white;
@@ -228,9 +228,9 @@ namespace KartUnity.Courses
             // Crisp Cream Odometer Readout Capsule tucked cleanly in the lower arc (perfect for 1..3 digits!)
             int kmh = Mathf.RoundToInt(displayedSpeed * 3.6f);
             var odoR = new Rect(dialR.center.x - dialSz * 0.25f, dialR.y + dialSz * 0.56f, dialSz * 0.50f, dialSz * 0.21f);
-            Ui.Fill(odoR, Boosting ? Ui.SunSoft : Ui.Cream, odoR.height * 0.5f);
+            Ui.Fill(odoR, Ui.Cream, odoR.height * 0.5f);
             Ui.Outline(odoR, Ui.Cocoa, narrow ? 1.4f : 1.7f, odoR.height * 0.5f);
-            Ui.Text(new Rect(odoR.x, odoR.y - 1f, odoR.width, odoR.height), kmh.ToString(), narrow ? 16 : 23, Boosting ? Ui.SunDeep : Ui.Ink, true, Middle);
+            Ui.Text(new Rect(odoR.x, odoR.y - 1f, odoR.width, odoR.height), kmh.ToString(), narrow ? 16 : 23, Ui.Ink, true, Middle);
             Ui.Text(new Rect(dialR.x, odoR.yMax + 1f, dialSz, 14f), "km/h", narrow ? 9 : 11, Ui.Muted, true, Middle);
 
             // Status / Active Shield-Rocket / Slipstream badges docked cleanly beside the dial
@@ -238,7 +238,7 @@ namespace KartUnity.Courses
             string status = StatusLine();
             if (!string.IsNullOrEmpty(status))
             {
-                var accent = Rocket ? Ui.Berry : Gliding ? Silk : Submerged ? Foam : Boosting ? Ui.Sun : Ui.MintSoft;
+                var accent = Rocket ? Ui.Berry : Gliding ? Silk : Submerged ? Foam : Ui.MintSoft;
                 var pill = new Rect(sideX, dialR.yMax - (narrow ? 34f : 78f), narrow ? 116f : 148f, narrow ? 26f : 32f);
                 Ui.Chip(pill, status, accent, Ui.Ink, narrow ? 11 : 13);
             }
