@@ -1731,8 +1731,8 @@ namespace KartUnity.Online
                 }
             }
 
-            bool hasPodium = resultsPodium && standings.Count > 0;
-            float baseW = 790f, baseH = hasPodium ? 684f : 596f;
+            bool hasPodium = resultsPodium && resultsPodium.HasPicture && standings.Count > 0;
+            float baseW = 790f, baseH = hasPodium ? 712f : 624f;
             float pw = baseW * Mathf.Lerp(0.92f, 1f, pop), ph = baseH * Mathf.Lerp(0.92f, 1f, pop);
             var r = new Rect((UiW - pw) * 0.5f, (UiH - ph) * 0.5f + 4f, pw, ph);
             GameUi.CardBox(r, null, 28f, null, 8f);
@@ -1752,6 +1752,12 @@ namespace KartUnity.Online
                 resultsPodium.Draw(podR, resultsScenery);
                 ry += 212f;
             }
+
+            var head = new Rect(x, ry, w, 24f);
+            GameUi.Text(new Rect(head.x, ry, 90f, 24f), GameLoc.T("순위", "順位"), 12, GameUi.Muted, true);
+            GameUi.Text(new Rect(head.x + 100f, ry, 340f, 24f), GameLoc.T("드라이버", "ドライバー"), 12, GameUi.Muted, true);
+            GameUi.Text(new Rect(head.xMax - 190f, ry, 174f, 24f), GameLoc.T("기록", "記録"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            ry += 28f;
 
             float firstTime = standings.Count > 0 && standings[0].finished ? standings[0].time : 0f;
             float rowH = hasPodium ? 48f : 54f, rowStep = hasPodium ? 53f : 62f;
