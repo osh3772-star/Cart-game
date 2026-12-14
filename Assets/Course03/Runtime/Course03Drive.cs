@@ -175,6 +175,7 @@ namespace KartUnity.Courses
             if (sparkMaterial && !Course03Fx.material) Course03Fx.material = sparkMaterial;
             if (humanInput && !GetComponent<KartDriveAudio>())
                 KartDriveAudio.Attach(this, driverIndex, 0, true);
+            BindFeedback();
             ResetRun();
         }
 
@@ -241,6 +242,7 @@ namespace KartUnity.Courses
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
+            SelectDevice(input);
             if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
@@ -259,6 +261,7 @@ namespace KartUnity.Courses
                 string resState = ReserveRolling ? "rolling" : ReserveItem == Course03Item.None ? "" : ReserveItem.ToString().ToLowerInvariant();
                 phone.SetState(slot, mainState, CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, resState, dashCharges);
             }
+            UpdateRumble();
         }
 
         // ------------------------------------------------------------------ start dash
