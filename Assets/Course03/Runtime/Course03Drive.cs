@@ -259,7 +259,7 @@ namespace KartUnity.Courses
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
-            if (input.reset && (items == null || items.net == null)) { RespawnToLastValid(); return; }   // no teleporting back online
+            if (input.reset) { RespawnToLastValid(); return; }
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
             if (phonePresses > 0 && !input.item && !itemWasHeld) UseItem();   // a tap shorter than a frame
