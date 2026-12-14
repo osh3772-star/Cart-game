@@ -110,7 +110,7 @@ namespace KartUnity.Courses
             {
                 flight+=dt;
                 h=launchHeight+flight*(jump.Kick-FallGravity*flight*.5f);
-                if(h<=0){flight=0; h=0;}
+                if(h<=jump.Height(Distance,Lateral)){flight=0; h=jump.Height(Distance,Lateral);}
             }
             position.y+=h;
         }
