@@ -82,6 +82,7 @@ namespace KartUnity.Courses
                 float along=V.Dot(v,bar);
                 if(along>.6f && (v-bar*Min(along,4.5f)).sqrMagnitude<1.21f) HitProp(true);
             }
+            if(course.Tour.Cut.Enabled) lateral=course.Tour.Cut.Contain(Distance,lateral,prev,Lateral);
             if(n!=8 || Distance<prev || Distance-prev>5 || Spinning || Speed<=0) return;
             for(int i=0;i<TourStage.Gates.Length;i++)
             {
