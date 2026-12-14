@@ -119,7 +119,7 @@ namespace KartUnity.Courses
         float reserveRollRemaining;
         float pickupPopTime = -99f, usePopTime = -99f, slot1LockTime = -99f, slot2LockTime = -99f, slotPromoteTime = -99f;
         float slot1PickupTime = -99f, slot2PickupTime = -99f, rankPopTime = -99f, lapBannerTime = -99f;
-        float diegeticLockTime = -99f, wrongWaySeconds;
+        float diegeticLockTime = -99f, wrongWaySeconds, wrongWayGrace;
         Course03Item diegeticItem;
         public bool WrongWay => wrongWaySeconds > 0.9f && !frozen && !Spinning;
         int prevHudRank = -1, prevHudLap = 0, prevEmitDriftTier;
@@ -155,6 +155,7 @@ namespace KartUnity.Courses
         int driftDir, lastPad = -1, dashCharges;
         bool driftWasHeld, itemWasHeld;
         Vector3 bumpVelocity, stepVelocity;
+        float lastValidDistance, lastValidLateral, lastValidHeading, lastValidTimer;
         readonly Dictionary<IKartBody, float> contactUntil = new Dictionary<IKartBody, float>();
         bool startArmed, startGas; float startGasSince;
         Quaternion[] wheelRest, steeringRest;
@@ -214,16 +215,35 @@ namespace KartUnity.Courses
             rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
             pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
             slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = diegeticLockTime = -99f;
-            diegeticItem = Course03Item.None; wrongWaySeconds = 0f;
+            diegeticItem = Course03Item.None; wrongWaySeconds = wrongWayGrace = 0f;
             prevHudRank = -1; prevHudLap = 0; prevEmitDriftTier = 0; lapBannerText = null; rouletteSparkDebt = dustDebt = 0f;
             if (body) body.localScale = bodyRestScale;
             LapStarted = false;
             NextCheckpoint = 1;
             flashUntil = hitUntil = 0f;
             Lateral = Vector3.Dot(transform.position - course.Sample(Distance), Vector3.Cross(Vector3.up, forward).normalized);
+            lastValidDistance = Distance; lastValidLateral = Lateral; lastValidHeading = heading; lastValidTimer = 0f;
             if (items && items.net == null) items.ClearHazards();
             ApplyVisuals(0f, 0f);
             UpdateCamera(1f);
+        }
+
+        // Manual reset / fall recovery: back to the last valid road spot with a 2 s stall, run kept intact.
+        public void RespawnToLastValid()
+        {
+            if (course == null) return;
+            Distance = lastValidDistance;
+            segment = Mathf.FloorToInt(Distance / course.Length * course.Count);
+            Lateral = lastValidLateral;
+            Vector3 tangent = course.Forward(Distance);
+            Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
+            Vector3 position = course.Sample(Distance) + right * lastValidLateral;
+            position.y = course.SurfaceHeight(Distance, lastValidLateral) + .015f;
+            heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+            transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent));
+            Speed = 0f; fallSpeed = 0f; bumpVelocity = stepVelocity = Vector3.zero;
+            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f;
+            boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
         }
 
         protected void Update()
@@ -239,7 +259,7 @@ namespace KartUnity.Courses
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
-            if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
+            if (input.reset) { RespawnToLastValid(); return; }
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
             if (phonePresses > 0 && !input.item && !itemWasHeld) UseItem();   // a tap shorter than a frame
@@ -482,6 +502,15 @@ namespace KartUnity.Courses
             // Wrong-way detector (tracks sustained driving opposite to track tangent)
             bool facingWrong = !frozen && !Spinning && Speed > 1.8f && Vector3.Dot(direction, tangent) < -0.35f;
             wrongWaySeconds = facingWrong ? wrongWaySeconds + dt : Mathf.Max(0f, wrongWaySeconds - dt * 3f);
+            if (Vector3.Dot(direction, tangent) > 0.35f && Speed > 1.8f) wrongWayGrace = 0f;
+            else if (wrongWaySeconds > 0.9f || wrongWayGrace > 0f) wrongWayGrace += dt;
+            if (wrongWayGrace >= 5f)
+            {
+                heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+                Speed = 0f; wrongWayGrace = 0f; wrongWaySeconds = 0f;
+                Drifting = false; driftCharge = 0f;
+                transform.SetPositionAndRotation(transform.position, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0, heading, 0) * Vector3.forward, normal), normal));
+            }
 
             if (items && !Airborne)
             {
@@ -507,6 +536,12 @@ namespace KartUnity.Courses
                 }
             }
             if (spinRemaining > 0f) { spinRemaining = Mathf.Max(0f, spinRemaining - dt); spinAngle += 720f * dt; } else spinAngle = 0f;
+
+            lastValidTimer -= dt;
+            if (!Airborne && Mathf.Abs(Lateral) <= asphalt && !float.IsNaN(Speed) && !float.IsInfinity(Speed) && lastValidTimer <= 0f)
+            {
+                lastValidDistance = Distance; lastValidLateral = Lateral; lastValidHeading = heading; lastValidTimer = 0.1f;
+            }
 
             UpdateLap(previousDistance, Distance, dt);
             ApplyVisuals(steer, dt);
@@ -1105,6 +1140,8 @@ namespace KartUnity.Courses
         private void UpdateLap(float previous, float current, float dt)
         {
             if (LapStarted) Timer += dt;
+            // Airborne projection must not earn checkpoints or laps.
+            if (Airborne) return;
             if (previous > .85f * course.Length && current < .15f * course.Length)
             {
                 if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
