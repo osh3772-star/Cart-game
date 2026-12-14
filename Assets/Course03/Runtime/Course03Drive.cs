@@ -79,6 +79,7 @@ namespace KartUnity.Courses
         public bool Rocket => rocketRemaining > 0f;
         public float RocketTime => rocketRemaining;
         public bool Clouded => cloudRemaining > 0f;
+        public bool HitInvulnerable => SimTime < hitInvulnUntil;
         public bool Drafting { get; private set; }
         public float SlipCharge => slipCharge;
         public int DashCharges => dashCharges;
@@ -151,7 +152,7 @@ namespace KartUnity.Courses
         int segment;
         float heading, roll, steeringVisual, boostRemaining, boostCap = 30f;
         float driftCharge, slide, hop, spinRemaining, spinAngle, shieldRemaining, rollRemaining;
-        float rocketRemaining, cloudRemaining, stallRemaining, slipCharge, slipCooldown, wobble, wobbleTime, ramGuardUntil;
+        float rocketRemaining, cloudRemaining, stallRemaining, slipCharge, slipCooldown, wobble, wobbleTime, ramGuardUntil, hitInvulnUntil;
         int driftDir, lastPad = -1, dashCharges;
         bool driftWasHeld, itemWasHeld;
         Vector3 bumpVelocity, stepVelocity;
@@ -205,7 +206,7 @@ namespace KartUnity.Courses
             CompletedLaps = BoostCount = MiniBoostCount = ItemsUsed = HoneyHits = ShieldBlocks = PodRolls = 0; BestLap = 0f;
             Bumps = BalloonHits = CloudHits = RocketRams = StartBoosts = StartStalls = SlipBoosts = 0;
             boostRemaining = driftCharge = slide = hop = spinRemaining = spinAngle = shieldRemaining = rollRemaining = 0f;
-            rocketRemaining = cloudRemaining = stallRemaining = slipCharge = slipCooldown = wobble = trauma = fovKick = ramGuardUntil = 0f;
+            rocketRemaining = cloudRemaining = stallRemaining = slipCharge = slipCooldown = wobble = trauma = fovKick = ramGuardUntil = hitInvulnUntil = 0f;
             bumpVelocity = stepVelocity = Vector3.zero; contactUntil.Clear(); ramUntil.Clear(); Drafting = false;
             startArmed = startGas = false;
             Drifting = false; driftWasHeld = itemWasHeld = false; lastPad = -1;
@@ -843,12 +844,14 @@ namespace KartUnity.Courses
         public bool TakeHit(Course03Hit kind)
         {
             if (Rocket) return false;
+            if (SimTime < hitInvulnUntil) return false;
             if (kind == Course03Hit.Rocket)
             {
                 if (SimTime < ramGuardUntil) return false;      // one ram per pass, so a popped bubble still saves you
                 ramGuardUntil = SimTime + 1.2f;
             }
             if (AbsorbWithBubble()) return false;
+            hitInvulnUntil = SimTime + 1.0f;
             Vector3 at = transform.position + Vector3.up * .7f;
             var c = KartAudio.Clips;
             switch (kind)
@@ -950,7 +953,7 @@ namespace KartUnity.Courses
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; bumpVelocity = Vector3.zero; startArmed = false;
+            Drifting = false; driftCharge = 0f; spinRemaining = 0f; hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
         }
 
