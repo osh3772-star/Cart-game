@@ -229,10 +229,10 @@ Shader "KartUnity/Gouache"
                     if(_Course==7)
                     {
                         // Lights reflected along silvery strips of polished tarmac.
-                        float bulb=pow(.5+.5*cos(lane.y*1.88),6);
+                        float bulb=pow(.5+.5*cos(lane.y*1.88),4);
                         float seq=.5+.5*cos(lane.x*.43+TourSeconds()*1.4);
                         col*=half3(.78,.81,.89);
-                        col+=lerp(half3(.44,.082,.039),half3(.48,.221,.051),seq)*bulb*(.12+.88*viewBlue)*(.53+dry);
+                        col+=lerp(half3(.58,.12,.055),half3(.64,.30,.075),seq)*bulb*(.30+.72*viewBlue)*(.58+dry);
                         col+=half3(.051,.017,.133)*dry;
                     }
                     if(_Course==8)

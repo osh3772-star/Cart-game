@@ -16,7 +16,7 @@ Shader "KartUnity/Paper Glow"
                 Interpolator o;
                 float3 p=UnityObjectToViewPos(vertex);
                 o.strength=saturate((110+p.z)/60)*smoothstep(1,4,-p.z);
-                p.xy+=uv*1.85;
+                p.xy+=uv*2.45;
                 p.z+=.595;
                 o.pos=mul(UNITY_MATRIX_P,float4(p,1));
                 o.uv=uv;
@@ -25,8 +25,8 @@ Shader "KartUnity/Paper Glow"
             half4 frag(Interpolator i):SV_Target
             {
                 half r=dot(i.uv,i.uv);
-                half glow=saturate(exp2(-7*r)-.009)*i.strength;
-                return half4(half3(.34,.165,.05)*glow,0);
+                half glow=saturate(exp2(-5*r)-.009)*i.strength;
+                return half4(half3(.46,.23,.075)*glow,0);
             }
             ENDCG
         }
