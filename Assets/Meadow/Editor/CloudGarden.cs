@@ -7,12 +7,20 @@ namespace KartUnity.Meadow
     partial class Landscape
     {
         const float Upper=159.7f, Lower=43.1f;
+        static float Grade(float a,float b,float x)
+        {
+       float blend=0.03f;
+            float u=Clamp01(InverseLerp(a,b,x));
+            float raw=u<blend?u*u/(2*blend):u>1-blend?(1-blend)-(1-u)*(1-u)/(2*blend):u-0.5f*blend;
+            return raw/(1-blend);
+        }
+
         static float SkyHeight(float s)
         {
             float deck=3.6f*(1-Ease(16,53,Abs(s-Upper)));
             float climb=Ease(203,355,s);
-            float swell=1.58f*Sin((s-203)*PI/38)*Sin(PI*climb);
-            return deck+10*climb+swell+5*Ease(355,390,s)-15*Ease(404,501,s);
+            float swell=1.58f*Sin((s-203)*PI/76)*Sin(PI*climb);
+            return deck+10*climb+swell+5*Grade(355,390,s)-15*Grade(404,520,s);
         }
 
         static readonly int[] spectrum={0xFF8598,0xFFC36A,0xFFF3A1,0x7BF2BA,0x67E4FA,0xAFA0FF,0xFF9CEA};
