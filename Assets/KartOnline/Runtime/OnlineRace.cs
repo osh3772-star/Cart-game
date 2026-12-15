@@ -1296,7 +1296,9 @@ namespace KartUnity.Online
                         else { KartAudio.PlayUiBack(); Leave(); }
                     }
                     else if (localSlot >= 0 && lobbyFocus == 0) ToggleOnlineReady();
-                    else { KartAudio.PlayUiBack(); Leave(); }
+                    else if (localSlot >= 0) { KartAudio.PlayUiBack(); Leave(); }
+                    // Waiting spectator (localSlot < 0): confirm does nothing here — the focused
+                    // row is not a ready/start row, and Enter must not leave the room. Cancel exits.
                 }
                 return;
             }

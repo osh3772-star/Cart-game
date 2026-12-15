@@ -956,10 +956,12 @@ namespace KartUnity.Online
             {
                 GameUi.CardBox(new Rect(qx, 474, qw, 144), GameUi.Cream, 18f, GameUi.CardBorder, 4f);
                 GameUi.Text(new Rect(qx + 18, 496, qw - 36, 30), GameLoc.T("방장이 시작할 때까지 대기 중", "ホストが開始するまで待機中"), 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                GameUi.Text(new Rect(qx + 18, 532, qw - 36, 54), GameLoc.T("왼쪽에서 캐릭터·탈것을 고르고\n준비 완료를 눌러 주세요!", "左からキャラ・マシンを選んで\n準備完了を押してください！"), 13, GameUi.Muted, false, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(qx + 18, 532, qw - 36, 54), localSlot >= 0
+                    ? GameLoc.T("왼쪽에서 캐릭터·탈것을 고르고\n준비 완료를 눌러 주세요!", "左からキャラ・マシンを選んで\n準備完了を押してください！")
+                    : GameLoc.T("자리가 나면 다음 레이스부터\n자동으로 배정됩니다. 잠시만 기다려 주세요!", "空き次第、次のレースから\n自動で割り当てられます。少々お待ちください！"), 13, GameUi.Muted, false, TextAnchor.MiddleCenter);
             }
 
-            if (GameUi.ButtonEx(new Rect(qx, 628, qw, 42), GameLoc.T("대기방 나가기", "待機室を出る"), GameUi.Cream, GameUi.Ink, 15, true, 13f, focused: lobbyFocus == (IsHost || localSlot >= 0 ? 1 : 0)))
+            if (GameUi.ButtonEx(new Rect(qx, 628, qw, 42), GameLoc.T("대기방 나가기", "待機室を出る"), GameUi.Cream, GameUi.Ink, 15, true, 13f, focused: (IsHost || localSlot >= 0) && lobbyFocus == 1))
             { KartAudio.PlayUiBack(); Leave(); }
         }
     }
