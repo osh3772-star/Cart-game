@@ -1949,7 +1949,6 @@ namespace KartUnity.Online
             byte mask = 0;
             bool anyHit = false;
             for (int i = 0; i < maxSlots && i < 8; i++)
-            for (int i = 0; i < maxSlots && i < 8; i++)
             {
                 if (i == shooter || !slots[i].Active || slots[i].finished || slots[i].last.rescueClock != 0 || Progress(slots[i]) <= mine) continue;
                 mask |= (byte)(1 << i);
