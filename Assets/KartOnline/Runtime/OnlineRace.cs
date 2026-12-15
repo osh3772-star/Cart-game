@@ -2779,6 +2779,7 @@ namespace KartUnity.Online
         {
             if (padTextTarget < 0 || padKeyRows == null || padKeyRows.Length == 0) return;
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
+            GUI.enabled = true;   // the pad's own keys are the only live controls while it is open (menu controls were disabled above)
             var r = Panel(800, 160 + padKeyRows.Length * 36);
             var cIn = GameUi.CardContentRect(r, 8f);
             string title = padTextTarget == PadTextNickname ? GameLoc.T("닉네임 입력", "ニックネーム入力")
@@ -2858,7 +2859,8 @@ namespace KartUnity.Online
             GameUi.BodyText(new Rect(idRow.x + 52f, idRow.y + 23f, 250f, 18f), GameLoc.T("내 카트 세팅 (차고에서 변경)", "マイカート設定（ガレージで変更）"), 11, GameUi.Muted, true);
             if (curCourse != null) GameUi.Chip(new Rect(idRow.xMax - 190f, idRow.center.y - 14f, 180f, 28f), curCourse.DisplayName, GameUi.MintSoft, GameUi.Ink, 12);
 
-            bool idle = State == Phase.Menu;
+            bool padOpen = padTextTarget >= 0;
+            bool idle = State == Phase.Menu && !padOpen;   // the pad keyboard is modal: while it is open the menu controls behind it must stay disabled, or IMGUI gives the click's hot control to the first enabled button under the pointer (drawn earlier) instead of the pad key drawn on top
             GUI.enabled = idle;
 
             // Nickname row
@@ -2891,7 +2893,7 @@ namespace KartUnity.Online
             if (idle && menuFocus == MenuFocusIp) GameUi.Outline(ipR, GameUi.SunDeep, 3f, 10f);
             if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), GameLoc.T("호스트 IP 입력 (예: 192.168.0.10)", "ホストIPを入力 (例: 192.168.0.10)"), 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
             if (GameUi.ButtonEx(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == MenuFocusIpJoin)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
-            GUI.enabled = true;
+            GUI.enabled = !padOpen;   // stays off for the back button too while the modal pad is open; DrawPadKeyboard re-enables for its own keys
 
             if (!string.IsNullOrEmpty(Status) && idle)
             {
