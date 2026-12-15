@@ -1792,6 +1792,7 @@ namespace KartUnity.Online
                 dodge = Mathf.MoveTowards(dodge, want, 3f * Time.deltaTime);
                 float offset = Mathf.Clamp(lane + dodge, -4.6f, 4.6f);
                 if (course.Tour) offset = course.Tour.Aim(ahead, offset, k.items ? k.items.now : k.SimTime, slot, k.Distance, k.Speed);
+                if (course.Tour) offset = course.Tour.Cut.Aim(ahead, offset, slot);   // shortcuts: choosing slots aim at the trail centre (can exceed the ±4.6 lane clamp)
                 Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * offset;
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
