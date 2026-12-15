@@ -28,6 +28,8 @@ namespace KartUnity.Meadow
         static readonly int[] cloudSea={0xB3ADEE,0xC9EDF4,0xAFA0FF,0xFFF5EF};
         static readonly int[] cloudBase={0xC9EDF4,0xFFF9F5,0xB3ADEE};
         static readonly int[] cloudTop={0xFFF5EF,0xFFE6EC,0xFFF9F5};
+        // Deck underside tones recombine the rail beam, gate post and road surface purples already in use.
+        static readonly int[] skyUnderside={0x5D4587,0x504483,0x635976};
         static bool NearCrossing(float s) => Abs(s-Upper)<19 || Abs(s-Lower)<19;
 
         void StarInlays(InkMesh m)
@@ -61,12 +63,12 @@ namespace KartUnity.Meadow
                 for(int j=0;j<3;j++)
                 {
                     float s=Lerp(a,b,j/3f),e=Lerp(a,b,(j+1)/3f);
-                    m.Face(At(s,-6.3f,-.21f),At(s,6.3f,-.21f),At(e,6.3f,-.21f),At(e,-6.3f,-.21f),0x5D4587);
+                    m.Face(At(s,-6.3f,-.21f),At(s,6.3f,-.21f),At(e,6.3f,-.21f),At(e,-6.3f,-.21f),skyUnderside[(i/2+j)%3]);
                 }
                 for(int sign=-1;sign<=1;sign+=2)
                 {
                     V p=At(a,sign*6.34f),q=At(b,sign*6.34f);
-                    m.Beam(p-up*.106f,q-up*.106f,.41f,.31f,0x4B386E);
+                    m.Beam(p-up*.106f,q-up*.106f,.41f,.31f,(i/3)%2==0?0x4B386E:0x5C458D);
                     m.finish=86;
                     m.Beam(p+up*.24f,q+up*.24f,.113f,.092f,0x75F1FF);
                     m.Beam(p+up*.66f,q+up*.66f,.161f,.119f,spectrum[(i/3)%7]);
