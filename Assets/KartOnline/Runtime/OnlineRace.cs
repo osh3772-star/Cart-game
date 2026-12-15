@@ -289,6 +289,9 @@ namespace KartUnity.Online
         public void Leave()
         {
             connectGeneration++;   // invalidate any in-flight connect attempt (overlay cancel)
+            // Clear pause state like QuitToMenu/EndRace/Restart do, or the next session on this
+            // object starts paused with the muffled pause BGM filter still applied.
+            if (paused) { paused = false; KartAudio.SetPaused(false); Time.timeScale = 1f; AudioListener.pause = false; }
             try { session?.LeaveAsync(); } catch { }
             session = null;
             if (Net)
