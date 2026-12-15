@@ -377,7 +377,7 @@ namespace KartUnity.Online
             offsetSamples.Clear();
             clockOffset = lastPing = 0;
             LobbyReset();
-            editingCode = true;
+            editingCode = false;   // menu keyboard nav owns the keys until the code box is clicked/confirmed
             selectCode = codeInput.Length > 0;
             ClearKarts();
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
@@ -1109,15 +1109,33 @@ namespace KartUnity.Online
 
             if (State == Phase.Menu)
             {
-                // A text field (nickname / LAN IP) keeps its keys; the join-code box keeps
-                // Return only while a full code is typed (its Event handler submits it).
+                // A text field (nickname / LAN IP) keeps its keys.
                 if (GUIUtility.keyboardControl != 0) return;
+                if (editingCode)
+                {
+                    // The join-code editor owns the keys while editing: characters, Enter and
+                    // Space go to DrawJoinCode's Event handler only (Enter shows the length
+                    // error for an incomplete code), never to menu focus/confirm below. The box
+                    // keeps keyboardControl == 0, so the text-field guard cannot see it. Tab
+                    // leaves the editor; gamepad confirm still reaches the switch below.
+                    bool tabNextE = Input.GetKeyDown(KeyCode.Tab) && !Input.GetKey(KeyCode.LeftShift);
+                    bool tabPrevE = Input.GetKeyDown(KeyCode.Tab) && Input.GetKey(KeyCode.LeftShift);
+                    if (tabNextE || tabPrevE)
+                    {
+                        editingCode = false;
+                        menuFocus = (menuFocus + (tabNextE ? 1 : 4)) % 5;
+                        KartAudio.PlayUiClick();
+                        return;
+                    }
+                    if (cancel && codeInput.Length == 0) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
+                    if (!padConfirm) return;
+                }
                 bool tabNext = Input.GetKeyDown(KeyCode.Tab) && !Input.GetKey(KeyCode.LeftShift);
                 bool tabPrev = Input.GetKeyDown(KeyCode.Tab) && Input.GetKey(KeyCode.LeftShift);
                 if (down || right || tabNext) { menuFocus = (menuFocus + 1) % 5; KartAudio.PlayUiClick(); }
                 if (up || left || tabPrev) { menuFocus = (menuFocus + 4) % 5; KartAudio.PlayUiClick(); }
-                if (cancel && (!editingCode || codeInput.Length == 0)) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
-                if (padConfirm || (keyConfirm && (!editingCode || codeInput.Length != CodeLength)))
+                if (cancel && !editingCode) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
+                if (confirm)
                 {
                     switch (menuFocus)
                     {
@@ -2186,7 +2204,7 @@ namespace KartUnity.Online
         string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
 
         // Keep the room code independent of the name/IP text editor and the OS IME.
-        bool editingCode = true, selectCode;
+        bool editingCode, selectCode;   // entered on box click, paste, or a menu confirm on the code row
         const int CodeLength = 6;
 
         static string CleanRoomCode(string raw)
