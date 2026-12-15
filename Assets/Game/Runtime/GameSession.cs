@@ -21,6 +21,7 @@ namespace KartUnity.Game
             set { PlayerPrefs.SetInt("kart.forestMist",value?1:0); PlayerPrefs.Save(); }
         }
         public static int Laps = 3;
+        public static bool FillWithCpu = true;   // online lobby: fill empty seats with CPU
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
         public static float ShakeStrength = 1f; // accessibility: 0..1 screen shake intensity
         public static bool ReduceFlash;         // accessibility: soften bright screen flashes
@@ -37,6 +38,7 @@ namespace KartUnity.Game
             Course = PlayerPrefs.GetString(Key + "course", "course01");
             if (CourseCatalog.Find(Course) == null) Course = CourseCatalog.Courses[0].id;
             Laps = Mathf.Clamp(PlayerPrefs.GetInt(Key + "laps", 3), 1, 9);
+            FillWithCpu = PlayerPrefs.GetInt(Key + "fillCpu", 1) != 0;
             CpuLevel = Mathf.Clamp(PlayerPrefs.GetInt(Key + "cpu", 1), 0, 2);
             ShakeStrength = Mathf.Clamp01(PlayerPrefs.GetFloat(Key + "shake", 1f));
             ReduceFlash = PlayerPrefs.GetInt(Key + "reduceFlash", 0) != 0;
@@ -51,6 +53,7 @@ namespace KartUnity.Game
             PlayerPrefs.SetInt(Key + "paint", Paint.r << 16 | Paint.g << 8 | Paint.b);
             PlayerPrefs.SetString(Key + "course", Course);
             PlayerPrefs.SetInt(Key + "laps", Laps);
+            PlayerPrefs.SetInt(Key + "fillCpu", FillWithCpu ? 1 : 0);
             PlayerPrefs.SetInt(Key + "cpu", CpuLevel);
             PlayerPrefs.SetFloat(Key + "shake", ShakeStrength);
             PlayerPrefs.SetInt(Key + "reduceFlash", ReduceFlash ? 1 : 0);

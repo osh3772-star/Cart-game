@@ -1087,6 +1087,7 @@ namespace KartUnity.Courses
             hop = Mathf.Max(0f, hop - dt);
             wobbleTime += dt;
             float shake = wobble * Mathf.Exp(-wobbleTime * 6f) * Mathf.Sin(wobbleTime * 38f);
+            VisualYaw = slide + spinAngle + shake;   // body yaw sent to remote PCs (OnlineRace.Capture reads this)
             if (body)
             {
                 float bank = trick ? Mathf.Sin(Mathf.Min(1f,trickTime/.56f)*Mathf.PI)*28 : 0;

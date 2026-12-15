@@ -154,6 +154,7 @@ namespace KartUnity.Courses
             if (SimTime == trickPoseSimTime) return;   // no Drive step since the last application (paused)
             trickPoseSimTime = SimTime;
             float shake = wobble * Mathf.Exp(-wobbleTime * 6f) * Mathf.Sin(wobbleTime * 38f);
+            VisualYaw = slide + spinAngle + shake;   // keep the sent yaw equal to the yaw just applied
             body.localRotation = TrickTurn * Quaternion.Euler(0f, slide + spinAngle + shake, 0f) * bodyRest;
             Vector3 at = body.localPosition;
             body.localPosition = at + KartTrickPose.PivotOffset(TrickTurn, at);
