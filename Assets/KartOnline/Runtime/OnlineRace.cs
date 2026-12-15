@@ -387,43 +387,79 @@ namespace KartUnity.Online
             if (handlersRegistered) return;
             handlersRegistered = true;
             var m = Net.CustomMessagingManager;
-            // Host side
+            // Host side (only the host runs these; a client receiving one ignores it)
             m.RegisterNamedMessageHandler("j", (sender, r) =>
             {
+                if (!AcceptClientMessage("j", sender)) return;
                 Heard(sender); r.ReadValueSafe(out string name);
                 byte d = 0, v = 0; int paint = 0xF08C78;
                 if (r.TryBeginRead(6)) { r.ReadValue(out d); r.ReadValue(out v); r.ReadValue(out paint); }
                 HostJoin(sender, name, d, v, paint);
             });
-            m.RegisterNamedMessageHandler("p", (sender, r) => { Heard(sender); r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); }); });
-            m.RegisterNamedMessageHandler("c", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
-            m.RegisterNamedMessageHandler("h", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostHoney(station, lateral); });
-            m.RegisterNamedMessageHandler("x", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(puddle); });
-            m.RegisterNamedMessageHandler("b", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostBalloon(slot, station, lateral); });
-            m.RegisterNamedMessageHandler("bx", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int id); if (Owns(sender, slot)) HostBalloonHit(id); });
-            m.RegisterNamedMessageHandler("k", (sender, r) => { r.ReadValueSafe(out byte slot); if (Owns(sender, slot)) HostCloud(slot); });
-            // Both: kart states (client -> host -> other clients)
-            m.RegisterNamedMessageHandler("s", (sender, r) => { Heard(sender); ReceiveState(sender, ReadState(ref r)); });
-            // Client side
-            m.RegisterNamedMessageHandler("po", (sender, r) => { r.ReadValueSafe(out double sent); r.ReadValueSafe(out double hostTime); AddClockSample(sent, hostTime); });
-            m.RegisterNamedMessageHandler("w", (sender, r) => { r.ReadValueSafe(out int slot); Status = slot >= 0 ? GameLoc.T($"P{slot + 1} 로 참가했습니다", $"P{slot + 1} として参加しました") : slot == -1 ? GameLoc.T("레이스 진행 중: 다음 판부터 참가합니다", "レース進行中：次のレースから参加します") : GameLoc.T("방이 가득 찼습니다", "ルームが満員です"); });
-            m.RegisterNamedMessageHandler("r", (sender, r) => { if (!IsHost && sender == NetworkManager.ServerClientId) ReadRoster(ref r); });
+            m.RegisterNamedMessageHandler("p", (sender, r) => { if (!AcceptClientMessage("p", sender)) return; Heard(sender); r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); }); });
+            m.RegisterNamedMessageHandler("c", (sender, r) => { if (!AcceptClientMessage("c", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
+            m.RegisterNamedMessageHandler("h", (sender, r) => { if (!AcceptClientMessage("h", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostHoney(station, lateral); });
+            m.RegisterNamedMessageHandler("x", (sender, r) => { if (!AcceptClientMessage("x", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(puddle); });
+            m.RegisterNamedMessageHandler("b", (sender, r) => { if (!AcceptClientMessage("b", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostBalloon(slot, station, lateral); });
+            m.RegisterNamedMessageHandler("bx", (sender, r) => { if (!AcceptClientMessage("bx", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int id); if (Owns(sender, slot)) HostBalloonHit(id); });
+            m.RegisterNamedMessageHandler("k", (sender, r) => { if (!AcceptClientMessage("k", sender)) return; r.ReadValueSafe(out byte slot); if (Owns(sender, slot)) HostCloud(slot); });
+            // Both: kart states (client -> host -> other clients). On a client only the host's relay counts.
+            m.RegisterNamedMessageHandler("s", (sender, r) =>
+            {
+                Heard(sender);
+                var state = ReadState(ref r);
+                if (!IsHost && sender != NetworkManager.ServerClientId) { Debug.LogWarning($"[Online] ignoring 's' for slot {state.slot} from client {sender}: states arrive via the host"); return; }
+                ReceiveState(sender, state);
+            });
+            // Client side (only the host may send these; forged copies from other clients are ignored)
+            m.RegisterNamedMessageHandler("po", (sender, r) => { if (!AcceptHostMessage("po", sender)) return; r.ReadValueSafe(out double sent); r.ReadValueSafe(out double hostTime); AddClockSample(sent, hostTime); });
+            m.RegisterNamedMessageHandler("w", (sender, r) => { if (!AcceptHostMessage("w", sender)) return; r.ReadValueSafe(out int slot); Status = slot >= 0 ? GameLoc.T($"P{slot + 1} 로 참가했습니다", $"P{slot + 1} として参加しました") : slot == -1 ? GameLoc.T("레이스 진행 중: 다음 판부터 참가합니다", "レース進行中：次のレースから参加します") : GameLoc.T("방이 가득 찼습니다", "ルームが満員です"); });
+            m.RegisterNamedMessageHandler("r", (sender, r) => { if (!AcceptHostMessage("r", sender)) return; ReadRoster(ref r); });
             m.RegisterNamedMessageHandler("go", (sender, r) => { if (IsHost || sender != NetworkManager.ServerClientId || !preparing || !localLoaded || LobbyCourse != CourseId) return; r.ReadValueSafe(out double start); r.ReadValueSafe(out int lapCount); BeginRace(start, lapCount); });
-            m.RegisterNamedMessageHandler("g", (sender, r) => { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte item); if (slot == localSlot && slots[slot].kart) slots[slot].kart.GrantItem((Course03Item)item); });
-            m.RegisterNamedMessageHandler("ph", (sender, r) => { r.ReadValueSafe(out short pod); r.ReadValueSafe(out float until); items.HidePod(pod, until); });
-            m.RegisterNamedMessageHandler("hs", (sender, r) => { r.ReadValueSafe(out int id); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float armed); items.SpawnHoney(id, station, lateral, armed); });
-            m.RegisterNamedMessageHandler("hr", (sender, r) => { r.ReadValueSafe(out int id); items.RemoveHoney(id); });
+            m.RegisterNamedMessageHandler("g", (sender, r) =>
+            {
+                if (!AcceptHostMessage("g", sender)) return;
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte item);
+                if (slot >= slots.Length) { Debug.LogWarning($"[Online] ignoring 'g' with out-of-range slot {slot}"); return; }
+                if (slot == localSlot && slots[slot].kart) slots[slot].kart.GrantItem((Course03Item)item);
+            });
+            m.RegisterNamedMessageHandler("ph", (sender, r) => { if (!AcceptHostMessage("ph", sender)) return; r.ReadValueSafe(out short pod); r.ReadValueSafe(out float until); items.HidePod(pod, until); });
+            m.RegisterNamedMessageHandler("hs", (sender, r) => { if (!AcceptHostMessage("hs", sender)) return; r.ReadValueSafe(out int id); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float armed); items.SpawnHoney(id, station, lateral, armed); });
+            m.RegisterNamedMessageHandler("hr", (sender, r) => { if (!AcceptHostMessage("hr", sender)) return; r.ReadValueSafe(out int id); items.RemoveHoney(id); });
             m.RegisterNamedMessageHandler("bs", (sender, r) =>
             {
+                if (!AcceptHostMessage("bs", sender)) return;
                 r.ReadValueSafe(out int id); r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out int target);
                 r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float t0);
+                if (shooter >= maxSlots || target >= maxSlots) { Debug.LogWarning($"[Online] ignoring 'bs' with out-of-range slot shooter={shooter} target={target}"); return; }
                 if (State == Phase.Countdown || State == Phase.Racing || State == Phase.Results) items.SpawnBalloon(id, shooter, target, station, lateral, t0);
             });
-            m.RegisterNamedMessageHandler("br", (sender, r) => { r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
-            m.RegisterNamedMessageHandler("ks", (sender, r) => { r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out byte mask); ApplyCloud(shooter, mask); });
-            m.RegisterNamedMessageHandler("st", (sender, r) => { standings = ReadStandings(ref r); ApplyStandings(); });
-            m.RegisterNamedMessageHandler("end", (sender, r) => { standings = ReadStandings(ref r); ApplyStandings(); EndRace(); });
-            m.RegisterNamedMessageHandler("lob", (sender, r) => BackToLobbyLocal());
+            m.RegisterNamedMessageHandler("br", (sender, r) => { if (!AcceptHostMessage("br", sender)) return; r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
+            m.RegisterNamedMessageHandler("ks", (sender, r) =>
+            {
+                if (!AcceptHostMessage("ks", sender)) return;
+                r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out byte mask);
+                if (shooter >= maxSlots) { Debug.LogWarning($"[Online] ignoring 'ks' with out-of-range shooter {shooter}"); return; }
+                ApplyCloud(shooter, mask);
+            });
+            m.RegisterNamedMessageHandler("st", (sender, r) =>
+            {
+                if (!AcceptHostMessage("st", sender)) return;
+                if (State != Phase.Countdown && State != Phase.Racing) { Debug.LogWarning($"[Online] ignoring 'st' in state {State}"); return; }
+                standings = ReadStandings(ref r); ApplyStandings();
+            });
+            m.RegisterNamedMessageHandler("end", (sender, r) =>
+            {
+                if (!AcceptHostMessage("end", sender)) return;
+                if (State != Phase.Countdown && State != Phase.Racing) { Debug.LogWarning($"[Online] ignoring 'end' in state {State}"); return; }
+                standings = ReadStandings(ref r); ApplyStandings(); EndRace();
+            });
+            m.RegisterNamedMessageHandler("lob", (sender, r) =>
+            {
+                if (!AcceptHostMessage("lob", sender)) return;
+                if (State != Phase.Countdown && State != Phase.Racing && State != Phase.Results) { Debug.LogWarning($"[Online] ignoring 'lob' in state {State}"); return; }
+                BackToLobbyLocal();
+            });
             RegisterCourseMessages(m);
             RegisterLobbyHandlers(m);
         }
@@ -432,6 +468,23 @@ namespace KartUnity.Online
         void Heard(ulong id) { if (IsHost && id != Net.LocalClientId) lastHeard[id] = LocalNow; }
 
         bool Owns(ulong sender, int slot) => slot >= 0 && slot < maxSlots && slots[slot].owner == sender;
+
+        // Sender-role validation for named messages: host-authoritative messages (standings, end/lobby
+        // transitions, item replication) are only accepted from the host on a client, and host-side
+        // handlers only run on the host. A modified client forging these is ignored and logged.
+        bool AcceptHostMessage(string name, ulong sender)
+        {
+            if (!IsHost && sender == NetworkManager.ServerClientId) return true;
+            Debug.LogWarning($"[Online] ignoring '{name}' from client {sender}: only the host may send it");
+            return false;
+        }
+
+        bool AcceptClientMessage(string name, ulong sender)
+        {
+            if (IsHost) return true;
+            Debug.LogWarning($"[Online] ignoring '{name}' from client {sender}: only the host handles it");
+            return false;
+        }
 
         static void WriteState(ref FastBufferWriter w, KartNetState s)
         {
@@ -873,7 +926,12 @@ namespace KartUnity.Online
         {
             r.ReadValueSafe(out byte count);
             var list = new List<(int, bool, float)>();
-            for (int i = 0; i < count; i++) { r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool fin); r.ReadValueSafe(out float time); list.Add((slot, fin, time)); }
+            for (int i = 0; i < count; i++)
+            {
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool fin); r.ReadValueSafe(out float time);
+                if (slot >= maxSlots) { Debug.LogWarning($"[Online] ignoring standings entry with out-of-range slot {slot}"); continue; }
+                list.Add((slot, fin, time));
+            }
             return list;
         }
 
@@ -1602,7 +1660,9 @@ namespace KartUnity.Online
             var top = new List<(int driver, int vehicle, int paint, string name)>();
             for (int i = 0; i < Mathf.Min(3, standings.Count); i++)
             {
-                var s = slots[standings[i].slot];
+                int slot = standings[i].slot;
+                if (slot < 0 || slot >= slots.Length) { Debug.LogWarning($"[Online] ignoring podium entry with out-of-range slot {slot}"); continue; }
+                var s = slots[slot];
                 top.Add((s.driver, s.vehicle, s.paint, s.name));
             }
             resultsPodium = ResultsPodium.Create(catalog, racerPrefab, top);

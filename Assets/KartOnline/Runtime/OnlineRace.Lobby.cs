@@ -258,25 +258,29 @@ namespace KartUnity.Online
         {
             m.RegisterNamedMessageHandler("em", (sender, r) =>
             {
+                if (!AcceptClientMessage("em", sender)) return;
                 Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte key);
                 if (Owns(sender, slot)) HostEmote(slot, key, true);
             });
             m.RegisterNamedMessageHandler("ems", (sender, r) =>
             {
+                if (!AcceptHostMessage("ems", sender)) return;
                 r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte key); r.ReadValueSafe(out bool voice); r.ReadValueSafe(out byte variant);
                 ShowEmote(slot, driver, key, voice, variant);
             });
             m.RegisterNamedMessageHandler("ch", (sender, r) =>
             {
+                if (!AcceptClientMessage("ch", sender)) return;
                 Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
                 if (Owns(sender, slot)) HostApplyKartChoice(slot, driver, vehicle, paint);
             });
             m.RegisterNamedMessageHandler("rd", (sender, r) =>
             {
+                if (!AcceptClientMessage("rd", sender)) return;
                 Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool ready);
                 if (Owns(sender, slot)) HostSetReady(slot, ready);
             });
-            m.RegisterNamedMessageHandler("lr", (sender, r) => { r.ReadValueSafe(out byte mask); readyMask = mask; });
+            m.RegisterNamedMessageHandler("lr", (sender, r) => { if (!AcceptHostMessage("lr", sender)) return; r.ReadValueSafe(out byte mask); readyMask = mask; });
         }
 
         void SwitchLocalCourse(int step)
