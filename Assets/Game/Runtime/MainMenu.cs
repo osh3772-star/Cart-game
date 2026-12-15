@@ -1215,10 +1215,12 @@ namespace KartUnity.Game
             float dPop = Mathf.Clamp01((Time.unscaledTime - driverPopAt) / 0.24f);
             int dc = KartRoster.DriverNames.Length;
             float cwD = (pw - (dc - 1) * 6f) / dc;
+            // Enlarged MK-style portrait cards (138h): 66px portrait, overlapping name plate,
+            // trait pill and a per-driver speed bar; the selected card gets a gold inner frame + check badge.
             for (int i = 0; i < dc; i++)
             {
                 bool on = GameSession.Driver == i;
-                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 102);
+                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 138);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverDriver = i;
                 float sc = (on && dPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(dPop)) : hov ? 1.03f : 1f;
@@ -1226,18 +1228,31 @@ namespace KartUnity.Game
                 Color cardCol = on ? Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.54f) : hov ? GameUi.SunSoft : GameUi.Card;
                 if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 4, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 16f);
                 GameUi.Fill(r, cardCol, 16f);
-                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 16f);
-                GameUi.DrawDriverPortrait(new Rect(r.center.x - 24f, r.y + 6f, 48f, 48f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
-                GameUi.Text(new Rect(r.x + 2, r.y + 57f, r.width - 4, 19), KartRoster.DriverNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                float pillW = Mathf.Min(r.width - 10f, 68f);
-                var pill = new Rect(r.center.x - pillW * 0.5f, r.yMax - 23f, pillW, 18f);
+                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 3.2f : 1.4f, 16f);
+                if (on) GameUi.Outline(new Rect(r.x + 4f, r.y + 4f, r.width - 8f, r.height - 8f), GameUi.SunDeep, 2f, 12f);
+                GameUi.DrawDriverPortrait(new Rect(r.center.x - 33f, r.y + 6f, 66f, 66f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
+                var plate = new Rect(r.x + 8f, r.y + 64f, r.width - 16f, 24f);
+                GameUi.Fill(plate, on ? GameUi.SunSoft : GameUi.Cream, 12f);
+                GameUi.Outline(plate, on ? GameUi.Cocoa : GameUi.WithAlpha(GameUi.Cocoa, 0.55f), on ? 1.8f : 1.1f, 12f);
+                GameUi.Text(plate, KartRoster.DriverNames[i], 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                float pillW = Mathf.Min(r.width - 16f, 84f);
+                var pill = new Rect(r.center.x - pillW * 0.5f, r.y + 92f, pillW, 18f);
                 GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.58f), 9f);
                 GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 9f);
                 GameUi.Text(pill, DriverShortTraits[i], 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(r.x + 10f, r.y + 113f, 26f, 15f), GameLoc.T("속도", "速度"), 10, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Bar(new Rect(r.x + 38f, r.y + 115f, r.width - 48f, 11f), KartRoster.SpeedBar(KartRoster.For(i, 0)), GameUi.Coral);
+                if (on)
+                {
+                    var badge = new Rect(r.xMax - 26f, r.y + 6f, 20f, 20f);
+                    GameUi.Fill(badge, GameUi.Sun, 10f);
+                    GameUi.Outline(badge, GameUi.Cocoa, 1.6f, 10f);
+                    GameUi.Text(badge, "✓", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                }
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
 
-            float yv = y0 + 134;
+            float yv = y0 + 170;
             int vc = KartRoster.VehicleNames.Length;
             GameUi.Text(new Rect(px, yv, 200, 22), GameLoc.T("탈것 선택", "マシン選択"), 16, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), $"1 - {vc} · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
@@ -1246,7 +1261,7 @@ namespace KartUnity.Game
             for (int i = 0; i < vc; i++)
             {
                 bool on = GameSession.Vehicle == i;
-                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 24 + (i / 3) * 57, cw3, 52);
+                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 24 + (i / 3) * 49, cw3, 44);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverVehicle = i;
                 float sc = (on && vPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(vPop)) : hov ? 1.03f : 1f;
@@ -1260,7 +1275,7 @@ namespace KartUnity.Game
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }
 
-            float yc = yv + 196;
+            float yc = yv + 172;
             if (GameSession.Vehicle == 0)
             {
                 GameUi.Text(new Rect(px, yc, 74, 24), GameLoc.T("차체 색", "ボディカラー"), 14, GameUi.Ink, true);
@@ -1279,7 +1294,7 @@ namespace KartUnity.Game
             else GameUi.BodyText(new Rect(px, yc + 1, pw, 22), GameLoc.T("※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", "※ ボディカラーは1番 [ベーシックカート] 選択時に自由に変更できます"), 12, GameUi.Muted, true);
 
             float ys = yc + 30;
-            var statR = new Rect(px, ys, pw, 98);
+            var statR = new Rect(px, ys, pw, 86);
             GameUi.Fill(statR, GameUi.Card, 16f);
             GameUi.Outline(statR, GameUi.CardBorder, 1.5f, 16f);
 
@@ -1297,11 +1312,11 @@ namespace KartUnity.Game
                 int col = i < 3 ? 0 : 1;
                 int row = i < 3 ? i : i - 3;
                 float bx = statR.x + 14f + col * (halfCol + 14f);
-                float by = statR.y + 11f + row * 27f;
+                float by = statR.y + 11f + row * 24f;
                 GameUi.Text(new Rect(bx, by, 64f, 22f), labels[i], 13, GameUi.Ink, true);
                 GameUi.ComparisonBar(new Rect(bx + 68f, by + 4f, halfCol - 74f, 14f), shownBars[i], comparing ? cmpBars[i] : shownBars[i], barCols[i]);
             }
-            var ratingR = new Rect(statR.x + 14f + (halfCol + 14f), statR.y + 65f, halfCol - 6f, 24f);
+            var ratingR = new Rect(statR.x + 14f + (halfCol + 14f), statR.y + 57f, halfCol - 6f, 24f);
             if (comparing)
             {
                 GameUi.Fill(ratingR, GameUi.SunSoft, 12f);
