@@ -147,7 +147,14 @@ namespace KartUnity.Online
         bool countdownGoPlayed;
         // Keyboard/gamepad focus for the mouse-drawn screens (online menu, lobby, results),
         // following the MainMenu hub pattern: arrows/dpad/stick move, Enter/Space/JB0 confirms, Esc/JB1 goes back.
-        int menuFocus, lobbyFocus, resultsFocus, pauseFocus;
+        int menuFocus = MenuFocusHostOnline, lobbyFocus, resultsFocus, pauseFocus;   // fresh menu keeps the old host-first focus
+        // Online-menu focus stops, top to bottom: nickname field, host, join-code field,
+        // code join, LAN host, LAN IP field, IP join, back. Confirming a field stop opens
+        // the gamepad on-screen keyboard (OpenPadKeyboard); the action stops keep their
+        // old confirm behaviour (host / submit code / LAN host / join IP / back).
+        const int MenuFocusCount = 8;
+        const int MenuFocusNickname = 0, MenuFocusHostOnline = 1, MenuFocusCode = 2, MenuFocusCodeJoin = 3,
+            MenuFocusLanHost = 4, MenuFocusIp = 5, MenuFocusIpJoin = 6, MenuFocusBack = 7;
         float uiStickX, uiStickY;
 
         void Start()
@@ -392,6 +399,7 @@ namespace KartUnity.Online
             clockOffset = lastPing = 0;
             LobbyReset();
             editingCode = false;   // menu keyboard nav owns the keys until the code box is clicked/confirmed
+            padTextTarget = -1; padKeyRows = null;   // no stale pad on-screen keyboard over the menu
             selectCode = codeInput.Length > 0;
             ClearKarts();
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
@@ -1073,6 +1081,15 @@ namespace KartUnity.Online
             };
         }
 
+        // Seed the stick-edge memory with the stick's current tilt, so a stick already held
+        // tilted when a screen (or the pad keyboard) opens cannot fire a spurious edge on
+        // the first frame: the next edge needs a fresh move out of and back into the tilt.
+        void PrimeUiStick()
+        {
+            uiStickX = Input.GetAxisRaw("Horizontal");
+            uiStickY = Input.GetAxisRaw("Vertical");
+        }
+
         // Keyboard/gamepad operation for the online menu, lobby and results screens (MainMenu hub pattern).
         // Runs from Update before the modal/pause key lines below it, so an Esc that closes the lobby
         // sound modal is not also read here as "back".
@@ -1092,6 +1109,28 @@ namespace KartUnity.Online
             bool padConfirm = Input.GetKeyDown(KeyCode.JoystickButton0);
             bool confirm = keyConfirm || padConfirm;
             bool cancel = Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1);
+
+            if (padTextTarget >= 0)
+            {
+                // The pad on-screen keyboard owns every key while it is open (menu only):
+                // directions move between keys, confirm selects, cancel closes without
+                // submitting. Leaving the menu for any other state drops it so it cannot
+                // reopen stale over the lobby or results.
+                if (State != Phase.Menu || padKeyRows == null) { padTextTarget = -1; padKeyRows = null; }
+                else
+                {
+                    padKeyRow = Mathf.Clamp(padKeyRow, 0, padKeyRows.Length - 1);
+                    padKeyCol = Mathf.Clamp(padKeyCol, 0, padKeyRows[padKeyRow].Length - 1);
+                    if (down) padKeyRow = Mathf.Min(padKeyRows.Length - 1, padKeyRow + 1);
+                    else if (up) padKeyRow = Mathf.Max(0, padKeyRow - 1);
+                    padKeyCol = Mathf.Clamp(padKeyCol, 0, padKeyRows[padKeyRow].Length - 1);
+                    if (left) padKeyCol = (padKeyCol + padKeyRows[padKeyRow].Length - 1) % padKeyRows[padKeyRow].Length;
+                    else if (right) padKeyCol = (padKeyCol + 1) % padKeyRows[padKeyRow].Length;
+                    if (confirm) ActivatePadKey(CurrentPadKey());
+                    else if (cancel) ClosePadKeyboard(false);
+                    return;
+                }
+            }
 
             if (paused && (State == Phase.Countdown || State == Phase.Racing))
             {
@@ -1140,7 +1179,7 @@ namespace KartUnity.Online
                     if (tabNextE || tabPrevE)
                     {
                         editingCode = false;
-                        menuFocus = (menuFocus + (tabNextE ? 1 : 4)) % 5;
+                        menuFocus = (menuFocus + (tabNextE ? 1 : MenuFocusCount - 1)) % MenuFocusCount;
                         KartAudio.PlayUiClick();
                         return;
                     }
@@ -1149,17 +1188,22 @@ namespace KartUnity.Online
                 }
                 bool tabNext = Input.GetKeyDown(KeyCode.Tab) && !Input.GetKey(KeyCode.LeftShift);
                 bool tabPrev = Input.GetKeyDown(KeyCode.Tab) && Input.GetKey(KeyCode.LeftShift);
-                if (down || right || tabNext) { menuFocus = (menuFocus + 1) % 5; KartAudio.PlayUiClick(); }
-                if (up || left || tabPrev) { menuFocus = (menuFocus + 4) % 5; KartAudio.PlayUiClick(); }
+                if (down || right || tabNext) { menuFocus = (menuFocus + 1) % MenuFocusCount; KartAudio.PlayUiClick(); }
+                if (up || left || tabPrev) { menuFocus = (menuFocus + MenuFocusCount - 1) % MenuFocusCount; KartAudio.PlayUiClick(); }
                 if (cancel && !editingCode) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
                 if (confirm)
                 {
+                    // Field stops open the pad on-screen keyboard (the only way a gamepad-only
+                    // player can type); action stops act immediately, as before.
                     switch (menuFocus)
                     {
-                        case 0: KartAudio.PlayUiStart(); HostOnline(); break;
-                        case 1: SubmitRoomCode(); break;
-                        case 2: KartAudio.PlayUiClick(); HostLan(); break;
-                        case 3: KartAudio.PlayUiClick(); JoinLan(ipInput); break;
+                        case MenuFocusNickname: OpenPadKeyboard(PadTextNickname); break;
+                        case MenuFocusHostOnline: KartAudio.PlayUiStart(); HostOnline(); break;
+                        case MenuFocusCode: OpenPadKeyboard(PadTextCode); break;
+                        case MenuFocusCodeJoin: SubmitRoomCode(); break;
+                        case MenuFocusLanHost: KartAudio.PlayUiClick(); HostLan(); break;
+                        case MenuFocusIp: OpenPadKeyboard(PadTextIp); break;
+                        case MenuFocusIpJoin: KartAudio.PlayUiClick(); JoinLan(ipInput); break;
                         default: KartAudio.PlayUiBack(); QuitToMenu(); break;
                     }
                 }
@@ -2335,6 +2379,109 @@ namespace KartUnity.Online
             JoinOnline(codeInput);
         }
 
+        // Gamepad on-screen keyboard for the three menu text rows (nickname, join code, LAN IP).
+        // GUI.TextField focus, the code box's KeyDown handler and paste all need a physical
+        // keyboard or mouse, so a gamepad-only player could not type any character at all and
+        // code/LAN join was impossible. Confirming a field focus stop opens this editor:
+        // stick/dpad/arrows move, confirm (A/Enter/Space) presses the focused key, cancel
+        // (B/Esc) closes without submitting, and the last row always holds erase/clear/done
+        // (done on the code field submits, like Enter in the code box). Mouse clicks on the
+        // keys work too. Physical-key entry in the fields themselves is unchanged.
+        const int PadTextNickname = 0, PadTextCode = 1, PadTextIp = 2;
+        const string PadKeyBack = "{bk}", PadKeyClear = "{clr}", PadKeyDone = "{done}";
+        static readonly string[][] NicknamePadKeys =
+        {
+            new[] { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" },
+            new[] { "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T" },
+            new[] { "U", "V", "W", "X", "Y", "Z" },
+            new[] { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" },
+            new[] { "k", "l", "m", "n", "o", "p", "q", "r", "s", "t" },
+            new[] { "u", "v", "w", "x", "y", "z" },
+            new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+            new[] { "-", "_", ".", " " },
+            new[] { PadKeyBack, PadKeyClear, PadKeyDone },
+        };
+        static readonly string[][] CodePadKeys =
+        {
+            new[] { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" },
+            new[] { "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T" },
+            new[] { "U", "V", "W", "X", "Y", "Z" },
+            new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+            new[] { PadKeyBack, PadKeyClear, PadKeyDone },
+        };
+        static readonly string[][] IpPadKeys =
+        {
+            new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+            new[] { ".", ":" },
+            new[] { PadKeyBack, PadKeyClear, PadKeyDone },
+        };
+        int padTextTarget = -1, padKeyRow, padKeyCol;
+        string[][] padKeyRows;
+
+        string PadTextValue => padTextTarget == PadTextNickname ? playerName : padTextTarget == PadTextCode ? codeInput : ipInput;
+        int PadTextMax => padTextTarget == PadTextNickname ? 16 : padTextTarget == PadTextCode ? CodeLength : 32;
+
+        void SetPadTextValue(string value)
+        {
+            if (padTextTarget == PadTextNickname) { playerName = value; PlayerPrefs.SetString("kart.name", value); PlayerPrefs.Save(); }
+            else if (padTextTarget == PadTextCode) codeInput = value;
+            else ipInput = value;
+        }
+
+        void OpenPadKeyboard(int target)
+        {
+            padTextTarget = target;
+            padKeyRows = target == PadTextNickname ? NicknamePadKeys : target == PadTextCode ? CodePadKeys : IpPadKeys;
+            padKeyRow = padKeyCol = 0;
+            editingCode = false;   // the pad editor owns the keys while open (code box physical handler off)
+            GUIUtility.keyboardControl = 0;
+            PrimeUiStick();
+            KartAudio.PlayUiClick();
+        }
+
+        void ClosePadKeyboard(bool submit)
+        {
+            int target = padTextTarget;
+            padTextTarget = -1; padKeyRows = null;
+            PrimeUiStick();
+            if (target == PadTextCode && submit) SubmitRoomCode();
+            else if (target == PadTextCode) { editingCode = false; selectCode = codeInput.Length == CodeLength; }
+        }
+
+        string CurrentPadKey()
+        {
+            if (padKeyRows == null || padKeyRows.Length == 0) return "";
+            int r = Mathf.Clamp(padKeyRow, 0, padKeyRows.Length - 1);
+            int c = Mathf.Clamp(padKeyCol, 0, padKeyRows[r].Length - 1);
+            return padKeyRows[r][c];
+        }
+
+        void ActivatePadKey(string key)
+        {
+            if (padTextTarget < 0 || string.IsNullOrEmpty(key)) return;
+            if (key == PadKeyDone) { ClosePadKeyboard(true); return; }
+            if (key == PadKeyClear) SetPadTextValue("");
+            else if (key == PadKeyBack)
+            {
+                string v = PadTextValue;
+                if (v.Length > 0) SetPadTextValue(v.Substring(0, v.Length - 1));
+            }
+            else if (key.Length == 1)
+            {
+                if (PadTextValue.Length >= PadTextMax) { KartAudio.PlayUiClick(); return; }
+                SetPadTextValue(PadTextValue + key);
+            }
+            else return;
+            if (padTextTarget == PadTextCode) Status = "";
+            KartAudio.PlayUiClick();
+        }
+
+        string PadKeyLabel(string key) =>
+            key == PadKeyBack ? GameLoc.T("지우기", "削除")
+            : key == PadKeyClear ? GameLoc.T("전부", "全消去")
+            : key == PadKeyDone ? GameLoc.T("완료", "完了")
+            : key == " " ? "SPC" : key;
+
         void DrawJoinCode(Rect row, bool idle)
         {
             Rect box = new Rect(row.x, row.y, row.width - 280, row.height);
@@ -2344,6 +2491,7 @@ namespace KartUnity.Online
                 editingCode = box.Contains(e.mousePosition);
                 if (editingCode)
                 {
+                    menuFocus = MenuFocusCode;
                     GUIUtility.keyboardControl = 0;
                     selectCode = codeInput.Length == CodeLength;
                     e.Use();
@@ -2381,8 +2529,47 @@ namespace KartUnity.Online
             bool empty = codeInput.Length == 0;
             string caret = active && !selectCode && Time.unscaledTime % 1f < .55f ? "|" : "";
             GameUi.Text(box, empty ? GameLoc.T("참가 코드 6자리", "参加コード6桁") : codeInput + caret, empty ? 16 : 24, empty ? GameUi.Muted : GameUi.Ink, true, TextAnchor.MiddleCenter);
+            if (idle && menuFocus == MenuFocusCode) GameUi.Outline(box, GameUi.SunDeep, 2.5f, 10f);
             if (GameUi.Button(new Rect(box.xMax + 8, row.y, 106, row.height), GameLoc.T("붙여넣기", "貼り付け"), GameUi.Card, GameUi.Ink, 16)) PasteRoomCode();
-            if (GameUi.ButtonEx(new Rect(row.xMax - 158, row.y, 158, row.height), GameLoc.T("코드로 참가", "コードで参加"), GameUi.Ink, Color.white, 17, true, 14f, focused: idle && menuFocus == 1)) SubmitRoomCode();
+            if (GameUi.ButtonEx(new Rect(row.xMax - 158, row.y, 158, row.height), GameLoc.T("코드로 참가", "コードで参加"), GameUi.Ink, Color.white, 17, true, 14f, focused: idle && menuFocus == MenuFocusCodeJoin)) SubmitRoomCode();
+        }
+
+        void DrawPadKeyboard()
+        {
+            if (padTextTarget < 0 || padKeyRows == null || padKeyRows.Length == 0) return;
+            GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
+            var r = Panel(800, 160 + padKeyRows.Length * 36);
+            var cIn = GameUi.CardContentRect(r, 8f);
+            string title = padTextTarget == PadTextNickname ? GameLoc.T("닉네임 입력", "ニックネーム入力")
+                : padTextTarget == PadTextCode ? GameLoc.T("참가 코드 입력", "参加コード入力")
+                : GameLoc.T("호스트 IP 입력", "ホストIP入力");
+            GameUi.Text(new Rect(cIn.x, cIn.y, cIn.width, 26f), title, 20, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            string value = PadTextValue;
+            GameUi.Text(new Rect(cIn.x, cIn.y + 28f, cIn.width, 28f),
+                value.Length == 0 ? GameLoc.T("빈 칸", "空欄") : value, 22,
+                value.Length == 0 ? GameUi.Muted : GameUi.Ink, true, TextAnchor.MiddleCenter);
+            int cols = 1;
+            foreach (var row in padKeyRows) cols = Mathf.Max(cols, row.Length);
+            const float cellH = 30f, gap = 6f;
+            float cellW = (cIn.width - (cols - 1) * gap) / cols;
+            float y = cIn.y + 60f;
+            for (int ri = 0; ri < padKeyRows.Length; ri++)
+            {
+                bool actionRow = ri == padKeyRows.Length - 1;
+                float w = actionRow ? (cIn.width - 2 * gap) / 3f : cellW;
+                for (int ci = 0; ci < padKeyRows[ri].Length; ci++)
+                {
+                    string key = padKeyRows[ri][ci];
+                    bool focused = ri == padKeyRow && ci == padKeyCol;
+                    if (GameUi.ButtonEx(new Rect(cIn.x + ci * (w + gap), y, w, cellH), PadKeyLabel(key),
+                        focused ? GameUi.Sun : GameUi.Card, GameUi.Ink, 16, true, 10f, focused: focused))
+                        ActivatePadKey(key);
+                }
+                y += cellH + gap;
+            }
+            GameUi.Text(new Rect(cIn.x, y + 2f, cIn.width, 20f),
+                GameLoc.T("스틱·방향키: 이동 · A/Enter: 선택 · B/Esc: 닫기", "スティック·方向キー: 移動 · A/Enter: 選択 · B/Esc: 閉じる"),
+                13, GameUi.Muted, true, TextAnchor.MiddleCenter);
         }
 
         float resultsShownAt = -99f;
@@ -2436,7 +2623,9 @@ namespace KartUnity.Online
             // Nickname row
             float yn = y + 58f;
             GameUi.Text(new Rect(x + 4f, yn, 68f, 38f), GameLoc.T("닉네임", "ニックネーム"), 15, GameUi.Ink, true);
-            string typed = Field(new Rect(x + 76f, yn, w - 76f, 38f), playerName, 16);
+            var nameR = new Rect(x + 76f, yn, w - 76f, 38f);
+            string typed = Field(nameR, playerName, 16);
+            if (idle && menuFocus == MenuFocusNickname) GameUi.Outline(nameR, GameUi.SunDeep, 3f, 10f);
             if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); PlayerPrefs.Save(); }   // flush now: a forced quit loses unsaved prefs (normal exit persists them)
 
             // Card 1: Internet Multiplayer (Relay Join Code) with IconGlobe!
@@ -2445,7 +2634,7 @@ namespace KartUnity.Online
             GameUi.Outline(netCard, GameUi.CardBorder, 1.5f, 16f);
             if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(netCard.x + 14f, netCard.y + 10f, 30f, 30f), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(netCard.x + 50f, netCard.y + 12f, netCard.width - 64f, 26f), GameLoc.T("인터넷 멀티플레이  ·  코드만 입력하면 방장 코스로 참가합니다", "インターネット対戦  ·  コード入力でホストのコースに参加"), 15, GameUi.Ink, true);
-            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), GameLoc.T("새 온라인 방 만들기   ›", "新しいオンラインルームを作成   ›"), GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle && menuFocus == 0)) { KartAudio.PlayUiStart(); HostOnline(); }
+            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), GameLoc.T("새 온라인 방 만들기   ›", "新しいオンラインルームを作成   ›"), GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle && menuFocus == MenuFocusHostOnline)) { KartAudio.PlayUiStart(); HostOnline(); }
             float rowW = netCard.width - 28f;
             DrawJoinCode(new Rect(netCard.x + 14f, netCard.y + 100f, rowW, 40f), idle);
 
@@ -2455,11 +2644,12 @@ namespace KartUnity.Online
             GameUi.Outline(lanCard, GameUi.CardBorder, 1.5f, 16f);
             if (GameUi.IconPhone) GUI.DrawTexture(new Rect(lanCard.x + 14f, lanCard.y + 10f, 28f, 28f), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(lanCard.x + 48f, lanCard.y + 11f, lanCard.width - 62f, 24f), GameLoc.T($"같은 와이파이 LAN   ·   내 IP: {Course03PhonePad.LanAddress()}", $"同じWi-Fi LAN   ·   自分のIP: {Course03PhonePad.LanAddress()}"), 14, GameUi.Ink, true);
-            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 2)) { KartAudio.PlayUiClick(); HostLan(); }
+            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == MenuFocusLanHost)) { KartAudio.PlayUiClick(); HostLan(); }
             var ipR = new Rect(lanCard.x + 184f, lanCard.y + 46f, rowW - 332f, 40f);
             ipInput = Field(ipR, ipInput, 32);   // room for a pasted host:port (JoinLan parses the port)
+            if (idle && menuFocus == MenuFocusIp) GameUi.Outline(ipR, GameUi.SunDeep, 3f, 10f);
             if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), GameLoc.T("호스트 IP 입력 (예: 192.168.0.10)", "ホストIPを入力 (例: 192.168.0.10)"), 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
-            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 3)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
+            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == MenuFocusIpJoin)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
             GUI.enabled = true;
 
             if (!string.IsNullOrEmpty(Status) && idle)
@@ -2469,7 +2659,9 @@ namespace KartUnity.Online
                 GameUi.Outline(stR, GameUi.Coral, 1.4f, 12f);
                 GameUi.Text(new Rect(stR.x + 14f, stR.y, stR.width - 28f, stR.height), Status, 13, new Color(.75f, .24f, .20f), true);
             }
-            if (GameUi.ButtonEx(new Rect(x, cIn.yMax - 44f, 180f, 44f), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 15, true, 22f, focused: idle && menuFocus == 4)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            if (GameUi.ButtonEx(new Rect(x, cIn.yMax - 44f, 180f, 44f), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 15, true, 22f, focused: idle && menuFocus == MenuFocusBack)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+
+            DrawPadKeyboard();
 
             // Dedicated Animated Storybook Connecting / Matchmaking Overlay!
             if (State == Phase.Connecting || Flag("-kart-online-connect")) DrawConnectingOverlay();
