@@ -376,23 +376,11 @@ namespace KartUnity.Courses
             if (stallRemaining > 0f) { stallRemaining = Mathf.Max(0f, stallRemaining - dt); throttle = 0f; }
             if (Slowed) steer *= .71f;
             if (Spinning) { throttle = 0f; steer = 0f; }
+            steer = KeyTurn(steer, input.digitalSteer, dt);
 
-            // Item button: use on press (or speed up the final stretch of Slot 1's roulette when tapped by a human).
-            if (input.item && !itemWasHeld)
-            {
-                if (Rolling && CurrentItem == Course03Item.None && humanInput && rollRemaining < RollDuration * 0.55f)
-                    rollRemaining = 0.01f;
-                else
-                    UseItem();
-            }
+            // Item button: AdvanceItem uses the press now, or buffers a press made just before Slot 1's roulette locks.
+            AdvanceItem(input.item && !itemWasHeld, dt);
             itemWasHeld = input.item;
-            if (rollRemaining > 0f && (rollRemaining -= dt) <= 0f)
-            {
-                CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
-                dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
-                pendingItem = Course03Item.None;
-                OnSlotLocked(1, CurrentItem);
-            }
             if (reserveRollRemaining > 0f && (reserveRollRemaining -= dt) <= 0f)
             {
                 ReserveItem = pendingReserveItem != Course03Item.None ? pendingReserveItem : OfflineRoll();
@@ -443,12 +431,7 @@ namespace KartUnity.Courses
                 if (!Boosting) power *= current ? 1.28f : .75f;
             }
             if (Clouded && !Rocket) cap *= .65f;
-            float target = throttle > 0f ? cap * throttle : throttle < 0f ? -4.5f : 0f;
-            float accel = throttle < 0f && Speed > 0f ? 24f : throttle != 0f ? power : 5f;
-            if (Boosting && throttle >= 0f && (!Clouded || Rocket)) { target = cap; accel = 16f; }
-            if (Clouded && Speed > cap) accel = Mathf.Max(accel, 14f);
-            if (Spinning) { target = 0f; accel = 14f; }
-            Speed = Mathf.MoveTowards(Speed, target, accel * dt);
+            float moveSpeed = Accelerate(throttle, input.stopOnly, cap, power, dt);
 
             if (Drifting)
             {
@@ -462,7 +445,7 @@ namespace KartUnity.Courses
             else heading += steer * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
 
             Vector3 direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
-            stepVelocity = direction * Speed + bumpVelocity;       // what other karts see this step (before bumps)
+            stepVelocity = direction * moveSpeed + bumpVelocity;       // what other karts see this step (before bumps)
             Vector3 position = transform.position + stepVelocity * dt;
             if (!frozen) Collide(ref position, direction);
             bumpVelocity *= Mathf.Exp(-4.5f * dt);
