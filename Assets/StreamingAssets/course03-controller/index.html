@@ -46,6 +46,7 @@
   #drift.t3 img { filter: drop-shadow(0 0 12px #ff74d4) drop-shadow(0 0 5px #ff74d4); }
   #lookback { left: max(3vw, env(safe-area-inset-left)); bottom: calc(4 * var(--u)); width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
   #center { left: calc(50% - 44 * var(--u)); bottom: calc(25 * var(--u)); width: calc(12 * var(--u)); height: calc(12 * var(--u)); }   /* above ▶, clear of ◀ and the drift button */
+  #help { left: calc(50% - 3 * var(--u)); top: calc(var(--barB) + 8px); width: calc(6 * var(--u)); height: calc(6 * var(--u)); font-size: calc(3.4 * var(--u)); font-weight: 800; color: var(--ink); background: rgba(255, 246, 230, .9); border-radius: 50%; border: 2px solid var(--ink); }   /* toggles the PC help sheet */
   #left { left: calc(50% - 67 * var(--u)); bottom: calc(6 * var(--u)); width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
   #right { left: calc(50% - 49 * var(--u)); bottom: calc(6 * var(--u)); width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
   #brake { right: calc(max(2vw, env(safe-area-inset-right)) + 27 * var(--u)); bottom: calc(2 * var(--u)); width: calc(38 * var(--u)); height: calc(27 * var(--u)); }
@@ -85,6 +86,7 @@
 <button class="imgbtn" id="drift"><img src="assets/btn_drift.png" alt=""><span class="label">ドリフト</span></button>
 <button class="imgbtn" id="lookback"><img src="assets/btn_lookback.png" alt=""><span class="label">後方確認</span></button>
 <button class="imgbtn" id="center"><img src="assets/btn_reset.png" alt=""><span class="label">中央リセット</span></button>
+<button class="imgbtn" id="help">?</button>
 <button class="imgbtn" id="item"><img id="itemImg" src="assets/btn_item_disabled.png" alt=""><span id="itemReserve" hidden></span><span class="label" id="itemLabel">アイテム</span></button>
 <button class="imgbtn" id="brake"><img src="assets/pedal_brake.png" alt=""><span class="label">ブレーキ</span></button>
 <button class="imgbtn" id="accel"><img src="assets/pedal_accel.png" alt=""><span class="label">アクセル</span></button>
@@ -103,7 +105,7 @@ function buzz(pattern) {
   try { navigator.vibrate(pattern); } catch { /* Optional on mobile browsers. */ }
 }
 const $ = id => document.getElementById(id);
-const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false, center: false };
+const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false, center: false, help: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
 let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', reserveName = '', itemCharges = 0, status = [false, 'connecting'], resetPulse = false, roomFull = false;
 let seatToken = '';
@@ -133,6 +135,7 @@ const releases = [];
 bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift');
 bindHold('item', 'item'); bindHold('lookback', 'lookback'); bindHold('left', 'left'); bindHold('right', 'right');
 bindHold('center', 'center', () => { tiltZero = tiltAngle; dragSteer = 0; resetPulse = true; });   // the centre button also sends the one-shot respawn ("reset") input
+bindHold('help', 'help');   // "?" toggles the PC help sheet (rising edge latched server-side, like item)
 $('invert').addEventListener('click', () => { invert = !invert; localStorage.setItem('c03.invert', invert ? '1' : '0'); $('invert').classList.toggle('on', invert); });
 
 // Tilt: the wheel angle is the roll of the screen about its own normal, from the gravity direction.
@@ -333,7 +336,7 @@ function sendInput(s = steer(), cancel = false) {
   if ((!cancel && (suspended || document.hidden)) || !ws || ws.readyState !== 1 || !slot || releasing) return;
   ws.send(JSON.stringify({ type: 'input', cancel, steer: +s.toFixed(3), digital: held.left !== held.right,
     throttle: held.brake ? -1 : held.accel ? 1 : 0,
-    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, reset: resetPulse,
+    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, help: held.help, reset: resetPulse,
     shk: shake.id, shkG: +shake.peak.toFixed(2), shkX: +shake.x.toFixed(2), shkY: +shake.y.toFixed(2), flick: flicks, flickX: +flickX.toFixed(2),
     seq: ++seq }));
   resetPulse = false;   // respawn is an edge (like the keyboard R key), not a held level
