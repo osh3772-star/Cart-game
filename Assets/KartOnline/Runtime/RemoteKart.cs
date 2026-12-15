@@ -177,7 +177,7 @@ namespace KartUnity.Online
             if (course)
             {
                 float projected = distance + speed * lead;
-                float lift = Mathf.Max(0, position.y - course.SurfaceHeight(distance, lateral) - .015f);
+                float lift = Mathf.Clamp(position.y - course.SurfaceHeight(distance, lateral) - .015f, 0f, 12f);   // match the host height band: never draw a kart kilometres above the road
                 // An approaching kart climbs the slope at its predicted station.
                 // Hold the lip across the last packet interval, then carry the
                 // measured height through the actual jump, glide or drop.

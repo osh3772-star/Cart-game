@@ -1441,6 +1441,18 @@ namespace KartUnity.Online
                         Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: position does not match claimed distance/lateral");
                         return;
                     }
+                    // Height gets the same treatment: an honest kart sits on SurfaceHeight plus at
+                    // most a jump apex (~1.8 m: Rise 1.12 + Kick 4.65 at FallGravity), a glide peak
+                    // (~5.5 m: Ramp .68 + Kick 5.75 at the weakest glide gravity), or a ledge fall
+                    // (~3.015 m, the Adopt bound). The XZ-only check above let a forged y thousands
+                    // of metres up pass, drawing the kart where no bump or ram can reach it while
+                    // its progress advanced normally. The band is generous over every honest case.
+                    float roadY = course.SurfaceHeight(s.distance, s.lateral);
+                    if (s.position.y < roadY - 2f || s.position.y > roadY + 12f)
+                    {
+                        Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: position.y {s.position.y:0.0} outside road height band at claimed distance/lateral");
+                        return;
+                    }
                 }
                 int rawLaps = s.laps;
                 var eff = s;
