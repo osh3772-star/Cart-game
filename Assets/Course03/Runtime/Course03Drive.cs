@@ -272,6 +272,7 @@ namespace KartUnity.Courses
             StopTrick();
             Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; hop = 0f;
             boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
+            behindStart = false;   // a respawn never carries the reversed-across-the-line residue
         }
 
         protected void Update()
