@@ -924,9 +924,9 @@ namespace KartUnity.Online
         {
             if (preparing)
             {
-                // The loading wait must not swallow M / Esc: mute still works, Esc (or Start) exits.
+                // The loading wait must not swallow M / Esc: mute still works, Esc, gamepad B (JB1) or Start exits.
                 if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1) || Input.GetKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
                 if (preparing) TickCourseLoad();
                 return;
             }
@@ -2379,7 +2379,7 @@ namespace KartUnity.Online
                 GameUi.Text(new Rect(100, 388, 1080, 36), progress, 18, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 if (GameUi.Button(new Rect(UiW * .5f - 110f, 438, 220, 44), IsHost ? GameLoc.T("준비 취소", "準備をキャンセル") : GameLoc.T("방 나가기", "ルームを退出"), GameUi.Cream, GameUi.Ink, 16, true, 12f))
                 { KartAudio.PlayUiBack(); CancelCourseLoad(); }
-                GameUi.Text(new Rect(100, 492, 1080, 28), GameLoc.T("Esc 키로도 나갈 수 있어요", "Escキーでも退出できます"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(100, 492, 1080, 28), GameLoc.T("Esc / 패드 B 키로도 나갈 수 있어요", "Esc / パッドBキーでも退出できます"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
                 return;
             }
             if (State == Phase.Racing || State == Phase.Countdown)
