@@ -471,21 +471,30 @@ namespace KartUnity.Online
 
         static string LobbyRules => GameLoc.T("리액션은 휴대폰 컨트롤러 버튼으로, 대기방에서만  ·  쿨타임 1.5초  ·  PC 스피커로 재생", "リアクションはスマホコントローラーのボタンで待機室のみ  ·  クールタイム1.5秒  ·  PCスピーカーから再生");
 
-        // Lobby keyboard focus rows: 0 Start, 1 Exit, 2 Map/Course, 3 Laps, 4 CPU-fill/Keyboard-2P,
-        // then (local only) a driver and a vehicle stepper per occupied seat.
+        // Lobby keyboard focus rows: 0 Start/Ready, 1 Exit, then the host room rows
+        // (2 Map/Course, 3 Laps, 4 CPU-fill/Keyboard-2P), then per-seat kart rows:
+        // driver, vehicle, and paint (paint only while the seat's vehicle is the basic kart).
+        // Online: one seat's rows after the room rows; local: those rows per occupied seat.
+        int OnlineSeatFocusBase() => IsHost ? 5 : 2;
+        bool OnlinePaintRow => localSlot >= 0 && localSlot < Seats && slots[localSlot].vehicle == 0;
+
         int LobbyFocusCount()
         {
-            if (mode == GameMode.Local) return 5 + 2 * Enumerable.Range(0, Seats).Count(i => SeatOf(i).person);
-            if (IsHost) return 5;
-            return localSlot >= 0 ? 2 : 1;
+            if (mode == GameMode.Local) return 5 + Enumerable.Range(0, Seats).Where(i => SeatOf(i).person).Sum(i => 2 + (localVehicle[i] == 0 ? 1 : 0));
+            if (IsHost) return 5 + (localSlot >= 0 ? 2 + (OnlinePaintRow ? 1 : 0) : 0);
+            return localSlot >= 0 ? 2 + 2 + (OnlinePaintRow ? 1 : 0) : 1;
         }
 
-        int LocalSeatFocus(int seat, bool vehicle)
+        int LocalSeatFocus(int seat, bool vehicle) => LocalSeatFocus(seat, vehicle ? 1 : 0);
+
+        // kind: 0 driver, 1 vehicle, 2 paint (paint only for the basic kart, like the dots).
+        int LocalSeatFocus(int seat, int kind)
         {
             if (!SeatOf(seat).person) return -1;
+            if (kind == 2 && localVehicle[seat] != 0) return -1;
             int idx = 5;
-            for (int i = 0; i < seat; i++) if (SeatOf(i).person) idx += 2;
-            return idx + (vehicle ? 1 : 0);
+            for (int i = 0; i < seat; i++) if (SeatOf(i).person) idx += 2 + (localVehicle[i] == 0 ? 1 : 0);
+            return idx + kind;
         }
 
         void CycleLaps(int[] options, int step)
@@ -522,6 +531,40 @@ namespace KartUnity.Online
                         if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); }
                         KartAudio.PlayUiSelect();
                     }
+                    else if (lobbyFocus == LocalSeatFocus(i, 2))
+                    {
+                        var presets = KartRoster.PaintPresets;
+                        int curP = localPaint[i] != 0 ? localPaint[i] : PaintInt(i == 0 ? GameSession.Paint : KartRoster.PaintPresets[i * 2 % KartRoster.PaintPresets.Length]);
+                        int cur = 0;
+                        for (int p = 0; p < presets.Length; p++) if (PaintInt(presets[p]) == curP) { cur = p; break; }
+                        var c = presets[(cur + step + presets.Length) % presets.Length];
+                        localPaint[i] = PaintInt(c);
+                        if (i == 0) { GameSession.Paint = c; GameSession.Save(); }
+                        KartAudio.PlayUiClick();
+                    }
+                }
+                return;
+            }
+            // Online kart customizer rows (driver / vehicle / paint) for host and client alike.
+            int seatBase = OnlineSeatFocusBase();
+            if (localSlot >= 0 && lobbyFocus >= seatBase)
+            {
+                var me = slots[localSlot];
+                if (lobbyFocus == seatBase)
+                {
+                    int nd = KartRoster.DriverNames.Length;
+                    int next = ((me.driver + step) % nd + nd) % nd;
+                    RequestOnlineKartChange(me.driver + step, me.vehicle, me.paint);
+                    KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(next, "idle", 1, 0.35f);
+                }
+                else if (lobbyFocus == seatBase + 1) { RequestOnlineKartChange(me.driver, me.vehicle + step, me.paint); KartAudio.PlayUiSelect(); }
+                else if (lobbyFocus == seatBase + 2 && me.vehicle == 0)
+                {
+                    var presets = KartRoster.PaintPresets;
+                    int cur = 0;
+                    for (int p = 0; p < presets.Length; p++) if (PaintInt(presets[p]) == me.paint) { cur = p; break; }
+                    RequestOnlineKartChange(me.driver, me.vehicle, PaintInt(presets[(cur + step + presets.Length) % presets.Length]));
+                    KartAudio.PlayUiClick();
                 }
                 return;
             }
@@ -587,6 +630,7 @@ namespace KartUnity.Online
                             KartAudio.PlayUiClick();
                         }
                     }
+                    if (lobbyFocus == LocalSeatFocus(i, 2)) GameUi.Outline(new Rect(sx0 - 2, y + 74, rowW + 4, 24), GameUi.Cocoa, 2.6f, 7f);
                 }
                 else GameUi.Text(new Rect(cx, y + 76, cw, 22), GameLoc.T("기본 카트에서 색상 변경", "ベーシックカートで色変更"), 11, GameUi.Muted, false, TextAnchor.MiddleCenter);
             }
@@ -699,9 +743,11 @@ namespace KartUnity.Online
                         if (!on) { RequestOnlineKartChange(d, myVeh, myPaint); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(d, "idle", 1, 0.35f); }
                     }
                 }
+                if (lobbyFocus == OnlineSeatFocusBase()) GameUi.Outline(new Rect(cuIn.x + 4, cuIn.y + 23, gridW, 52), GameUi.Cocoa, 2.6f, 12f);
 
                 if (Stepper(new Rect(cuIn.x + 4, cuIn.y + 81, 214, 30), KartRoster.VehicleNames[myVeh], out int dv))
                 { RequestOnlineKartChange(myDriver, myVeh + dv, myPaint); KartAudio.PlayUiSelect(); }
+                if (lobbyFocus == OnlineSeatFocusBase() + 1) GameUi.Outline(new Rect(cuIn.x + 4, cuIn.y + 81, 214, 30), GameUi.Cocoa, 2.6f, 10f);
 
                 // Paint swatches when Basic Kart
                 if (myVeh == 0)
@@ -715,6 +761,7 @@ namespace KartUnity.Online
                         GameUi.Fill(pr, KartRoster.PaintPresets[p], 6f);
                         if (GUI.Button(pr, GUIContent.none, GUIStyle.none)) { RequestOnlineKartChange(myDriver, myVeh, rgb); KartAudio.PlayUiClick(); }
                     }
+                    if (lobbyFocus == OnlineSeatFocusBase() + 2) GameUi.Outline(new Rect(cuIn.x + 274, cuIn.y + 82, 218, 28), GameUi.Cocoa, 2.6f, 7f);
                 }
                 else GameUi.Text(new Rect(cuIn.x + 228, cuIn.y + 81, 260, 30), GameLoc.T("기본 카트에서 색상 변경 가능", "ベーシックカートで色変更可能"), 12, GameUi.Muted, false, TextAnchor.MiddleLeft);
 
