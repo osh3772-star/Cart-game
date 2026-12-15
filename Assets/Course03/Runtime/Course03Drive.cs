@@ -181,7 +181,7 @@ namespace KartUnity.Courses
         Quaternion[] wheelRest, steeringRest;
         Quaternion helmRest, bodyRest;
         Vector3 bodyRestPos;
-        System.Random dice = new System.Random(3);
+        System.Random dice = new System.Random(System.Guid.NewGuid().GetHashCode());
         float stateSent;
         Transform rocketProp, cloudProp;
 
@@ -234,7 +234,7 @@ namespace KartUnity.Courses
             CurrentItem = Course03Item.None; ReserveItem = Course03Item.None;
             pendingItem = Course03Item.None; pendingReserveItem = Course03Item.None;
             lastGrantedItem = Course03Item.None;
-            rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
+            rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(System.Guid.NewGuid().GetHashCode());
             pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
             slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = diegeticLockTime = -99f;
             diegeticItem = Course03Item.None; wrongWaySeconds = wrongWayGrace = 0f;
