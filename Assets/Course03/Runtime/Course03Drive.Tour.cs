@@ -111,6 +111,19 @@ namespace KartUnity.Courses
                     driftCharge=hop=0;
                 }
             }
+            // Jump height is discontinuous at the lip (Rise at/below it, 0 beyond). Crossing it
+            // backward must not snap the kart by Rise in one step.
+            bool reverseLip=prev>jump.Lip && Distance<=jump.Lip;
+            if(flight==0 && reverseLip && jump.Height(jump.Lip,Lateral)>.24f)
+            {
+                // Grounded kart reaching the lip's vertical back face: stop at the face (like the
+                // ledge guard) instead of popping up onto the ramp top.
+                Distance=prev;
+                Lateral=Vector3.Dot(transform.position-course.Sample(Distance),Vector3.Cross(Vector3.up,course.Forward(Distance)).normalized);
+                position=transform.position;
+                Speed=0f;
+                return;
+            }
             else if(flight>0) flight+=dt;
             if(flight>0)
             {

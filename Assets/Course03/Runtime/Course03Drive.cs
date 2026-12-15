@@ -38,6 +38,7 @@ namespace KartUnity.Courses
         [System.NonSerialized] public string slotLabel;      // split screen: "P2" tag in the slot's view
         [System.NonSerialized] public bool steerAssist;      // tests only: autopilot steers, the phone gives throttle and buttons
         public bool showHud = true;
+        [System.NonSerialized] public bool helpKeyOwner = true;   // global F1/pad-L3 help keys toggle only the primary local kart (OnlineRace clears this on every other kart; per-slot phone/button toggles are unaffected)
         public System.Func<Course03Drive, KartSlotInput> autopilot;
         [System.NonSerialized] public bool frozen;           // before the start: wheels locked, no throttle
         [System.NonSerialized] public string raceBanner;     // extra HUD line from the race (position, countdown)
@@ -269,19 +270,25 @@ namespace KartUnity.Courses
             var input = humanInput ? Course03Controls.ReadLocal(keys) : autopilot != null ? autopilot(this) : default;
             bool driftEdge = false, itemEdge = false;
             KartSlotInput fromPhone = default;
+            // Count phone item taps before ReadDrivingFrame snapshots (and zeroes) them:
+            // the frame API collapses several taps into one edge, so the first tap rides
+            // input.item below and the rest join the phoneItemPresses buffer (W14-2).
+            int phoneTaps = humanInput && phone ? phone.ConsumeItemPresses(slot) : 0;
             PhoneDriving = humanInput && phone && phone.ReadDrivingFrame(slot, out fromPhone, out driftEdge, out itemEdge);
             if (PhoneDriving)
             {
                 input = KartSlotInput.Merge(input, fromPhone);
                 input.drift |= driftEdge;
-                input.item |= itemEdge;
+                input.item |= itemEdge || phoneTaps > 0;
                 // Release and press can both arrive between render frames.
-                if (itemEdge) itemWasHeld = false;
+                if (itemEdge || phoneTaps > 0) itemWasHeld = false;
                 if (driftEdge) driftWasHeld = false;
+                if (phoneTaps > 1) phoneItemPresses += phoneTaps - 1;   // extra taps in the same frame ride the buffer (W14-2); the first rides input.item above
                 // A shake (strong enough) or a swipe up on the phone is a trick input; taken even while frozen so it
                 // cannot fire later.
                 if (phone.TakeTrickGesture(slot, shakeThreshold, out var flick) && !frozen) TriggerJumpTrick(flick);
             }
+            if (humanInput && helpKeyOwner && Input.GetKeyDown(KeyCode.JoystickButton10)) ToggleManualHelp();   // pad L3 opens the help sheet, like F1 — pad Back stays the respawn key, so the two must not share a button; primary local kart only (W18-2)
             if (steerAssist && humanInput && autopilot != null) { input.steer = autopilot(this).steer; input.digitalSteer = false; }
             if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
             SelectDevice(input);
@@ -361,7 +368,11 @@ namespace KartUnity.Courses
             if (Slowed) steer *= .71f;
             if (Spinning) { throttle = 0f; steer = 0f; }
 
-            AdvanceItem(input.item && !itemWasHeld, dt);
+            // Item button: AdvanceItem uses the press now, or stops Slot 1's roulette at once and uses the locked item.
+            // A phone tap joins the same press edge and buffer as keyboard/gamepad.
+            bool itemPressed = (input.item && !itemWasHeld) || phoneItemPresses > 0;
+            if (phoneItemPresses > 0) phoneItemPresses--;
+            AdvanceItem(itemPressed, dt);
             itemWasHeld = input.item;
             if (reserveRollRemaining > 0f && (reserveRollRemaining -= dt) <= 0f)
             {
@@ -383,9 +394,9 @@ namespace KartUnity.Courses
             {
                 Drifting = true; driftDir = steer > 0 ? 1 : -1; driftCharge = 0f;
             }
-            if (Drifting && (!input.drift || Speed < 6f || Spinning))
+            if (Drifting && (!input.drift || Speed < 6f || Spinning || Airborne))
             {
-                int tier = input.drift || Spinning ? 0 : DriftTier;   // only a clean release pays out
+                int tier = input.drift || Spinning || frozen || Airborne ? 0 : DriftTier;   // only a clean release pays out; a frozen (paused) forced release must not, and going airborne (jump/glide/ledge) ends the drift unpaid
                 Drifting = false;
                 if (tier > 0)
                 {
@@ -563,14 +574,17 @@ namespace KartUnity.Courses
                     bool landed = TakeHit(Course03Hit.Honey);
                     items.net?.ReportHoneyHit(this, puddle, !landed);
                 }
-                if (!frozen && !Protected)
+            }   // close if (items && !Airborne): pods and honey stay grounded; the balloon below applies mid-air too (W13-1)
+            // A homing balloon closes on the kart's actual position, so its proximity
+            // hit applies mid-air too (pods and honey stay grounded above). A hit taken
+            // while airborne spins the kart, and Trick() then pays no landing boost.
+            if (items && !frozen && !Protected)
+            {
+                int balloon = items.HitBalloon(raceSlot, position);
+                if (balloon >= 0)
                 {
-                    int balloon = items.HitBalloon(raceSlot, position);
-                    if (balloon >= 0)
-                    {
-                        TakeHit(Course03Hit.Balloon);
-                        items.net?.ReportBalloonHit(this, balloon);
-                    }
+                    TakeHit(Course03Hit.Balloon);
+                    items.net?.ReportBalloonHit(this, balloon);
                 }
             }
             StepSpin(dt);
@@ -1238,8 +1252,11 @@ namespace KartUnity.Courses
                 if (previous > .85f * course.Length && current < .15f * course.Length)
                 {
                     behindStart = false;
-                    if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
-                    Timer = 0f; LapStarted = true; NextCheckpoint = 1;
+                    if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); Timer = 0f; NextCheckpoint = 1; }
+                    else if (!LapStarted) { Timer = 0f; LapStarted = true; NextCheckpoint = 1; }
+                    // Re-crossing the line without completing the final checkpoint (e.g.
+                    // reversing back across it and forward again) is not a lap: Timer and
+                    // NextCheckpoint carry on, so no driven time is silently discarded.
                     return;
                 }
                 // Reversing across the start line wraps the station to the end of the lap;

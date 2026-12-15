@@ -46,6 +46,7 @@
   #drift.t3 img { filter: drop-shadow(0 0 12px #ff74d4) drop-shadow(0 0 5px #ff74d4); }
   #lookback { left: max(3vw, env(safe-area-inset-left)); bottom: calc(4 * var(--u)); width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
   #center { left: calc(50% - 44 * var(--u)); bottom: calc(25 * var(--u)); width: calc(12 * var(--u)); height: calc(12 * var(--u)); }   /* above ▶, clear of ◀ and the drift button */
+  #help { left: calc(50% - 3 * var(--u)); top: calc(var(--barB) + 8px); width: calc(6 * var(--u)); height: calc(6 * var(--u)); font-size: calc(3.4 * var(--u)); font-weight: 800; color: var(--ink); background: rgba(255, 246, 230, .9); border-radius: 50%; border: 2px solid var(--ink); }   /* toggles the PC help sheet */
   #left { left: calc(50% - 67 * var(--u)); bottom: calc(6 * var(--u)); width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
   #right { left: calc(50% - 49 * var(--u)); bottom: calc(6 * var(--u)); width: calc(17 * var(--u)); height: calc(17 * var(--u)); }
   #brake { right: calc(max(2vw, env(safe-area-inset-right)) + 27 * var(--u)); bottom: calc(2 * var(--u)); width: calc(38 * var(--u)); height: calc(27 * var(--u)); }
@@ -63,6 +64,11 @@
   #turn { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; text-align: center;
     background: rgba(255, 246, 230, .96); font-size: 20px; font-weight: 700; }
   @media (orientation: portrait) { #turn { display: flex; } }
+  #full { position: fixed; inset: 0; z-index: 11; display: none; align-items: center; justify-content: center; text-align: center;
+    background: rgba(255, 246, 230, .97); }
+  #full.show { display: flex; }
+  #full .box { max-width: 32em; padding: 0 20px; font-weight: 700; }
+  #full a { display: inline-block; margin-top: 14px; padding: 10px 22px; border-radius: 12px; background: #9fd8bf; color: #6B4A3A; text-decoration: none; }
 </style>
 </head>
 <body>
@@ -80,10 +86,12 @@
 <button class="imgbtn" id="drift"><img src="assets/btn_drift.png" alt=""><span class="label">ドリフト</span></button>
 <button class="imgbtn" id="lookback"><img src="assets/btn_lookback.png" alt=""><span class="label">後方確認</span></button>
 <button class="imgbtn" id="center"><img src="assets/btn_reset.png" alt=""><span class="label">中央リセット</span></button>
+<button class="imgbtn" id="help">?</button>
 <button class="imgbtn" id="item"><img id="itemImg" src="assets/btn_item_disabled.png" alt=""><span id="itemReserve" hidden></span><span class="label" id="itemLabel">アイテム</span></button>
 <button class="imgbtn" id="brake"><img src="assets/pedal_brake.png" alt=""><span class="label">ブレーキ</span></button>
 <button class="imgbtn" id="accel"><img src="assets/pedal_accel.png" alt=""><span class="label">アクセル</span></button>
 <div id="turn">スマホを横向きにしてください<br>ハンドルのように傾けると曲がります</div>
+<div id="full"><div class="box"><h1 id="fullTitle"></h1><p id="fullBody"></p><a id="fullRetry" href="/">…</a></div></div>
 
 <script src="lobby.js"></script><!-- Pad: page language (ko/ja) and the waiting-room buttons -->
 <script>
@@ -97,9 +105,9 @@ function buzz(pattern) {
   try { navigator.vibrate(pattern); } catch { /* Optional on mobile browsers. */ }
 }
 const $ = id => document.getElementById(id);
-const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false, center: false };
+const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false, center: false, help: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
-let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', reserveName = '', itemCharges = 0, status = [false, 'connecting'], resetPulse = false;
+let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', reserveName = '', itemCharges = 0, status = [false, 'connecting'], resetPulse = false, roomFull = false;
 let seatToken = '';
 try { seatToken = localStorage.getItem('c03.seat') || ''; } catch (e) { seatToken = ''; }
 $('invert').classList.toggle('on', invert);
@@ -127,6 +135,7 @@ const releases = [];
 bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift');
 bindHold('item', 'item'); bindHold('lookback', 'lookback'); bindHold('left', 'left'); bindHold('right', 'right');
 bindHold('center', 'center', () => { tiltZero = tiltAngle; dragSteer = 0; resetPulse = true; });   // the centre button also sends the one-shot respawn ("reset") input
+bindHold('help', 'help');   // "?" toggles the PC help sheet (rising edge latched server-side, like item)
 $('invert').addEventListener('click', () => { invert = !invert; localStorage.setItem('c03.invert', invert ? '1' : '0'); $('invert').classList.toggle('on', invert); });
 
 // Tilt: the wheel angle is the roll of the screen about its own normal, from the gravity direction.
@@ -256,12 +265,22 @@ function steer() {
 }
 
 function connect() {
+  if (roomFull) return;   // the full-seat notice owns the screen; its retry link / auto-reload retries
   setStatus(false, 'connecting');
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (seatToken ? '?seat=' + encodeURIComponent(seatToken) : ''));
   ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'controller', ui: 'course03-v2', seat: seatToken }));
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'welcome') { slot = m.slot; if (m.seat) { seatToken = m.seat; try { localStorage.setItem('c03.seat', m.seat); } catch (e) { } } setStatus(true, 'connected', slot); sendInput(); }
+    if (m.type === 'full') {
+      roomFull = true;
+      $('fullTitle').textContent = m.title || Pad.t('fullTitle');
+      $('fullBody').textContent = m.body || Pad.t('fullBody');
+      const a = $('fullRetry'); a.textContent = m.retryLabel || Pad.t('retry'); a.href = m.retry || '/';
+      $('full').classList.add('show');
+      setTimeout(() => { if (roomFull) location.reload(); }, 5000);   // keep retrying for a freed seat, notice stays visible between tries
+      return;
+    }
+    if (m.type === 'welcome') { slot = m.slot; if (m.seat) { seatToken = m.seat; try { localStorage.setItem('c03.seat', m.seat); } catch (e) { } } setStatus(true, 'connected', slot); resetPulse = false; /* drop taps made while disconnected */ sendInput(); }
     if (m.type === 'pulse') {
       const ms = Math.min(75, Math.max(0, m.ms | 0));
       if (ms && !suspended && !document.hidden) buzz(m.echo ? [ms, 32, Math.ceil(ms * .62)] : ms);
@@ -288,7 +307,7 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { slot = 0; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
+  ws.onclose = () => { if (roomFull) return; slot = 0; resetPulse = false; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
   ws.onerror = () => ws.close();
 }
 function setStatus(on, key, n) { status = [on, key, n]; $('dot').classList.toggle('on', on); $('status').textContent = Pad.t(key, n); }
@@ -317,7 +336,7 @@ function sendInput(s = steer(), cancel = false) {
   if ((!cancel && (suspended || document.hidden)) || !ws || ws.readyState !== 1 || !slot || releasing) return;
   ws.send(JSON.stringify({ type: 'input', cancel, steer: +s.toFixed(3), digital: held.left !== held.right,
     throttle: held.brake ? -1 : held.accel ? 1 : 0,
-    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, reset: resetPulse,
+    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, help: held.help, reset: resetPulse,
     shk: shake.id, shkG: +shake.peak.toFixed(2), shkX: +shake.x.toFixed(2), shkY: +shake.y.toFixed(2), flick: flicks, flickX: +flickX.toFixed(2),
     seq: ++seq }));
   resetPulse = false;   // respawn is an edge (like the keyboard R key), not a held level

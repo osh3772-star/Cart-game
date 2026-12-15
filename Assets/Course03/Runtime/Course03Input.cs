@@ -45,7 +45,9 @@ namespace KartUnity.Courses
 
     public static class Course03Controls
     {
-        static bool fallbackPadActive, fallbackBackLatch;   // legacy fallback Back latch (see ReadLocal)
+        static bool fallbackBackLatch, fallbackDriftLatch, fallbackItemLatch, fallbackLookLatch, fallbackGasLatch, fallbackBrakeLatch;   // legacy fallback held-at-(re)connect latches (see ReadLocal)
+        static bool fallbackFocusLost;   // set while unfocused so the return frame re-primes the latches like a reconnect
+        static string fallbackPadSignature;   // joystick-name set seen on the last fallback frame; a change means a pad (dis)connected
 
         public static KartSlotInput ReadLocal() => ReadLocal(KeyScheme.All);
 
@@ -95,21 +97,43 @@ namespace KartUnity.Courses
             {
                 // Horizontal combines A/D and arrows, so read the stick-only
                 // axis here. Do not send the second player's keys to P1.
-                pad.Pedals(Input.GetKey(KeyCode.JoystickButton0) ? 1 : 0,
-                    Input.GetKey(KeyCode.JoystickButton1) || Input.GetKey(KeyCode.JoystickButton2) ? 1 : 0);
-                pad.steer = KartGamepad.Steering(new Vector2(Input.GetAxisRaw("KartStickX"), 0));
-                pad.drift = Input.GetKey(KeyCode.JoystickButton5);
-                pad.item = Input.GetKey(KeyCode.JoystickButton4);
-                pad.lookback = Input.GetKey(KeyCode.JoystickButton3);
-                // Back through the fallback gets the same held-at-(re)connect latch as the
-                // main path: prime it on entry (scan gate / reconnect), fire only on a fresh
-                // press after a release, so holding Back across a reconnect cannot respawn.
+                bool gasBtn = Input.GetKey(KeyCode.JoystickButton0);
+                bool brakeBtn = Input.GetKey(KeyCode.JoystickButton1) || Input.GetKey(KeyCode.JoystickButton2);
+                bool driftBtn = Input.GetKey(KeyCode.JoystickButton5);
+                bool itemBtn = Input.GetKey(KeyCode.JoystickButton4);
+                bool lookBtn = Input.GetKey(KeyCode.JoystickButton3);
                 bool backNow = Input.GetKey(KeyCode.JoystickButton6);
-                if (!fallbackPadActive) { fallbackPadActive = true; fallbackBackLatch = backNow; }
+                // Held-at-(re)connect prime, mirroring KartGamepad: while disconnected every
+                // read is false so the latches clear, and the joystick-name set changes on
+                // (re)connect. That frame re-primes every latch from the buttons held right
+                // now, so a button held through a reconnect stays suppressed until released
+                // instead of firing reset/item/drift/pedals as fresh input. The old
+                // entry-only prime never re-ran on this path (TryRead never succeeds here,
+                // so the entry flag stayed set for the whole session).
+                // Focus return primes the same latches: input reads false while unfocused, so a
+                // button held across the focus loss would otherwise clear its latch and fire as a
+                // fresh press (JB6 respawn) on the first focused frame.
+                if (!Application.isFocused && !Application.isBatchMode) fallbackFocusLost = true;
+                bool refocused = fallbackFocusLost && (Application.isFocused || Application.isBatchMode);
+                if (refocused) fallbackFocusLost = false;
+                string signature = string.Join("|", Input.GetJoystickNames() ?? new string[0]);
+                if (refocused || fallbackPadSignature == null || signature != fallbackPadSignature)
+                {
+                    fallbackPadSignature = signature;
+                    fallbackBackLatch = backNow; fallbackDriftLatch = driftBtn; fallbackItemLatch = itemBtn;
+                    fallbackLookLatch = lookBtn; fallbackGasLatch = gasBtn; fallbackBrakeLatch = brakeBtn;
+                }
+                pad.Pedals(gasBtn && !fallbackGasLatch ? 1 : 0, brakeBtn && !fallbackBrakeLatch ? 1 : 0);
+                if (!gasBtn) fallbackGasLatch = false;
+                if (!brakeBtn) fallbackBrakeLatch = false;
+                pad.steer = KartGamepad.Steering(new Vector2(Input.GetAxisRaw("KartStickX"), 0));
+                pad.drift = driftBtn && !fallbackDriftLatch; if (!driftBtn) fallbackDriftLatch = false;
+                pad.item = itemBtn && !fallbackItemLatch; if (!itemBtn) fallbackItemLatch = false;
+                pad.lookback = lookBtn && !fallbackLookLatch; if (!lookBtn) fallbackLookLatch = false;
                 pad.reset = Input.GetKeyDown(KeyCode.JoystickButton6) && !fallbackBackLatch;
                 fallbackBackLatch = backNow;
             }
-            else fallbackPadActive = false;
+            else fallbackPadSignature = null;   // the XInput path owns the pad now: the next fallback entry re-primes
             return KartSlotInput.Merge(input, pad);
 #else
             return input;

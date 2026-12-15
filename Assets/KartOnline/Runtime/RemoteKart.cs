@@ -195,8 +195,14 @@ namespace KartUnity.Online
             // Interpolate progress, never Euler angles across a 360-degree wrap.
             if (a.HasFx(KartNetState.FxTrick) == b.HasFx(KartNetState.FxTrick) && b.posePhase >= a.posePhase)
                 shown.posePhase = (byte)Mathf.RoundToInt(Mathf.Lerp(a.posePhase, b.posePhase, k));
-            Apply(Present(Vector3.Lerp(a.position, b.position, k), heading, speed, Mathf.Lerp(a.distance, b.distance, Mathf.Abs(b.distance - a.distance) < 50f ? k : 0f), Mathf.Lerp(a.lateral, b.lateral, k), 0f),
-                heading, shown, dt);
+            // A segment spanning a respawn teleport is a snap, not a slide: past 3 m the
+            // endpoints are discontinuous, so show the nearer one instead of lerping in a
+            // straight line across the infield (Apply's own snap never fires on a sweep).
+            bool snapSeg = Vector3.Distance(a.position, b.position) > 3f;
+            Vector3 pos = snapSeg ? (k < .5f ? a.position : b.position) : Vector3.Lerp(a.position, b.position, k);
+            float shownDist = snapSeg || Mathf.Abs(b.distance - a.distance) >= 50f ? (k < .5f ? a.distance : b.distance) : Mathf.Lerp(a.distance, b.distance, k);
+            float shownLat = snapSeg ? (k < .5f ? a.lateral : b.lateral) : Mathf.Lerp(a.lateral, b.lateral, k);
+            Apply(Present(pos, heading, speed, shownDist, shownLat, 0f), heading, shown, dt);
         }
 
         // The smooth pose is 100 ms old; move it ahead along its heading by that delay (plus any extrapolation) so the kart is
@@ -208,7 +214,7 @@ namespace KartUnity.Online
             if (course)
             {
                 float projected = distance + speed * lead;
-                float lift = Mathf.Max(0, position.y - course.SurfaceHeight(distance, lateral) - .015f);
+                float lift = Mathf.Clamp(position.y - course.SurfaceHeight(distance, lateral) - .015f, 0f, 12f);   // match the host height band: never draw a kart kilometres above the road
                 // An approaching kart climbs the slope at its predicted station.
                 // Hold the lip across the last packet interval, then carry the
                 // measured height through the actual jump, glide or drop.

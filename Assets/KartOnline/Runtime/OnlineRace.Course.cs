@@ -81,6 +81,7 @@ namespace KartUnity.Online
                 r.ReadValueSafe(out int round);
                 r.ReadValueSafe(out string id);
                 if (round != loadRound || id != LobbyCourse) return;
+                if (!slots.Any(s => s.owner == sender)) return;   // seat/Owns validation first, like the other messages: liveness only for a seated peer
                 Heard(sender);
                 loadedPeers.Add(sender);
             });
@@ -121,6 +122,7 @@ namespace KartUnity.Online
 
         void CancelPreparation(string message = null)
         {
+            PrimeUiStick();   // back to the lobby this frame: a stick held tilted through the prep wait must not cross as a fresh edge and jump lobby focus
             preparing = loadRequested = localLoaded = false;
             loadedPeers.Clear();
             GameTransition.Toast(message ?? GameLoc.T("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", "コースの読み込みがタイムアウトしました。やり直してください。"), GameUi.Sun);
@@ -150,6 +152,7 @@ namespace KartUnity.Online
             if (!Net || !Net.IsListening) { Status = GameLoc.T("방과 연결이 끊겼습니다.", "ルームとの接続が切れました。"); return; }
             session = prior.session;
             JoinCode = prior.JoinCode;
+            lanPort = prior.lanPort;   // actual listen port (may have fallen back past a busy 7777); the new scene's serialized default would misdisplay it
             playerName = prior.playerName;
             slots = prior.slots;
             localSlot = prior.localSlot;
@@ -177,6 +180,7 @@ namespace KartUnity.Online
             loadDeadline = prior.loadDeadline;
             loadedPeers.UnionWith(prior.loadedPeers);
             BindRoom();
+            PrimeUiStick();   // room resume in the new scene: a held tilt must not jump lobby focus on the first frame
             Debug.Log("[Room] rebound " + CourseId + " slot=" + localSlot);
         }
 
@@ -194,11 +198,12 @@ namespace KartUnity.Online
                         Status = GameLoc.T("코스를 불러올 수 없습니다. 게임을 업데이트해 주세요.", "コースを読み込めません。ゲームをアップデートしてください。");
                         return;
                     }
+                    if (GameTransition.Busy) { loadRequested = true; return; }   // another fade is running; retry next frame (FadeToScene drops loads while busy)
                     Net.OnClientConnectedCallback -= OnClientConnected;
                     Net.OnClientDisconnectCallback -= OnClientDisconnected;
                     Net.OnTransportFailure -= OnTransportFailure;
                     transferring = this;
-                    SceneManager.LoadScene(target.scene);
+                    GameTransition.FadeToScene(target.scene);   // async loading card with progress, like every other course entry; a synchronous LoadScene froze the last frame
                     enabled = false;
                     return;
                 }

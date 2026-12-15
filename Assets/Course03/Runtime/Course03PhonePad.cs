@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using UnityEngine;
+using KartUnity.Game;
 
 namespace KartUnity.Courses
 {
@@ -48,6 +49,7 @@ namespace KartUnity.Courses
         public string Address { get; private set; }
         public int ActivePort { get; private set; }
         public string Error { get; private set; }
+        public bool PortBusy { get; private set; }   // every candidate port was taken: lobby shows a short localized notice instead of the raw Error text
         public Texture2D Qr { get; private set; }
         public bool Running => listener != null;
 
@@ -61,6 +63,8 @@ namespace KartUnity.Courses
             public bool itemHeld;
             public int resetPresses;
             public bool resetHeld;
+            public int helpPresses;
+            public bool helpHeld;
             // Jump-trick gestures: the phone's shake id with its peak (G) and start direction, and its swipe-up count.
             public int shakeId, shakeTaken, flicks, flicksPending;
             public bool flicksSeen;
@@ -98,6 +102,7 @@ namespace KartUnity.Courses
             if (listener != null) return;
             try
             {
+                PortBusy = false;
                 stopping = false;
                 tlsActive = useTls && LoadCertificate();
                 // Another copy of the game (or anything else) may already hold the port: try the next nine.
@@ -106,7 +111,7 @@ namespace KartUnity.Courses
                     try { listener = new TcpListener(IPAddress.Any, p); listener.Start(); ActivePort = p; }
                     catch (SocketException) { listener = null; }
                 }
-                if (listener == null) throw new Exception($"ports {port}-{port + 9} are all in use");
+                if (listener == null) { PortBusy = true; throw new Exception(GameLoc.T($"포트 {port}~{port + 9} 사용 중", $"ポート {port}〜{port + 9} 使用中")); }
                 acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "course03 phone pad" };
                 acceptThread.Start();
                 Address = $"{(tlsActive ? "https" : "http")}://{LanAddress()}:{ActivePort}/";
@@ -240,6 +245,12 @@ namespace KartUnity.Courses
         public int ConsumeItemPresses(int slot)
         {
             lock (gate) { int n = slots[slot].itemPresses; slots[slot].itemPresses = 0; return n; }
+        }
+
+        // Help-sheet taps since the last call (the controller page's "?" button, rising edges like item presses).
+        public int ConsumeHelpPresses(int slot)
+        {
+            lock (gate) { int n = slots[slot].helpPresses; slots[slot].helpPresses = 0; return n; }
         }
 
         public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost, string reserve = "", int charges = 0)
@@ -395,14 +406,24 @@ namespace KartUnity.Courses
                     slot = Claim(out connection, seatToken);
                     if (slot == 0)
                     {
-                        // Localized full-slot page with a retry path (auto-refresh keeps the seat
-                        // token, so a freed slot is claimed without rescanning the QR code).
+                        // Browsers discard a 503 body on a failed WebSocket upgrade (the page never
+                        // navigates), so the old full-slot HTML page was unreachable. Complete the
+                        // handshake and deliver the same localized notice as a WebSocket message
+                        // the controller page shows, with its retry link (seat token kept, so a
+                        // freed slot is claimed without rescanning the QR code).
                         string retry = seatToken != null ? "/?seat=" + Uri.EscapeDataString(seatToken) : "/";
-                        string title = KartUnity.Game.GameLoc.T("자리가 가득 찼습니다", "席が満席です");
-                        string body = KartUnity.Game.GameLoc.T("네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.", "コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。");
-                        string retryLabel = KartUnity.Game.GameLoc.T("다시 시도", "再試行");
-                        string html = "<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5;url=" + retry + "\"><title>" + title + "</title></head><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\"><h1>" + title + "</h1><p>" + body + "</p><p><a href=\"" + retry + "\">" + retryLabel + "</a></p></body></html>";
-                        WriteHttp(stream, "503 Service Unavailable", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
+                        string msg = "{\"type\":\"full\",\"title\":\"" + JsonEsc(KartUnity.Game.GameLoc.T("자리가 가득 찼습니다", "席が満席です"))
+                            + "\",\"body\":\"" + JsonEsc(KartUnity.Game.GameLoc.T("네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.", "コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。"))
+                            + "\",\"retryLabel\":\"" + JsonEsc(KartUnity.Game.GameLoc.T("다시 시도", "再試行"))
+                            + "\",\"retry\":\"" + JsonEsc(retry) + "\"}";
+                        try
+                        {
+                            Handshake(stream, headers["Sec-WebSocket-Key"]);
+                            SendText(stream, msg);
+                            SendFrame(stream, 8, new byte[] { 0x03, 0xF5 });   // 1013 try again later
+                            stream.Flush();
+                        }
+                        catch { }
                         return;
                     }
                     headers.TryGetValue("User-Agent", out var agent);
@@ -445,7 +466,11 @@ namespace KartUnity.Courses
                         var held = slots[preferred];
                         bool mine = held.seatId == seatToken;
                         bool free = !held.taken || Seconds(held.lastSeenTicks) >= Timeout;
-                        if (mine || free)
+                        // A recorded seatId is restored only to its full-token holder: a
+                        // prefix-forged token (s3-x) must not pre-empt a disconnected owner's
+                        // seat and overwrite their identity. The empty-record case (server
+                        // restart, stored ids gone) still honours the s<slot> prefix above.
+                        if (mine || (free && string.IsNullOrEmpty(held.seatId)))
                         {
                             slots[preferred] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = seatToken };
                             return preferred;
@@ -456,6 +481,7 @@ namespace KartUnity.Courses
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
+                    if (!string.IsNullOrEmpty(s.seatId) && s.seatId != seatToken) continue;   // a recorded seat is reserved for its owner, never the lowest free slot for anyone else
                     slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = MintSeat(i) };
                     return i;
                 }
@@ -579,9 +605,9 @@ namespace KartUnity.Courses
                 if (f.TryGetValue("cancel", out var cancel) && Num(cancel) > .5f)
                 {
                     s.input = default;
-                    s.itemHeld = s.driftTap = s.flicksSeen = false;
+                    s.itemHeld = s.driftTap = s.flicksSeen = s.helpHeld = false;
                     s.resetHeld = false;
-                    s.itemPresses = s.flicksPending = s.resetPresses = 0;
+                    s.itemPresses = s.flicksPending = s.resetPresses = s.helpPresses = 0;
                     s.shakeTaken = s.shakeId;
                     s.shakePeak = 0;
                     s.pulse = null;
@@ -637,10 +663,18 @@ namespace KartUnity.Courses
                     if (held && !s.itemHeld) s.itemPresses++;
                     s.itemHeld = held; input.item = held;
                 }
+                if (f.TryGetValue("help", out v))
+                {
+                    bool heldHelp = Num(v) > .5f;
+                    if (heldHelp && !s.helpHeld) s.helpPresses++;
+                    s.helpHeld = heldHelp;
+                }
                 s.input = input;
             }
             return null;
         }
+
+        static string JsonEsc(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
         static float Num(string v)
         {
@@ -666,7 +700,15 @@ namespace KartUnity.Courses
             string path = Uri.UnescapeDataString(target.Split('?')[0]);
             if (path == "/" || path == "") path = "/index.html";
             if (path.Contains("..") || !Regex.IsMatch(path, "^/[A-Za-z0-9_./-]+$")) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
-            string file = Path.Combine(root, path.Substring(1).Replace('/', Path.DirectorySeparatorChar));
+            // A target like "//abs/path" makes Substring(1) rooted, and Path.Combine(root, rooted)
+            // discards root, serving a whitelisted-extension file outside the web folder. Resolve
+            // lexically under the root and require the result to stay there before touching disk.
+            string rootFull = Path.GetFullPath(root);
+            string rel = path.Substring(1).Replace('/', Path.DirectorySeparatorChar);
+            if (string.IsNullOrEmpty(rel) || Path.IsPathRooted(rel)) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
+            string file = Path.GetFullPath(Path.Combine(rootFull, rel));
+            string rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar.ToString()) ? rootFull : rootFull + Path.DirectorySeparatorChar;
+            if (!file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
             if (!File.Exists(file)) { WriteHttp(stream, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("not found")); return; }
             string ext = Path.GetExtension(file).ToLowerInvariant();
             // Only web files leave this folder; the TLS key next to them never does.

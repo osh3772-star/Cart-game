@@ -9,12 +9,13 @@ namespace KartUnity.Courses
         float keyAge, keyDirection, keyFloor, reverseDelay;
         float spinFrom, spinTarget, spinDurationHit;
         bool waitingToUse;
+        int phoneItemPresses;   // queued phone item taps: each tap spends one press in Drive, so two taps in one frame are not collapsed to one
 
         void ResetHandling()
         {
             ResetFeedback();
             keyAge = keyDirection = reverseDelay = spinAngle = spinDurationHit = spinFrom = spinTarget = 0;
-            waitingToUse = driftWasHeld = itemWasHeld = false;
+            waitingToUse = driftWasHeld = itemWasHeld = false; phoneItemPresses = 0;
         }
 
         // Average the linear turn-in ramp over this time step. Tapping for 50 ms
@@ -45,10 +46,13 @@ namespace KartUnity.Courses
             return steer * (1 - deficit);
         }
 
-        // An early press belongs only to the item already rolling. A held
-        // button cannot consume more charges, nor carry over to the next box.
+        // A press while Slot 1 is rolling stops the roulette at once, as the loading/codex tip
+        // promises: the item locks and is used in the same step. A press edge belongs only to
+        // the item already rolling or held; a held button cannot consume more charges,
+        // nor carry over to the next box.
         void AdvanceItem(bool pressed, float dt)
         {
+            bool wasRolling = Rolling;
             // A stall (respawn/start) eats the press like a freeze: consuming Dash/Rocket here would
             // kick Speed through the stall and void its penalty.
             if (frozen || Stalled) waitingToUse = false;
@@ -56,9 +60,10 @@ namespace KartUnity.Courses
             {
                 if (!Rolling) UseItem();
                 else if (rollRemaining <= ItemBuffer + .00001f) waitingToUse = true;
-                else if (humanInput && rollRemaining < RollDuration * .55f) rollRemaining = .01f;
+                else if (humanInput && rollRemaining < RollDuration * .55f) { rollRemaining = .01f; waitingToUse = true; }   // press stops the roulette and uses the locked item at once (W16-3), on top of the remote fast-forward
             }
-            if (!Rolling || (rollRemaining -= dt) > .00001f) return;
+            if (!wasRolling) return;
+            if (rollRemaining > .00001f && (rollRemaining -= dt) > .00001f) return;
             rollRemaining = 0;
             CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
             dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
@@ -102,7 +107,7 @@ namespace KartUnity.Courses
             float accel = throttle > 0 ? power : 5f;
             if (throttle > 0 && Speed >= 0 && Speed < 10f && !Airborne)
                 accel *= 1 + .20f * (1 - SmoothStep(0, 1, Speed / 10f));
-            if (Boosting && (!Clouded || Rocket)) { target = cap; accel = 16f; }
+            if (Boosting && !frozen && (!Clouded || Rocket)) { target = cap; accel = 16f; }   // frozen (paused online / countdown): coast down on inertia, never accelerate on boost
             if (Clouded && Speed > cap) accel = Max(accel, 14f);
             if (Spinning) { target = 0; accel = 14f; }
             if (Stalled) { target = 0; accel = Mathf.Max(accel, 14f); }   // a boost already active must not override the stall target either

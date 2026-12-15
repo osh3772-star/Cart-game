@@ -125,6 +125,7 @@ namespace KartUnity.Online
 
         void LobbyReset()
         {
+            lobbyFocus = 0;   // the lobby reopens on its first row, not on a map/laps row from the last visit
             for (int i = 0; i < cpuRolled.Length; i++) cpuRolled[i] = false;   // fresh CPUs for every round
             readyMask = 1; // host P1 is always ready by default
             showLobbySound = false;
@@ -143,16 +144,70 @@ namespace KartUnity.Online
 
         bool lobbyTestPressed;
 
+        // Online host only: phones P2+ on this PC claim free seats of their own. The host then
+        // simulates those karts from phone input and relays their states like CPU slots, so the
+        // phone gets lobby reactions and drives in the race. Phones on a guest PC cannot claim
+        // seats (the host owns the roster); the phone page and QR card say so instead of
+        // promising a seat from the next race. P1 keeps mapping to this PC's own seat.
+        int HostPhoneSeat(int p)
+        {
+            if (!Net) return -1;
+            for (int i = 0; i < Seats; i++)
+                if (slots[i].seatPhone == p && slots[i].owner == Net.LocalClientId) return i;
+            return -1;
+        }
+
+        void HostPhoneSeats()
+        {
+            if (!IsHost || mode != GameMode.Online || !phone || !Net) return;
+            bool changed = false;
+            for (int i = 0; i < Seats; i++)
+            {
+                var s = slots[i];
+                if (s.seatPhone <= 0) continue;
+                if (s.owner == Net.LocalClientId && PhoneOn(s.seatPhone - 1)) continue;
+                s.seatPhone = 0; s.local = false; s.keys = KeyScheme.All;   // phone left, or the seat was taken over/reassigned since
+                if (s.owner == Net.LocalClientId && i != localSlot) { s.owner = NoOwner; s.cpu = false; s.name = ""; readyMask &= (byte)~(1 << i); }
+                changed = true;
+            }
+            for (int p = 2; p <= Course03PhonePad.MaxSlots; p++)
+            {
+                if (!PhoneOn(p - 1) || HostPhoneSeat(p) >= 0) continue;
+                int seat = -1;
+                if (p - 1 < Seats && slots[p - 1].owner == NoOwner && !slots[p - 1].cpu) seat = p - 1;
+                else for (int i = 0; i < Seats; i++) if (slots[i].owner == NoOwner && !slots[i].cpu) { seat = i; break; }
+                if (seat < 0) continue;   // room full: this phone stays seatless and its page says why
+                var s = slots[seat];
+                int driver, vehicle, paint;
+                if (cpuRolled[seat] && !slots.Any(x => x.Active && x.driver == cpuDriver[seat]))
+                { driver = cpuDriver[seat]; vehicle = cpuVehicle[seat]; paint = cpuPaint[seat]; }
+                else
+                {
+                    driver = seat % KartRoster.DriverNames.Length;
+                    for (int d = 0; d < KartRoster.DriverNames.Length; d++)
+                        if (!slots.Any(x => x.Active && x.driver == d)) { driver = d; break; }
+                    vehicle = cpuRolled[seat] ? cpuVehicle[seat] : 0;
+                    paint = cpuRolled[seat] ? cpuPaint[seat] : PaintInt(KartRoster.PaintPresets[seat * 2 % KartRoster.PaintPresets.Length]);
+                }
+                s.owner = Net.LocalClientId; s.cpu = false; s.local = true; s.seatPhone = p; s.keys = KeyScheme.None;
+                s.driver = driver; s.vehicle = vehicle; s.paint = paint; s.phoneSeen = true; s.phoneLost = -1;
+                s.name = KartRoster.DriverNames[driver] + GameLoc.T($" · 폰 P{p}", $" · スマホP{p}");
+                changed = true;
+            }
+            if (changed) BroadcastRoster();
+        }
+
         void LobbyKeys()
         {
             // -kart-lobby-press <1-6>: a headless test peer presses that key once its player has a seat.
             int mine = mode == GameMode.Local ? 0 : localSlot;
             if (!lobbyTestPressed && mine >= 0 && int.TryParse(Arg("-kart-lobby-press"), out int testKey)) { lobbyTestPressed = true; PressEmote(mine, testKey - 1); }
             if (!phone) return;
-            // Local: phone P(n) is seat n. Online: phone P1 is this PC's player; other phones have no seat here.
+            if (IsHost && mode == GameMode.Online) HostPhoneSeats();
+            // Local: phone P(n) is seat n. Online: P1 is this PC's player; P2+ get a host-claimed seat on the host PC only.
             for (int p = 1; p <= Course03PhonePad.MaxSlots; p++)
             {
-                int slot = mode == GameMode.Local ? p - 1 : p == 1 ? localSlot : -1;
+                int slot = mode == GameMode.Local ? p - 1 : p == 1 ? localSlot : IsHost ? HostPhoneSeat(p) : -1;
                 while (phone.TryTakeEmote(p, out int key)) PressEmote(slot, key);
                 var seat = SeatOf(slot);
                 double cool = slot >= 0 && slot < Seats ? Math.Max(0, LobbyEmotes.Cooldown - (LocalNow - lastPress[slot])) : 0;
@@ -170,12 +225,12 @@ namespace KartUnity.Online
             else if (Net && Net.IsConnectedClient) ToHost("em", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)key); });
         }
 
-        void HostEmote(int slot, int key, bool person)
+        bool HostEmote(int slot, int key, bool person)
         {
-            if (State != Phase.Lobby || slot < 0 || slot >= Seats || key < 0 || key >= LobbyEmotes.Keys) return;
+            if (State != Phase.Lobby || slot < 0 || slot >= Seats || key < 0 || key >= LobbyEmotes.Keys) return false;
             var seat = SeatOf(slot);
-            if (!seat.shown || (person && !seat.person)) return;
-            if (LocalNow - lastEmote[slot] < LobbyEmotes.Cooldown - .1) return;    // a little slack for the sender's own clock
+            if (!seat.shown || (person && !seat.person)) return false;
+            if (LocalNow - lastEmote[slot] < LobbyEmotes.Cooldown - .1) return false;    // a little slack for the sender's own clock
             lastEmote[slot] = LocalNow;
             if (person) lastHumanEmote = LocalNow;
             // First human wins, but a human press can always interrupt an ambient CPU voice so players never hear silence.
@@ -187,6 +242,7 @@ namespace KartUnity.Online
                 w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)driver); w.WriteValueSafe((byte)key); w.WriteValueSafe(voice); w.WriteValueSafe((byte)variant);
             });
             ShowEmote(slot, driver, key, voice, variant);
+            return true;
         }
 
         void ShowEmote(int slot, int driver, int key, bool voice, int variant)
@@ -225,15 +281,16 @@ namespace KartUnity.Online
                 ToHost("ch", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)localSlot); w.WriteValueSafe((byte)driver); w.WriteValueSafe((byte)vehicle); w.WriteValueSafe(paint); });
         }
 
-        void HostApplyKartChoice(int slot, int driver, int vehicle, int paint)
+        bool HostApplyKartChoice(int slot, int driver, int vehicle, int paint)
         {
-            if (State != Phase.Lobby || slot < 0 || slot >= maxSlots || slots[slot].owner == NoOwner) return;
+            if (State != Phase.Lobby || slot < 0 || slot >= maxSlots || slots[slot].owner == NoOwner) return false;
             slots[slot].driver = Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1);
             slots[slot].vehicle = Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1);
             slots[slot].paint = paint;
             choices[slots[slot].owner] = (slots[slot].driver, slots[slot].vehicle, paint);
             RollCpuSeats();
             BroadcastRoster();
+            return true;
         }
 
         void ToggleOnlineReady()
@@ -246,12 +303,13 @@ namespace KartUnity.Online
             KartAudio.PlayUiSelect();
         }
 
-        void HostSetReady(int slot, bool ready)
+        bool HostSetReady(int slot, bool ready)
         {
-            if (slot < 0 || slot >= 8) return;
+            if (State != Phase.Lobby || slot < 0 || slot >= 8) return false;   // ready is lobby-only: a mid-race rd must not mutate the mask
             if (ready) readyMask |= (byte)(1 << slot); else readyMask &= (byte)~(1 << slot);
             byte mask = readyMask;
             ToClients("lr", (ref FastBufferWriter w) => w.WriteValueSafe(mask));
+            return true;
         }
 
         void RegisterLobbyHandlers(CustomMessagingManager m)
@@ -259,8 +317,8 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("em", (sender, r) =>
             {
                 if (!AcceptClientMessage("em", sender)) return;
-                Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte key);
-                if (Owns(sender, slot)) HostEmote(slot, key, true);
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte key);
+                if (Owns(sender, slot) && HostEmote(slot, key, true)) Heard(sender);   // liveness only when the emote was accepted (lobby state + cooldown)
             });
             m.RegisterNamedMessageHandler("ems", (sender, r) =>
             {
@@ -272,15 +330,15 @@ namespace KartUnity.Online
             {
                 if (!AcceptClientMessage("ch", sender)) return;
                 if (!RebroadcastOk("ch", sender, .25)) return;   // each ch rebroadcasts the roster reliably
-                Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
-                if (Owns(sender, slot)) HostApplyKartChoice(slot, driver, vehicle, paint);
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
+                if (Owns(sender, slot) && HostApplyKartChoice(slot, driver, vehicle, paint)) Heard(sender);
             });
             m.RegisterNamedMessageHandler("rd", (sender, r) =>
             {
                 if (!AcceptClientMessage("rd", sender)) return;
                 if (!RebroadcastOk("rd", sender, .25)) return;   // each rd rebroadcasts the ready mask reliably
-                Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool ready);
-                if (Owns(sender, slot)) HostSetReady(slot, ready);
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool ready);
+                if (Owns(sender, slot) && HostSetReady(slot, ready)) Heard(sender);
             });
             m.RegisterNamedMessageHandler("lr", (sender, r) => { if (!AcceptHostMessage("lr", sender)) return; r.ReadValueSafe(out byte mask); readyMask = mask; });
         }
@@ -566,13 +624,13 @@ namespace KartUnity.Online
                     if (lobbyFocus == LocalSeatFocus(i, false))
                     {
                         localDriver[i] = ((localDriver[i] + step) % nd + nd) % nd;
-                        if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); }
+                        if (i == 0) GameSession.Driver = localDriver[i]; else GameSession.LocalSeatDriver[i] = localDriver[i]; GameSession.Save();
                         KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f);
                     }
                     else if (lobbyFocus == LocalSeatFocus(i, true))
                     {
                         localVehicle[i] = (localVehicle[i] + step + nv) % nv;
-                        if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); }
+                        if (i == 0) GameSession.Vehicle = localVehicle[i]; else GameSession.LocalSeatVehicle[i] = localVehicle[i]; GameSession.Save();
                         KartAudio.PlayUiSelect();
                     }
                     else if (lobbyFocus == LocalSeatFocus(i, 2))
@@ -583,7 +641,7 @@ namespace KartUnity.Online
                         for (int p = 0; p < presets.Length; p++) if (PaintInt(presets[p]) == curP) { cur = p; break; }
                         var c = presets[(cur + step + presets.Length) % presets.Length];
                         localPaint[i] = PaintInt(c);
-                        if (i == 0) { GameSession.Paint = c; GameSession.Save(); }
+                        if (i == 0) GameSession.Paint = c; else GameSession.LocalSeatPaint[i] = localPaint[i]; GameSession.Save();
                         KartAudio.PlayUiClick();
                     }
                 }
@@ -651,9 +709,9 @@ namespace KartUnity.Online
                 }
                 int nd = KartRoster.DriverNames.Length;
                 if (Stepper(new Rect(cx, y, cw, 32), KartRoster.DriverNames[localDriver[i]], out int dd))
-                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
+                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; if (i == 0) GameSession.Driver = localDriver[i]; else GameSession.LocalSeatDriver[i] = localDriver[i]; GameSession.Save(); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
                 if (Stepper(new Rect(cx, y + 37, cw, 32), KartRoster.VehicleNames[localVehicle[i]], out int dv))
-                { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); }
+                { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; if (i == 0) GameSession.Vehicle = localVehicle[i]; else GameSession.LocalSeatVehicle[i] = localVehicle[i]; GameSession.Save(); KartAudio.PlayUiSelect(); }
                 if (lobbyFocus == LocalSeatFocus(i, false)) GameUi.Outline(new Rect(cx, y, cw, 32), GameUi.Cocoa, 2.6f, 10f);
                 if (lobbyFocus == LocalSeatFocus(i, true)) GameUi.Outline(new Rect(cx, y + 37, cw, 32), GameUi.Cocoa, 2.6f, 10f);
                 if (localVehicle[i] == 0)
@@ -670,7 +728,7 @@ namespace KartUnity.Online
                         if (GUI.Button(pr, GUIContent.none, GUIStyle.none))
                         {
                             localPaint[i] = rgb;
-                            if (i == 0) { GameSession.Paint = KartRoster.PaintPresets[p]; GameSession.Save(); }
+                            if (i == 0) GameSession.Paint = KartRoster.PaintPresets[p]; else GameSession.LocalSeatPaint[i] = localPaint[i]; GameSession.Save();
                             KartAudio.PlayUiClick();
                         }
                     }
@@ -697,7 +755,7 @@ namespace KartUnity.Online
                 GameUi.Outline(qrBox, GameUi.Cocoa, 1.8f, 12f);
                 GUI.DrawTexture(new Rect(qrBox.x + 5, qrBox.y + 5, qsz - 10, qsz - 10), phone.Qr);
             }
-            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running ? phone.Address : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running ? phone.Address : phone && phone.PortBusy ? GameLoc.T("폰 서버 포트 사용 중 · 재시도 중", "ポート使用中 · 再試行中") : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
             GameUi.BodyText(new Rect(qIn.x, qIn.y + 186f, qIn.width, 18), GameLoc.T("같은 와이파이 · 경고 시 고급 > 계속", "同じWi-Fi · 警告時は詳細設定 > 続行"), 11, GameUi.Muted, true, TextAnchor.MiddleCenter);
             float pillW = (qIn.width - 15f) * 0.25f;
             for (int p = 0; p < 4; p++)
@@ -869,8 +927,8 @@ namespace KartUnity.Online
             }
             if (GameUi.IconPhone) GUI.DrawTexture(new Rect(oqIn.x + 122, oqIn.y, 24, 24), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(oqIn.x + 150, oqIn.y + 1, oqIn.width - 150, 22), GameLoc.T("휴대폰 핸들", "スマホハンドル"), 13, GameUi.Ink, true);
-            GameUi.WrappedText(new Rect(oqIn.x + 122, oqIn.y + 30, oqIn.width - 122, 84), GameLoc.T("대기방에서는\n6키 리액션 패드,\n레이스에서는 핸들", "待機室では\n6キーリアクションパッド、\nレースではハンドル"), 12, GameUi.Muted, true);
-            GameUi.Text(new Rect(oqIn.x, oqIn.y + 120, oqIn.width, 20), phone && phone.Running ? phone.Address : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.WrappedText(new Rect(oqIn.x + 122, oqIn.y + 30, oqIn.width - 122, 84), GameLoc.T("대기방에서는 6키 리액션 패드,\n레이스에서는 핸들\n방장 PC의 폰만 운전석 배정", "待機室では6キーリアクション、\nレースではハンドル\nホストPCのスマホだけ運転席に着席"), 12, GameUi.Muted, true);
+            GameUi.Text(new Rect(oqIn.x, oqIn.y + 120, oqIn.width, 20), phone && phone.Running ? phone.Address : phone && phone.PortBusy ? GameLoc.T("폰 서버 포트 사용 중 · 재시도 중", "ポート使用中 · 再試行中") : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
             bool phoneUp = phone && phone.ConnectedCount > 0;
             GameUi.Chip(new Rect(oqIn.x, oqIn.yMax - 24, oqIn.width, 24), phoneUp ? GameLoc.T("✓ 휴대폰 연결됨", "✓ スマホ接続済み") : GameLoc.T("같은 와이파이에서 QR 스캔", "同じWi-FiでQRスキャン"), phoneUp ? GameUi.MintSoft : GameUi.Card, phoneUp ? GameUi.Ink : GameUi.Muted, 11);
 
