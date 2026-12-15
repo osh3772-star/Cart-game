@@ -72,12 +72,18 @@ namespace KartUnity.Courses
         public bool Drifting { get; private set; }
         public int DriftTier => !Drifting ? 0 : driftCharge >= 2.6f ? 3 : driftCharge >= 1.6f ? 2 : driftCharge >= .8f ? 1 : 0;
         public float DriftCharge => driftCharge;
+        public int DriftDirection => driftDir;
         public bool LookingBack { get; private set; }
         public bool Spinning => spinRemaining > 0f;
         public bool Stalled => stallRemaining > 0f;
         public float ShieldTime => shieldRemaining;
         public bool Rocket => rocketRemaining > 0f;
         public float RocketTime => rocketRemaining;
+        public float BoostTime => boostRemaining;
+        public float BoostCap => boostCap;
+        public float SpinTime => spinRemaining;
+        public float CloudTime => cloudRemaining;
+        public float StallTime => stallRemaining;
         public bool Clouded => cloudRemaining > 0f;
         public bool HitInvulnerable => SimTime < hitInvulnUntil;
         public bool Drafting { get; private set; }
@@ -983,8 +989,17 @@ namespace KartUnity.Courses
             StartItemRoll(item);
         }
 
+        // Editor probes place a kart at a station with no buffs to carry over.
+        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint) =>
+            Adopt(position, headingDegrees, speed, distance, laps, lapStarted, nextCheckpoint,
+                0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, false, 0, Course03Item.None, Course03Item.None, 0);
+
         // Continue from another peer's kart state (a CPU takes over a slot whose player left).
-        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint)
+        // The saved buff/item/timer fields carry over: a takeover must not silently strip an active
+        // boost, rocket, bubble, spin, cloud, held items or the running lap time (B4).
+        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
+            float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
+            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash)
         {
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
@@ -1016,7 +1031,13 @@ namespace KartUnity.Courses
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = false;
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
+            Drifting = drifting; driftCharge = drifting ? savedDriftCharge : 0f; driftDir = drifting ? savedDriftDir : 0;
+            boostRemaining = boostLeft; boostCap = boostCapSaved;
+            spinRemaining = spinLeft; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
+            cloudRemaining = cloudLeft; stallRemaining = stallLeft;
+            CurrentItem = item; ReserveItem = reserveItem; dashCharges = dash;
+            Timer = lapTimer;
+            hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
         }
 
@@ -1095,7 +1116,7 @@ namespace KartUnity.Courses
             return go.transform;
         }
 
-        float sparkDebt, puffDebt, rainDebt, windDebt, boostDebt;
+        float sparkDebt, puffDebt, rainDebt, windDebt, boostDebt, flameDebt;
 
         void EmitEffects(float dt)
         {
@@ -1117,6 +1138,17 @@ namespace KartUnity.Courses
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
                     -transform.forward * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + transform.right * side * Random.Range(.2f, 1.2f),
                     TierColor[tier], tier > 0 ? .36f + .06f * tier : .18f, tier > 0 ? .32f : .22f);
+            }
+            // Drift flames: at tier 2+ the charge ignites — long orange (tier 2) / pink (tier 3)
+            // flame tongues streaming from both rear wheels, bigger and longer-lived than sparks.
+            flameDebt += (Drifting && tier >= 2 ? (tier >= 3 ? 54f : 36f) : 0f) * dt;
+            while (flameDebt >= 1f)
+            {
+                flameDebt -= 1f;
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .14f, -.88f)),
+                    stepVelocity * .55f - transform.forward * Random.Range(5f, 9f) + Vector3.up * Random.Range(.5f, 1.5f) + transform.right * side * Random.Range(.2f, .8f),
+                    TierColor[tier], Random.Range(.42f, tier >= 3 ? .68f : .54f), tier >= 3 ? .52f : .44f, -0.5f);
             }
             // Soft storybook meadow dust puffs while drifting or driving off-road
             bool offroad = !Airborne && Mathf.Abs(Lateral) > (course && course.HasFork ? course.HalfWidth(Distance) - .6f : 5.4f) && Speed > 5f;
