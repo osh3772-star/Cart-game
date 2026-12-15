@@ -438,6 +438,11 @@ namespace KartUnity.Game
                 hubEnteredAt = Time.unscaledTime;
                 hubFocus = Tab(GameSession.Mode);
                 showSound = showControls = showItemGuide = false;
+                // Entering from the title with the stick held tilted must not jump hub
+                // focus on the first hub frame (the modal-close path already primes).
+                PrimeHubStick();
+                hubStickHold = true;
+                hubModalWasOpen = false;
             });
         }
 
@@ -467,6 +472,11 @@ namespace KartUnity.Game
                 hubEnteredAt = Time.unscaledTime;
                 hubFocus = Tab(GameSession.Mode);
                 showSound = showControls = showItemGuide = false;
+                // Same held-tilt guard as EnterHub: returning from the garage with the
+                // stick tilted must not jump hub focus on the first hub frame.
+                PrimeHubStick();
+                hubStickHold = true;
+                hubModalWasOpen = false;
             });
         }
 
