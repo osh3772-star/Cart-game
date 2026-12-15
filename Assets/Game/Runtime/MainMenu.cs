@@ -799,7 +799,8 @@ namespace KartUnity.Game
                 GameUi.Fill(cr, GameUi.Cream, 8f);
                 GUI.DrawTexture(new Rect(cr.x + 2, cr.y + 2, 28, 28), symbols[titleSceneIdx], ScaleMode.ScaleToFit);
             }
-            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.DisplayName, 14, GameUi.Ink, true);
+            // JA course01 name (はじまりの草原サーキット) measures 179.8px > 170px rect at 14; 13 fits (166.9px). KO stays 14 (TITLE_AUDIT.md).
+            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.DisplayName, GameLoc.IsJa ? 13 : 14, GameUi.Ink, true);
             GameUi.Text(new Rect(previewPill.xMax - 32, previewPill.y, 24, previewPill.height), "›", 18, GameUi.Muted, true, TextAnchor.MiddleCenter);
             if (!ModalOpen && GUI.Button(previewPill, GUIContent.none, GUIStyle.none))
             { LoadTitleBackdrop(titleSceneIdx + 1); KartAudio.PlayUiClick(); }
@@ -826,7 +827,8 @@ namespace KartUnity.Game
             }
             else GameUi.OutlinedText(new Rect(0, logoY + 42f, W, 96f), "ちいカート", 78, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
-            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), 13);
+            // JA ribbon text measures 435.5px > 354.2px inner rect at 13 (371.6px at 11, 337.8px at 10); KO stays 13 (TITLE_AUDIT.md).
+            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4인ローカル · オンライン＆スマホハンドル  ★"), GameLoc.IsJa ? 10 : 13);
 
             // Bottom info strip flanking the CTA on its row: courses / racers | modes + version badge.
             // Row (y 602..670 at 720p) sits above the hint line (676),
