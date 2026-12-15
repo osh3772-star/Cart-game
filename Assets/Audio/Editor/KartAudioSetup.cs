@@ -109,6 +109,7 @@ public static class KartAudioSetup
 
         // BGM (13)
         catalog.bgmMenu = Bgm("bgm_menu");
+        catalog.bgmTitleXmas = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/BGM/bgm_title_xmas.ogg");
         catalog.bgmLobby = Bgm("bgm_lobby");
         catalog.bgmResults = Bgm("bgm_results");
         catalog.bgmCourses = new AudioClip[11];
@@ -177,6 +178,7 @@ public static class KartAudioSetup
         var missing = new List<string>();
         void Check(string label, AudioClip c) { if (!c) missing.Add(label); }
         Check("bgmMenu", catalog.bgmMenu);
+        Check("bgmTitleXmas", catalog.bgmTitleXmas);
         Check("bgmLobby", catalog.bgmLobby);
         Check("bgmResults", catalog.bgmResults);
         for (int i = 0; i < 11; i++) Check($"bgm_course{i + 1:00}", catalog.bgmCourses[i]);
