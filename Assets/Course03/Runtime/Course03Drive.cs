@@ -281,7 +281,7 @@ namespace KartUnity.Courses
             glideHeight = lift = waterDepth = 0f;
             StopTrick();
             Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; spinDurationHit = spinFrom = spinTarget = 0f; hop = 0f;
-            boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
+            boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWaySeconds = wrongWayGrace = 0f;
             // Only a respawn landing ahead of the line clears the reversed-across-the-line
             // residue (mirrors the forward wrap in UpdateLap): a last-valid spot wrapped
             // behind the line keeps behindStart, or Progress would read a lap too high.
