@@ -271,12 +271,14 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("ch", (sender, r) =>
             {
                 if (!AcceptClientMessage("ch", sender)) return;
+                if (!RebroadcastOk("ch", sender, .25)) return;   // each ch rebroadcasts the roster reliably
                 Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
                 if (Owns(sender, slot)) HostApplyKartChoice(slot, driver, vehicle, paint);
             });
             m.RegisterNamedMessageHandler("rd", (sender, r) =>
             {
                 if (!AcceptClientMessage("rd", sender)) return;
+                if (!RebroadcastOk("rd", sender, .25)) return;   // each rd rebroadcasts the ready mask reliably
                 Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool ready);
                 if (Owns(sender, slot)) HostSetReady(slot, ready);
             });

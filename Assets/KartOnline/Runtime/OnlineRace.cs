@@ -85,6 +85,7 @@ namespace KartUnity.Online
         readonly List<double> offsetSamples = new List<double>();
         readonly Dictionary<ulong, string> waiting = new Dictionary<ulong, string>();   // joined while racing
         readonly Dictionary<ulong, double> lastHeard = new Dictionary<ulong, double>();  // host: last message from each client
+        readonly Dictionary<string, double> lastRebroadcast = new Dictionary<string, double>();   // host: per sender+message rebroadcast cooldown (lobby flood guard)
         public const double SilentAfter = .5, DropAfter = 3.0;
         List<(int slot, bool finished, float time)> standings = new List<(int, bool, float)>();
         System.Random dice = new System.Random();
@@ -371,6 +372,7 @@ namespace KartUnity.Online
             waiting.Clear();
             choices.Clear();
             lastHeard.Clear();
+            lastRebroadcast.Clear();
             offsetSamples.Clear();
             clockOffset = lastPing = 0;
             LobbyReset();
@@ -504,6 +506,7 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("j", (sender, r) =>
             {
                 if (!AcceptClientMessage("j", sender)) return;
+                if (!RebroadcastOk("j", sender, 1.0)) return;   // each j rebroadcasts the roster reliably
                 Heard(sender); r.ReadValueSafe(out string name);
                 byte d = 0, v = 0; int paint = 0xF08C78;
                 if (r.TryBeginRead(6)) { r.ReadValue(out d); r.ReadValue(out v); r.ReadValue(out paint); }
@@ -579,6 +582,17 @@ namespace KartUnity.Online
         }
 
         bool Silent(ulong id) => lastHeard.TryGetValue(id, out double t) && LocalNow - t > SilentAfter;
+
+        // Host rebroadcast cooldown per sender+message: a flood of j/ch/rd from one modified
+        // client must not turn into a reliable rebroadcast storm for the whole room (the emote
+        // path already rate-limits this way in HostEmote).
+        bool RebroadcastOk(string message, ulong sender, double cooldown)
+        {
+            string key = message + ":" + sender;
+            if (lastRebroadcast.TryGetValue(key, out double t) && LocalNow - t < cooldown) return false;
+            lastRebroadcast[key] = LocalNow;
+            return true;
+        }
         void Heard(ulong id) { if (IsHost && id != Net.LocalClientId) lastHeard[id] = LocalNow; }
 
         bool Owns(ulong sender, int slot) => slot >= 0 && slot < maxSlots && slots[slot].owner == sender;
