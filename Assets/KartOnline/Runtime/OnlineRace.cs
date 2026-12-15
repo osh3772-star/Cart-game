@@ -1562,6 +1562,9 @@ namespace KartUnity.Online
 
         float StationGap(float a, float b)
         {
+            // A huge finite station overflows a*360f/len to Infinity and DeltaAngle to NaN, and
+            // NaN > tolerance is false: fail closed so the proximity gate can never pass on NaN.
+            if (!IsFinite(a) || !IsFinite(b)) return float.PositiveInfinity;
             if (!course || course.Length <= 0f) return Mathf.Abs(a - b);
             return Mathf.Abs(Mathf.DeltaAngle(a * 360f / course.Length, b * 360f / course.Length)) * course.Length / 360f;
         }
@@ -1627,8 +1630,14 @@ namespace KartUnity.Online
             else if (s.owner != NoOwner) { SendTo("g", s.owner, (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)item); }); s.unackedGrantSent.Enqueue(HostNow); }
         }
 
+        // h/b claims carry client-supplied station/lateral: finite and on the track (honest claims
+        // sit within a few metres of the sender's own distance) before any gap math reads them.
+        bool ItemClaimInRange(float station, float lateral) =>
+            IsFinite(station) && IsFinite(lateral) && (!course || course.Length <= 0f || (station >= -10f && station <= course.Length + 10f));
+
         void HostHoney(int slot, float station, float lateral)
         {
+            if (!ItemClaimInRange(station, lateral)) return;
             if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
             ConsumeGrant(slot, Course03Item.Honey);
@@ -1650,6 +1659,7 @@ namespace KartUnity.Online
         // A water balloon flies at the nearest racer ahead of the thrower (none when leading); every peer flies it from t0.
         void HostBalloon(int slot, float station, float lateral)
         {
+            if (!ItemClaimInRange(station, lateral)) return;
             if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
             ConsumeGrant(slot, Course03Item.Balloon);
