@@ -46,7 +46,24 @@ namespace KartUnity.Meadow
             V water=PlantAt(-47,13)+up*.049f;
             pond.Disk(water-up*.031f,16.8f,12.77f,0xF0D5A1,80);
             pond.finish=102;
+            // A deeper apron shows past the surface sheet, then broken
+            // ripple rings grade the water from dark centre to bright rim.
+            pond.Disk(water-up*.016f,16.45f,12.45f,0x62B6E8,80);
             pond.Disk(water,16,12,0x8FD0F5,80);
+            void WaveRing(float r0,float r1,int rgb,int skip)
+            {
+                for(int j=0;j<48;j++)
+                {
+                    if(j%7==skip) continue;
+                    float a0=j*PI/24, a1=(j+1)*PI/24;
+                    V RingP(float r,float a)=>water+up*.015f+new V(16*r*Cos(a),0,12*r*Sin(a));
+                    pond.Face(RingP(r0,a0),RingP(r0,a1),RingP(r1,a1),RingP(r1,a0),rgb);
+                }
+            }
+            WaveRing(.24f,.30f,0x55B4E2,3);
+            WaveRing(.46f,.52f,0x6FC0E9,5);
+            WaveRing(.68f,.74f,0x8CCFEE,2);
+            WaveRing(.88f,.95f,0xAEDEF6,4);
             pond.finish=77;
             for(int i=0;i<65;i++)
             {
