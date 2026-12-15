@@ -73,6 +73,7 @@ namespace KartUnity.Online
 
         Slot[] slots;
         readonly Dictionary<int, Course03Item> lastGrantedBySlot = new Dictionary<int, Course03Item>();   // host: previous pod item per slot, excluded from its next grant
+        readonly Dictionary<int, List<Course03Item>> grantedBySlot = new Dictionary<int, List<Course03Item>>();   // host: items granted per slot and not yet consumed; ownership evidence for remote HoldsItem
         int localSlot = -1;
         double startHostTime, clockOffset, firstFinish = -1, lastSend, lastStandings, lastPing;
         readonly List<double> offsetSamples = new List<double>();
@@ -651,6 +652,7 @@ namespace KartUnity.Online
             items.net = this; items.externalClock = true; items.ClearHazards(); items.now = 0f;
             standings.Clear();
             lastGrantedBySlot.Clear();
+            grantedBySlot.Clear();
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
@@ -1276,7 +1278,16 @@ namespace KartUnity.Online
             if (slot < 0 || slot >= maxSlots) return false;
             var s = slots[slot];
             if (s.kart) return s.kart.CurrentItem == item;
-            return s.hasState && (Course03Item)s.last.item == item;
+            // Remote ownership comes from the host's own grant record, never from the
+            // self-reported item byte in the client's state packet: a forged item
+            // byte plus a b/h/k message must not spawn items that were never granted.
+            return grantedBySlot.TryGetValue(slot, out var held) && held.Contains(item);
+        }
+
+        void ConsumeGrant(int slot, Course03Item item)
+        {
+            if (grantedBySlot.TryGetValue(slot, out var held) && held.Remove(item) && held.Count == 0)
+                grantedBySlot.Remove(slot);
         }
 
         void HostClaim(int slot, int pod)
@@ -1300,6 +1311,8 @@ namespace KartUnity.Online
             var item = Course03Items.Roll(gap, dice, exclude: exclude);   // leaders get defence, the back gets catch-up items
             lastGrantedBySlot[slot] = item;
             grants++;
+            if (!grantedBySlot.TryGetValue(slot, out var heldItems)) grantedBySlot[slot] = heldItems = new List<Course03Item>();
+            heldItems.Add(item);   // host grant record: the only ownership evidence for a remote slot
             var s = slots[slot];
             if (s.kart) s.kart.GrantItem(item);
             else if (s.owner != NoOwner) SendTo("g", s.owner, (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)item); });
@@ -1308,6 +1321,7 @@ namespace KartUnity.Online
         void HostHoney(int slot, float station, float lateral)
         {
             if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
+            ConsumeGrant(slot, Course03Item.Honey);
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
             int id = nextPuddle++; float armed = items.now + .6f; honeySpawned++;
             items.SpawnHoney(id, station, lateral, armed);
@@ -1328,6 +1342,7 @@ namespace KartUnity.Online
         void HostBalloon(int slot, float station, float lateral)
         {
             if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
+            ConsumeGrant(slot, Course03Item.Balloon);
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
             float mine = Progress(slots[slot]), best = float.PositiveInfinity;
             int target = -1;
@@ -1373,6 +1388,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
                 if (slots[i].Active && ((slots[i].kart && slots[i].kart.Clouded)
                     || (slots[i].hasState && (slots[i].last.HasFx(KartNetState.FxCloud) || slots[i].last.cloudLeft > 0f)))) return;
+            ConsumeGrant(shooter, Course03Item.Cloud);
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
