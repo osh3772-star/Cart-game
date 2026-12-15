@@ -440,6 +440,13 @@ namespace KartUnity.Courses
             return -1;
         }
 
+        // The live balloon with this id, or null (host-side hit plausibility checks).
+        public Balloon GetBalloon(int id)
+        {
+            foreach (var b in balloons) if (b.id == id) return b;
+            return null;
+        }
+
         public void RemoveBalloon(int id)
         {
             int i = balloons.FindIndex(b => b.id == id);

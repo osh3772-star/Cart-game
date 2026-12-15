@@ -400,10 +400,10 @@ namespace KartUnity.Online
             });
             m.RegisterNamedMessageHandler("p", (sender, r) => { if (!AcceptClientMessage("p", sender)) return; Heard(sender); r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); }); });
             m.RegisterNamedMessageHandler("c", (sender, r) => { if (!AcceptClientMessage("c", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
-            m.RegisterNamedMessageHandler("h", (sender, r) => { if (!AcceptClientMessage("h", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostHoney(station, lateral); });
-            m.RegisterNamedMessageHandler("x", (sender, r) => { if (!AcceptClientMessage("x", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(puddle); });
+            m.RegisterNamedMessageHandler("h", (sender, r) => { if (!AcceptClientMessage("h", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostHoney(slot, station, lateral); });
+            m.RegisterNamedMessageHandler("x", (sender, r) => { if (!AcceptClientMessage("x", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(slot, puddle); });
             m.RegisterNamedMessageHandler("b", (sender, r) => { if (!AcceptClientMessage("b", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostBalloon(slot, station, lateral); });
-            m.RegisterNamedMessageHandler("bx", (sender, r) => { if (!AcceptClientMessage("bx", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int id); if (Owns(sender, slot)) HostBalloonHit(id); });
+            m.RegisterNamedMessageHandler("bx", (sender, r) => { if (!AcceptClientMessage("bx", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int id); if (Owns(sender, slot)) HostBalloonHit(slot, id); });
             m.RegisterNamedMessageHandler("k", (sender, r) => { if (!AcceptClientMessage("k", sender)) return; r.ReadValueSafe(out byte slot); if (Owns(sender, slot)) HostCloud(slot); });
             // Both: kart states (client -> host -> other clients). On a client only the host's relay counts.
             m.RegisterNamedMessageHandler("s", (sender, r) =>
@@ -974,14 +974,16 @@ namespace KartUnity.Online
         public void RequestHoney(Course03Drive kart, float station, float lateral)
         {
             int slot = SlotOf(kart);
-            if (IsHost) HostHoney(station, lateral);
+            if (slot < 0) return;
+            if (IsHost) HostHoney(slot, station, lateral);
             else ToHost("h", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe(station); w.WriteValueSafe(lateral); });
         }
 
         public void ReportHoneyHit(Course03Drive kart, int puddle, bool blocked)
         {
             int slot = SlotOf(kart);
-            if (IsHost) HostHit(puddle);
+            if (slot < 0) return;
+            if (IsHost) HostHit(slot, puddle);
             else ToHost("x", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe(puddle); w.WriteValueSafe(blocked); });
         }
 
@@ -997,7 +999,7 @@ namespace KartUnity.Online
         {
             int slot = SlotOf(kart);
             if (slot < 0) return;
-            if (IsHost) HostBalloonHit(balloon);
+            if (IsHost) HostBalloonHit(slot, balloon);
             else ToHost("bx", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe(balloon); });
         }
 
@@ -1020,11 +1022,44 @@ namespace KartUnity.Online
             return Mathf.Clamp01((p - 1f) / (n - 1f));
         }
 
+        // Host-side plausibility for item messages (W3): Owns() proves the sender owns the slot,
+        // these prove the claimed effect matches what the host knows of that slot — the same gates
+        // the offline paths apply (pod touch radius, possession on use, honey/balloon proximity).
+        // Tolerances carry a few metres of slack for state/command latency at racing speed.
+        bool TrySlotPose(int slot, out float distance, out float lateral, out Vector3 position)
+        {
+            distance = lateral = 0f; position = Vector3.zero;
+            if (slot < 0 || slot >= maxSlots) return false;
+            var s = slots[slot];
+            if (s.kart) { distance = s.kart.Distance; lateral = s.kart.Lateral; position = s.kart.transform.position; return true; }
+            if (s.hasState) { distance = s.last.distance; lateral = s.last.lateral; position = s.last.position; return true; }
+            return false;
+        }
+
+        float StationGap(float a, float b)
+        {
+            if (!course || course.Length <= 0f) return Mathf.Abs(a - b);
+            return Mathf.Abs(Mathf.DeltaAngle(a * 360f / course.Length, b * 360f / course.Length)) * course.Length / 360f;
+        }
+
+        bool NearStation(int slot, float station, float lateral, float gapTol, float latTol) =>
+            TrySlotPose(slot, out float d, out float l, out _) && StationGap(d, station) <= gapTol && Mathf.Abs(l - lateral) <= latTol;
+
+        bool HoldsItem(int slot, Course03Item item)
+        {
+            if (slot < 0 || slot >= maxSlots) return false;
+            var s = slots[slot];
+            if (s.kart) return s.kart.CurrentItem == item;
+            return s.hasState && (Course03Item)s.last.item == item;
+        }
+
         void HostClaim(int slot, int pod)
         {
-            claims++;
             float now = items.now;
             if (!items.PodVisible(pod, now)) return;                    // someone else got it first
+            var claimPod = items.pods[pod];
+            if (!NearStation(slot, claimPod.station, claimPod.lateral, Course03Items.PodReach + 3f, Course03Items.PodReach + 2f)) return;
+            claims++;
             float until = now + items.respawnSeconds;
             items.HidePod(pod, until);
             ToClients("ph", (ref FastBufferWriter w) => { w.WriteValueSafe((short)pod); w.WriteValueSafe(until); });
@@ -1044,15 +1079,20 @@ namespace KartUnity.Online
             else if (s.owner != NoOwner) SendTo("g", s.owner, (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)item); });
         }
 
-        void HostHoney(float station, float lateral)
+        void HostHoney(int slot, float station, float lateral)
         {
+            if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
+            if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
             int id = nextPuddle++; float armed = items.now + .6f; honeySpawned++;
             items.SpawnHoney(id, station, lateral, armed);
             ToClients("hs", (ref FastBufferWriter w) => { w.WriteValueSafe(id); w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(armed); });
         }
 
-        void HostHit(int puddle)
+        void HostHit(int slot, int puddle)
         {
+            var hit = items.Puddles.FirstOrDefault(p => p.id == puddle);
+            if (hit == null) return;
+            if (!NearStation(slot, hit.station, hit.lateral, Course03Items.HoneyRadius + 3f, Course03Items.HoneyRadius + 2f)) return;
             honeyHits++;
             items.RemoveHoney(puddle);
             ToClients("hr", (ref FastBufferWriter w) => w.WriteValueSafe(puddle));
@@ -1061,6 +1101,8 @@ namespace KartUnity.Online
         // A water balloon flies at the nearest racer ahead of the thrower (none when leading); every peer flies it from t0.
         void HostBalloon(int slot, float station, float lateral)
         {
+            if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
+            if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
             float mine = Progress(slots[slot]), best = float.PositiveInfinity;
             int target = -1;
             for (int i = 0; i < maxSlots; i++)
@@ -1079,8 +1121,17 @@ namespace KartUnity.Online
         }
 
         // The PC of the kart that got hit decides it; everyone else just pops the balloon.
-        void HostBalloonHit(int id)
+        // The host only honours a report from the kart the balloon is actually homing to
+        // (or one it is right next to), so a third party cannot cancel someone else's balloon.
+        void HostBalloonHit(int slot, int id)
         {
+            var balloon = items.GetBalloon(id);
+            if (balloon == null) return;
+            if (balloon.shooter == slot && items.now - balloon.launchedAt < 3f) return;   // never your own fresh throw
+            if (!TrySlotPose(slot, out _, out _, out var pos)) return;
+            float dist = Vector3.Distance(balloon.position, pos + Vector3.up * .6f);
+            if (balloon.target == slot) { if (dist > Course03Items.BalloonReach + 6f) return; }
+            else if (dist > Course03Items.BalloonReach + 2f) return;
             if (!burstBalloons.Add(id)) return;          // two karts reported the same balloon
             balloonHits++;
             items.RemoveBalloon(id);
@@ -1090,6 +1141,7 @@ namespace KartUnity.Online
         // A rain cloud over every racer ahead of the shooter; each PC rains on the karts it simulates.
         void HostCloud(int shooter)
         {
+            if (!HoldsItem(shooter, Course03Item.Cloud)) return;        // use requires holding Cloud (offline UseItem gate)
             for (int i = 0; i < maxSlots; i++)
                 if (slots[i].Active && slots[i].kart && slots[i].kart.Clouded) return;
             float mine = Progress(slots[shooter]);
