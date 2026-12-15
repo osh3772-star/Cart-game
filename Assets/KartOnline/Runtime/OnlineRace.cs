@@ -1031,6 +1031,7 @@ namespace KartUnity.Online
             if ((Input.GetKeyDown(KeyCode.Escape) || PadKeyDown(KeyCode.JoystickButton1)) && State == Phase.Lobby && showLobbySound) { showLobbySound = false; KartAudio.PlayUiBack(); }
             if ((Input.GetKeyDown(KeyCode.Escape) || PadKeyDown(KeyCode.JoystickButton7)) && (State == Phase.Countdown || State == Phase.Racing)) SetPaused(!paused);
             if (State != Phase.Countdown && State != Phase.Racing && State != Phase.Results) return;
+            PhoneRaceWaitNotice();
             if (paused && LocalPause) return;
 
             double now = HostNow;
@@ -2274,6 +2275,22 @@ namespace KartUnity.Online
         }
 
         bool PhoneOn(int slot) => phone && phone.TryGetInput(slot + 1, out _);
+
+        // A phone that connects (or reconnects seatless) while an online race is already running
+        // gets no kart this race: HostPhoneSeats claims seats in the lobby only, and the mid-race
+        // CPU takeover is Local-only. Show its page the waiting panel with a race-in-progress
+        // note (lobby driver=-1 + racing, like the lobby no-seat notice) instead of a live-looking
+        // dead controller. Seated phones keep driving from their kart state, untouched.
+        void PhoneRaceWaitNotice()
+        {
+            if (mode != GameMode.Online || !phone || (State != Phase.Countdown && State != Phase.Racing)) return;
+            for (int p = 1; p <= Course03PhonePad.MaxSlots; p++)
+            {
+                int slot = p == 1 ? localSlot : IsHost ? HostPhoneSeat(p) : -1;
+                if (slot >= 0 && slot < Seats && slots[slot].Active) continue;
+                phone.SetRawState(p, "{\"type\":\"lobby\",\"slot\":" + p + ",\"seat\":0,\"driver\":-1,\"cool\":0,\"racing\":1}");
+            }
+        }
 
         // Slots a person drives right now, in slot order.
         List<int> LocalHumans()

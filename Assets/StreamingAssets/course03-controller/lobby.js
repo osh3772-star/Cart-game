@@ -15,6 +15,7 @@ const Pad = (() => {
       drift: '드리프트', lookback: '뒤 보기', center: '중앙 리셋', item: '아이템', rolling: '뽑는 중…', brake: '브레이크', accel: '가속',
       turn: '휴대폰을 가로로 돌려 주세요<br>핸들처럼 기울이면 조향됩니다', switchTo: '日本語',
       lobby: '대기방', seat: 'P{0} · {1}', noSeat: '자리를 기다리는 중', noSeatNote: '자리가 비면 다음 판부터 앉을 수 있어요. 폰 2대째부터는 방장 PC에서만 운전석이 생겨요',
+      racing: '레이스 진행 중', racingNote: '이 판이 끝나면 다음 판부터 참가할 수 있어요. 폰 2대째부터는 방장 PC에서만 운전석이 생겨요',
       fullTitle: '자리가 가득 찼습니다', fullBody: '네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.', retry: '다시 시도',
       hint: '누르면 모두의 화면에서 캐릭터가 움직이고, PC 스피커로 목소리가 나와요',
       soon: '레이스가 시작되면 컨트롤러로 바뀝니다',
@@ -27,6 +28,7 @@ const Pad = (() => {
       drift: 'ドリフト', lookback: 'うしろを見る', center: '中央リセット', item: 'アイテム', rolling: '抽選中…', brake: 'ブレーキ', accel: 'アクセル',
       turn: 'スマホを横向きにしてください<br>ハンドルのように傾けると曲がります', switchTo: '한국어',
       lobby: 'ロビー', seat: 'P{0} · {1}', noSeat: '空き席を待っています', noSeatNote: '空席ができれば次のレースから座れます。2台目以降のスマホはホストPCでのみ運転席が割り当てられます',
+      racing: 'レース進行中', racingNote: 'このレースが終われば、次のレースから参加できます。2台目以降のスマホはホストPCでのみ運転席が割り当てられます',
       fullTitle: '席が満席です', fullBody: 'コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。', retry: '再試行',
       hint: '押すとみんなの画面でキャラクターが動き、PCのスピーカーから声が出ます',
       soon: 'レースが始まるとコントローラーに切り替わります',
@@ -126,7 +128,7 @@ const Pad = (() => {
     grid.appendChild(b); keys.push(b);
   }
 
-  let send = null, driver = null, seat = 0, coolUntil = 0;
+  let send = null, driver = null, seat = 0, coolUntil = 0, racing = false;
   function press(k, b) {
     if (driver == null || driver < 0 || performance.now() < coolUntil) return;
     coolUntil = performance.now() + COOLDOWN * 1000;
@@ -138,12 +140,12 @@ const Pad = (() => {
   function render() {
     const T = TEXT[lang];
     panel.querySelector('.lb-title').textContent = t('lobby');
-    panel.querySelector('.lb-note').textContent = driver >= 0 ? t('hint') + ' · ' + t('soon') : t('noSeatNote');
+    panel.querySelector('.lb-note').textContent = driver >= 0 ? t('hint') + ' · ' + t('soon') : racing ? t('racingNote') : t('noSeatNote');
     const has = driver != null && driver >= 0;
     grid.hidden = !has; wait.hidden = has;
     panel.querySelector('.lb-seat').textContent = has ? t('seat', seat, T.names[driver] || '') : '';
-    panel.querySelector('.lb-wait-title').textContent = t('noSeat');
-    wait.querySelector('small').textContent = t('noSeatNote');
+    panel.querySelector('.lb-wait-title').textContent = racing ? t('racing') : t('noSeat');
+    wait.querySelector('small').textContent = racing ? t('racingNote') : t('noSeatNote');
     if (!has) return;
     const row = KEYS[driver] || KEYS[0];
     keys.forEach((b, k) => {
@@ -167,13 +169,14 @@ const Pad = (() => {
     bind(fn) { send = fn; },
     show(m) {
       const d = typeof m.driver === 'number' ? m.driver : -1;
+      const r = !!m.racing;   // joined mid-race with no seat: waiting panel, race-in-progress note
       if (panel.hidden) { panel.hidden = false; document.body.classList.add('lobby'); window.dispatchEvent(new Event('resize')); }
-      if (d !== driver || m.seat !== seat) { driver = d; seat = m.seat; render(); }
+      if (d !== driver || m.seat !== seat || r !== racing) { driver = d; seat = m.seat; racing = r; render(); }
       if (m.cool > 0) coolUntil = Math.max(coolUntil, performance.now() + m.cool * 1000);
     },
     hide() {
       if (panel.hidden) return;
-      panel.hidden = true; document.body.classList.remove('lobby'); driver = null;
+      panel.hidden = true; document.body.classList.remove('lobby'); driver = null; racing = false;
     },
   };
 
