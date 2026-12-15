@@ -882,10 +882,13 @@ namespace KartUnity.Online
             if (IsHost)
             {
                 if (slot.owner != sender) return;
-                // A lap counts only once seen at the final checkpoint; clamp unverified claims (position still syncs).
-                if (s.nextCheckpoint >= Course03Drive.CheckpointCount) slot.sawFinalCheckpoint = true;
+                // A lap counts only when the final checkpoint was sighted in an EARLIER packet than
+                // the lap claim, so one forged packet cannot satisfy both halves at once. Validate
+                // against the sighting recorded from previous packets first, then record this
+                // packet's sighting for the next one. Clamp unverified claims (position still syncs).
                 if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint) { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; }
                 else if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
+                if (s.nextCheckpoint >= Course03Drive.CheckpointCount) slot.sawFinalCheckpoint = true;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.remote) slot.remote.Push(s);
                 ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, s), NetworkDelivery.UnreliableSequenced, sender);
