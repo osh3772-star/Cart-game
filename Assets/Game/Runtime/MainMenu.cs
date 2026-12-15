@@ -1277,7 +1277,12 @@ namespace KartUnity.Game
                     : GameLoc.T("인터넷 또는 LAN으로 함께 달리기", "ネットやLANで対戦");
                 GameUi.Text(new Rect(r.x, r.y + 279, r.width, 30), detail, 16, GameUi.Ink, false, TextAnchor.MiddleCenter);
             }
-            if (hover) GameUi.Outline(photo, GameUi.Sun, 4, 14);
+            if (hover)
+            {
+                const float inset = 17f;
+                var frame = new Rect(r.x + inset, r.y + inset, r.width - 2 * inset, r.height - 2 * inset);
+                GameUi.Outline(frame, GameUi.Sun, 4, 18);
+            }
             if (!ModalOpen && GUI.Button(r, GUIContent.none, GUIStyle.none)) ActivateHubItem(i);
         }
 
