@@ -8,13 +8,14 @@ namespace KartUnity.Courses
         const float ItemBuffer = .2f;
         float keyAge, keyDirection, keyFloor, reverseDelay;
         float spinFrom, spinTarget, spinDurationHit;
-        bool waitingToUse, phoneItemTap;
+        bool waitingToUse;
+        int phoneItemPresses;   // queued phone item taps: each tap spends one press in Drive, so two taps in one frame are not collapsed to one
 
         void ResetHandling()
         {
             ResetFeedback();
             keyAge = keyDirection = reverseDelay = spinAngle = spinDurationHit = spinFrom = spinTarget = 0;
-            waitingToUse = phoneItemTap = driftWasHeld = itemWasHeld = false;
+            waitingToUse = driftWasHeld = itemWasHeld = false; phoneItemPresses = 0;
         }
 
         // Average the linear turn-in ramp over this time step. Tapping for 50 ms
