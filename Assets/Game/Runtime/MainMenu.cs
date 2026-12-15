@@ -506,13 +506,22 @@ namespace KartUnity.Game
         bool HandleCommonModalKeys()
         {
             if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); return true; }
-            if (Input.GetKeyDown(KeyCode.F1)) { showControls = !showControls; showSound = showItemGuide = false; KartAudio.PlayUiClick(); return true; }
-            if (Input.GetKeyDown(KeyCode.F2))
+            // Modal open keys on both devices, so the title/hub/garage icons and the
+            // inter-modal buttons (encyclopedia <-> controls) work without a mouse:
+            // F1/JB8(Back) controls, F2/JB9(Start) encyclopedia, F3/JB10(L3) sound.
+            // JB9 keeps its forest-mist meaning where that toggle lives (the encyclopedia
+            // course10 tab and the garage course tab on course10), so it is no modal key there.
+            bool mistPadContext = (showItemGuide && guideTab == 3 && guideCourse >= 0 && guideCourse < CourseCatalog.Courses.Length && CourseCatalog.Courses[guideCourse].id == "course10")
+                || (shellState == ShellState.Garage && garageTab == 1 && GameSession.Course == "course10" && !ModalOpen);
+            bool encyclopediaKey = Input.GetKeyDown(KeyCode.F2) || (Input.GetKeyDown(KeyCode.JoystickButton9) && !mistPadContext);
+            if (Input.GetKeyDown(KeyCode.F1) || Input.GetKeyDown(KeyCode.JoystickButton8)) { showControls = !showControls; showSound = showItemGuide = false; KartAudio.PlayUiClick(); return true; }
+            if (encyclopediaKey)
             {
                 if (showItemGuide) { showItemGuide = false; KartAudio.PlayUiBack(); }
                 else OpenEncyclopedia(guideTab);
                 return true;
             }
+            if (Input.GetKeyDown(KeyCode.F3) || Input.GetKeyDown(KeyCode.JoystickButton10)) { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); return true; }
             if (showItemGuide)
             {
                 if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { guideTab = (guideTab + 3) % 4; KartAudio.PlayUiClick(); return true; }
@@ -2276,6 +2285,7 @@ namespace KartUnity.Game
                 { GameLoc.T("아이템 (2슬롯)", "アイテム (2スロット)"), "E · Ctrl", "LB", GameLoc.T("아이템 버튼", "アイテムボタン") },
                 { GameLoc.T("뒤 보기", "後方確認"), "C · Q", "Y", GameLoc.T("뒤 보기 버튼", "後方確認ボタン") },
                 { GameLoc.T("일시정지 · 메뉴", "ポーズ · メニュー"), "Esc", "Start", "—" },
+                { GameLoc.T("도감 · 조작법 · 사운드 열기", "図鑑・操作方法・サウンドを開く"), "F1 · F2 · F3", "Back · Start · L3", "—" },
             };
             float ry0 = hy + 46f;
             for (int i = 0; i < rows.GetLength(0); i++)
