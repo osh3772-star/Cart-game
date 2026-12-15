@@ -17,9 +17,10 @@ namespace KartUnity.Courses
 
         void ClearCourseEffects()
         {
+            ResetHandling();
             flight=launchHeight=trickTime=dragTime=immunity=0;
-            trick=false;
-            CleanLandings=StarGates=CourseHits=passedGates=0;
+            ClearTrick();
+            StarGates=CourseHits=passedGates=0;
         }
 
         float AdjustForTerrain(float limit,ref float acceleration,float dt)
@@ -51,6 +52,7 @@ namespace KartUnity.Courses
                 KartAudio.PlayDriverVoice(driverIndex, "hit", 1, 1.8f);
             }
             else KartAudio.PlaySfxWorld(KartAudio.Clips?.propHit, transform.position, 0.65f);
+            Contact(spin ? KartContact.Lantern : KartContact.Rock, 1, 1f);
             immunity=(spin?1.5f:1.2f)+1;
         }
 
@@ -115,33 +117,27 @@ namespace KartUnity.Courses
             position.y+=h;
         }
 
+        // Jump-trick step (Course03Drive.Trick.cs): every tour step, after Challenge() has read `trick` on a landing.
+        // Inputs arm first (a press/gesture just before the lip counts), then the takeoff window decides.
         void Trick(bool wasFlying,bool press,float dt)
         {
+            if(press) TriggerJumpTrick(new Vector2(Abs(SteerInput)>.5f?Sign(SteerInput):0,1));
+            if(humanInput && phone && phone.TakeTrickGesture(slot,shakeThreshold,out var flick) && !frozen) TriggerJumpTrick(flick);
             if(Airborne)
             {
                 trickTime+=dt;
-                if(press && trickTime<=.23f && !Spinning && !trick)
-                {
-                    trick=true;
-                    if(humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartTrick, 0.80f, 1.04f, 0.04f);
-                }
+                if(!wasFlying) takeoffAt=SimTime;
+                if(!trick && !Spinning && trickInputAt>-90f && trickInputAt>=takeoffAt-TrickLead && trickInputAt<=takeoffAt+TrickLate) StartTrick(trickInputDir);
+                AdvanceTrickPose(dt);
                 return;
             }
-            if(!wasFlying) return;
-            bool clean=trick && !Spinning && Speed>0;
-            if(clean)
+            if(wasFlying)
             {
-                CleanLandings++;
-                Boost(.4f,topSpeed*.2f,4f);
-                fovKick=Max(fovKick,4);
-                if(humanInput)
-                {
-                    if(forestChain!=3 && flashUntil<=Time.time) Flash(KartUnity.Game.GameLoc.T("착지 부스트!","着地ブースト！"),StarColor,.65f);
-                    KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
-                }
+                if(trick && !Spinning && Speed>0) LandTrick();
+                trick=false;
+                trickTime=0;
             }
-            trick=false;
-            trickTime=0;
+            AdvanceTrickPose(dt);   // landing squash after touchdown; identity/one when idle
         }
     }
 }

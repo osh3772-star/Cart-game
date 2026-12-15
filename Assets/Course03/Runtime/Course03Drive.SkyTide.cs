@@ -74,6 +74,7 @@ namespace KartUnity.Courses
                 if (gear==null) gear=new SkyTideRig(body,bodyRestPos,bodyRest,bodyRestScale);
                 gear.Tick(Gliding,Submerged,Speed,steer,dt);
             }
+            StepFeedback(steer, dt);
         }
     }
 }
