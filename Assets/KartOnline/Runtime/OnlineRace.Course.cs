@@ -127,6 +127,7 @@ namespace KartUnity.Online
             if (!Net || !Net.IsListening) { Status = GameLoc.T("방과 연결이 끊겼습니다.", "ルームとの接続が切れました。"); return; }
             session = prior.session;
             JoinCode = prior.JoinCode;
+            lanPort = prior.lanPort;   // actual listen port (may have fallen back past a busy 7777); the new scene's serialized default would misdisplay it
             playerName = prior.playerName;
             slots = prior.slots;
             localSlot = prior.localSlot;
