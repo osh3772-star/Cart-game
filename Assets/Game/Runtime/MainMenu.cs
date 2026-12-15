@@ -1166,8 +1166,8 @@ namespace KartUnity.Game
             for (int i = 0; i < 3; i++)
             {
                 var baseR = new Rect(startX + i * (colW + colGap), heroY, colW, heroH);
-                bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
-                if (hov) hubFocus = i;
+                // Hover never moves hubFocus: keyboard/gamepad selection owns it, so a resting
+                // mouse cannot overwrite pad moves or redirect Enter to the hovered card.
                 bool focused = !ModalOpen && hubFocus == i;
                 var r = ScaleCentered(baseR, focused ? 1.028f : 1f);
 
@@ -1236,8 +1236,6 @@ namespace KartUnity.Game
             {
                 int focusId = 3 + d;
                 var baseR = new Rect(startX + d * (colW + colGap), dockY, colW, dockH);
-                bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
-                if (hov) hubFocus = focusId;
                 bool focused = !ModalOpen && hubFocus == focusId;
                 var r = ScaleCentered(baseR, focused ? 1.025f : 1f);
 
