@@ -841,7 +841,6 @@ namespace KartUnity.Courses
                 fovKick = Mathf.Max(fovKick, 2.2f);
                 AddTrauma(.10f);
                 KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.88f, targetSlot == 2 ? 1.12f : 1f, 0.04f);
-                KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f);
             }
             else KartAudio.PlaySfxWorld(KartAudio.Clips?.itemPickup, transform.position, 0.55f);
 
