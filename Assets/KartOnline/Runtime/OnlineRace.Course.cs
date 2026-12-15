@@ -101,6 +101,7 @@ namespace KartUnity.Online
             preparing = loadRequested = localLoaded = false;
             loadedPeers.Clear();
             GameTransition.Toast(message ?? GameLoc.T("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", "コースの読み込みがタイムアウトしました。やり直してください。"), GameUi.Sun);
+            if (IsHost) PromoteWaiting();   // peers who joined during loading take a seat now
         }
 
         // Manual exit from the course-loading wait screen: the host cancels the round for

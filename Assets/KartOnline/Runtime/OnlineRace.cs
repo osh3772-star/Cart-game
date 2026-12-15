@@ -459,6 +459,7 @@ namespace KartUnity.Online
                 // show a blank; the name is cleared when the room returns to the lobby (BackToLobbyLocal).
                 else { s.cpu = false; if (State != Phase.Results) s.name = ""; readyMask &= (byte)~(1 << i); }
             }
+            if (State == Phase.Lobby && !preparing) PromoteWaiting();
             BroadcastRoster();
         }
 
@@ -641,7 +642,7 @@ namespace KartUnity.Online
             if (Array.Exists(slots, seat => seat.owner == sender)) { BroadcastRoster(); return; }
             if (State != Phase.Lobby || preparing) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-1)); BroadcastRoster(); return; }
             int slot = Array.FindIndex(slots, s => !s.Active || (s.cpu && s.owner == NoOwner));
-            if (slot < 0) { SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return; }
+            if (slot < 0) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return; }
             slots[slot].owner = sender; slots[slot].cpu = false; slots[slot].name = name;
             (slots[slot].driver, slots[slot].vehicle, slots[slot].paint) = choices[sender];
             SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(slot));
@@ -788,13 +789,23 @@ namespace KartUnity.Online
             WriteResults();
         }
 
+        // Promote waiting/rejected peers into any free seat (lobby return, course-load
+        // cancel, seat release). Peers still without a seat re-register as waiting.
+        void PromoteWaiting()
+        {
+            if (!IsHost || waiting.Count == 0) return;
+            var pairs = waiting.ToList();
+            waiting.Clear();
+            foreach (var pair in pairs)
+                if (Net && Net.ConnectedClientsIds.Contains(pair.Key)) HostJoin(pair.Key, pair.Value);
+        }
+
         public void BackToLobby()
         {
             if (!IsHost) return;
             ToClients("lob", (ref FastBufferWriter w) => w.WriteValueSafe((byte)0));
             BackToLobbyLocal();
-            foreach (var pair in waiting.ToList()) HostJoin(pair.Key, pair.Value);
-            waiting.Clear();
+            PromoteWaiting();
             BroadcastRoster();
         }
 
