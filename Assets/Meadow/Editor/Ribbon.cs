@@ -20,6 +20,8 @@ namespace KartUnity.Meadow
                 Hollow?0x737594:Valley?0x877E79:Lake?0x637791:0x827D88;
             int curb=Island?0x11BDBB:Sky?0x55E7FA:Ranch?0xED984D:Picnic?0xE95F87:Festival?0xEB765C:
                 Hollow?0xDE8745:Valley?0xD75945:Lake?0x35B4B6:0xED7659;
+            // Sky bands reuse the Festival and Hollow road tones from the surface palette above.
+            int[] skySurface={0x505695,0x635976,0x737594};
             // Subdivide across the width on graded bends. This limits the gap between
             // the two triangles of a twisted road panel and the interpolated driving plane.
             int width=2;
@@ -36,13 +38,14 @@ namespace KartUnity.Meadow
                 bool bridge=Island || Sky || Hollow || (Outing ? OnDeck((s+e)*.5f) : !Lake && !Ranch && d<55);
                 float extra=route.HalfWidth(s)-6,next=route.HalfWidth(e)-6;
                 bool fork=extra>0 || next>0;
+                int tone=Sky?skySurface[(i/4)%3]:surface;
                 for(int x=-6;x<6;x+=width)
                 {
-                    if(!fork) Strip(road,s,e,x,x+width,surface);
+                    if(!fork) Strip(road,s,e,x,x+width,tone);
                     else
                     {
                         float a=1+extra/6,b=1+next/6;
-                        road.Face(At(s,x*a),At(e,x*b),At(e,(x+width)*b),At(s,(x+width)*a),surface);
+                        road.Face(At(s,x*a),At(e,x*b),At(e,(x+width)*b),At(s,(x+width)*a),tone);
                     }
                 }
                 for(int sign=-1;sign<=1;sign+=2)
