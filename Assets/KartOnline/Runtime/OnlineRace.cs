@@ -79,6 +79,7 @@ namespace KartUnity.Online
         Slot[] slots;
         readonly Dictionary<int, Course03Item> lastGrantedBySlot = new Dictionary<int, Course03Item>();   // host: previous pod item per slot, excluded from its next grant
         readonly Dictionary<int, List<Course03Item>> grantedBySlot = new Dictionary<int, List<Course03Item>>();   // host: items granted per slot and not yet consumed; ownership evidence for remote HoldsItem
+        Func<bool> rocketGrantProbe;   // published to Course03Items.RocketFielded so a second Rocket cannot roll inside the grant-to-state window
         int localSlot = -1;
         double startHostTime, clockOffset, firstFinish = -1, lastSend, lastStandings, lastPing;
         readonly List<double> offsetSamples = new List<double>();
@@ -121,6 +122,8 @@ namespace KartUnity.Online
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             if (ushort.TryParse(Arg("-kart-port"), out ushort port)) lanPort = port;
             lanDefaultPort = lanPort;
+            rocketGrantProbe = () => grantedBySlot.Values.Any(held => held.Contains(Course03Item.Rocket));
+            Course03Items.RocketGrantHeld = rocketGrantProbe;
             trace = Flag("-kart-trace");
             // Shared effect dots and the water balloon look (not set in the scenes).
             if (sparkMaterial) Course03Fx.material = sparkMaterial;
@@ -2144,6 +2147,11 @@ namespace KartUnity.Online
         }
 
         void OnDisable() { DestroyPodium(); Time.timeScale = 1f; AudioListener.pause = false; KartAudio.SetPaused(false); KartAudio.SetUnderwater(false); KartAudio.SetFinalLap(false); }
+
+        void OnDestroy()
+        {
+            if (rocketGrantProbe != null && ReferenceEquals(Course03Items.RocketGrantHeld, rocketGrantProbe)) Course03Items.RocketGrantHeld = null;
+        }
 
         void Restart()
         {

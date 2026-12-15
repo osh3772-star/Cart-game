@@ -104,6 +104,10 @@ namespace KartUnity.Courses
             return BandOdds[i, band];
         }
 
+        // Host grant records (online): a Rocket the host granted but no relayed state has shown yet.
+        // Set by OnlineRace; null offline.
+        public static System.Func<bool> RocketGrantHeld;
+
         // At most one Rocket (rainbow star-candy) may exist on the field, held or active.
         public static bool RocketFielded()
         {
@@ -118,6 +122,9 @@ namespace KartUnity.Courses
                     && ((Course03Item)remote.Latest.item == Course03Item.Rocket || (Course03Item)remote.Latest.reserveItem == Course03Item.Rocket
                         || (Course03Item)remote.Latest.pendingItem == Course03Item.Rocket || (Course03Item)remote.Latest.pendingReserveItem == Course03Item.Rocket)) return true;
             }
+            // A just-granted remote Rocket is invisible above until the client's next state packet
+            // (~RTT + tick): the host grant record closes that window so no second Rocket is rolled.
+            if (RocketGrantHeld != null && RocketGrantHeld()) return true;
             return false;
         }
 
