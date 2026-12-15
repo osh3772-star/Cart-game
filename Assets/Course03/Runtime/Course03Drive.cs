@@ -301,7 +301,7 @@ namespace KartUnity.Courses
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
             SelectDevice(input);
-            if (input.reset) { RespawnToLastValid(); return; }
+            if (!frozen && input.reset) { RespawnToLastValid(); return; }
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
             if (phonePresses > 0 && !input.item && !itemWasHeld) UseItem();   // a tap shorter than a frame

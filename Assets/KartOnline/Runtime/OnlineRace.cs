@@ -701,7 +701,7 @@ namespace KartUnity.Online
             State = Phase.Results;
             resultsShownAt = Time.unscaledTime;
             BuildPodium();
-            foreach (var s in slots) if (s.kart) { if (s.kart.humanInput) s.kart.raceBanner = null; s.kart.showHud = false; }
+            foreach (var s in slots) if (s.kart) { if (s.kart.humanInput) s.kart.raceBanner = null; s.kart.showHud = false; s.kart.frozen = true; }
             if (paused) SetPaused(false);
             newRecord = false;
             if (mode != GameMode.Local && localSlot >= 0 && slots[localSlot].finished && !Flag("-kart-bot"))
@@ -867,7 +867,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                if (s.kart) { s.kart.frozen = clock < 0f; s.kart.raceClock = clock; }
+                if (s.kart) { s.kart.frozen = clock < 0f || paused || State == Phase.Results; s.kart.raceClock = clock; }
                 if (s.remote) s.remote.Show(now);
             }
             for (int i = 0; i < maxSlots; i++)
@@ -1860,8 +1860,11 @@ namespace KartUnity.Online
             paused = on;
             KartAudio.SetPaused(on);
             KartAudio.PlayUiBack();
+            // Driving input is gated behind the pause screen in every mode (the Update loop
+            // keeps frozen set while paused; a local pause stops the loop, so set it here too).
+            if (on) foreach (var s in slots) if (s.kart) s.kart.frozen = true;
             if (!local) return;
-            if (on) { foreach (var s in slots) if (s.kart) s.kart.frozen = true; pausedAt = LocalNow; Time.timeScale = 0f; AudioListener.pause = true; return; }
+            if (on) { pausedAt = LocalNow; Time.timeScale = 0f; AudioListener.pause = true; return; }
             double away = LocalNow - pausedAt;
             startHostTime += away;
             bool beforeGo = HostNow - startHostTime < 0;   // resumed during the countdown: stay on the grid
