@@ -162,6 +162,7 @@ namespace KartUnity.Online
                 if (mode != GameMode.Online) { fillWithCpu = mode == GameMode.Solo; playerName = KartRoster.DriverNames[GameSession.Driver]; HostLocal(); }
                 return;
             }
+            if (int.TryParse(Arg("-kart-cpu-level"), out int cpuLevel)) GameSession.CpuLevel = Mathf.Clamp(cpuLevel, 0, 2);
             if (Flag("-kart-local")) { mode = GameMode.Local; fillWithCpu = true; HostLocal(false); return; }
             if (Flag("-kart-solo")) { mode = GameMode.Solo; if (Arg("-kart-name") == null) playerName = KartRoster.DriverNames[GameSession.Driver]; HostLocal(); return; }
             if (Flag("-kart-lan-host")) HostLan();
@@ -1818,9 +1819,14 @@ namespace KartUnity.Online
                 if (drive.steerAssist) drive.autopilot = Autopilot(slot, 17f);
             }
             drive.sparkMaterial = human ? sparkMaterial : null;
-            float[] cpuPace = { 16.0f, 18.2f, 20.6f };
-            float pace = bot ? 17f : (mode == GameMode.Solo || mode == GameMode.Local ? cpuPace[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : 18.5f);
-            if (!human || bot) drive.autopilot = Autopilot(slot, Mathf.Min(pace, drive.topSpeed - .5f));
+            int level = mode == GameMode.Solo || mode == GameMode.Local ? Mathf.Clamp(GameSession.CpuLevel, 0, 2) : 1;
+            if (bot)
+            {
+                drive.autopilot = float.TryParse(Arg("-kart-bot-pace"), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float ratio) && ratio > 0 && ratio <= 1
+                    ? RacePilot(slot, drive.topSpeed * ratio, 2) : Autopilot(slot, 17f);
+            }
+            else if (!human) drive.autopilot = CpuPilot(slot, drive.topSpeed, level);
             // Opt-in standalone regression. Only the command-line test driver
             // steers off the first open edge. No teleport or forced state.
             var edges = CourseDrop.For(course.CourseId);
@@ -1938,7 +1944,21 @@ namespace KartUnity.Online
 
         // CPU driving: follow a lane of the centreline, slow for corners, use items after a short wait.
         // Lanes are 1.6 m or more apart so CPUs side by side do not rub; a kart in the way is passed on the roomier side.
-        Func<Course03Drive, KartSlotInput> Autopilot(int slot, float pace)
+        // Rhythm gates and sustained gliding compress the gaps between difficulty levels.
+        static readonly float[] CpuRatios = { .72f, .835f, .93f };
+        static readonly float[] RhythmRatios = { .65f, .775f, .90f };
+        static readonly float[] SkyRatios = { .76f, .795f, .86f };
+        public Func<Course03Drive, KartSlotInput> CpuPilot(int slot, float top, int level)
+        {
+            int number = course.Tour ? course.Tour.number : 0;
+            var ratios = number == 7 ? RhythmRatios : number == 8 ? SkyRatios : CpuRatios;
+            return RacePilot(slot, top * ratios[Mathf.Clamp(level, 0, 2)], level);
+        }
+
+        // Existing route probes, assist and test bots retain their original fixed-speed controller.
+        Func<Course03Drive, KartSlotInput> Autopilot(int slot, float pace) => RacePilot(slot, pace, -1);
+
+        public Func<Course03Drive, KartSlotInput> RacePilot(int slot, float pace, int level)
         {
             float lane = new[] { 2.4f, -2.4f, .8f, -.8f }[slot % 4];   // same side as the grid box (P1 and P3 start on the right)
             float holding = 0f, dodge = 0f;
@@ -1966,7 +1986,8 @@ namespace KartUnity.Online
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
                 float corner = Vector3.Angle(course.Forward(k.Distance + 3), course.Forward(k.Distance + 19));
-                float target = Mathf.Lerp(pace, 8.5f, Mathf.Clamp01(corner / 61f));
+                float target = level < 0 ? Mathf.Lerp(pace, 8.5f, Mathf.Clamp01(corner / 61f))
+                    : Mathf.Lerp(pace, 12.5f, Mathf.Clamp01(corner / 88f));
                 // Bounded rubber-banding: only a progress gap over 15% of the lap adjusts the target speed.
                 float rubberFactor = 1f;
                 float lapLength = course.Length;
@@ -2005,6 +2026,14 @@ namespace KartUnity.Online
                         // Give the hop a steering direction even on a settled racing line.
                         if(action && !k.Drifting) steer=k.Distance<360?-.56f:.56f;
                     }
+                }
+                // Keep dedicated apex and rhythm button edges intact. Release on countersteer.
+                if (level > 0 && !k.Airborne && k.Speed > 9f &&
+                    (!course.Tour || (course.Tour.number != 3 && course.Tour.number != 7)))
+                {
+                    float bend = Vector3.SignedAngle(course.Forward(k.Distance + 3), course.Forward(k.Distance + 19), Vector3.up);
+                    action |= Mathf.Abs(bend) >= (level == 2 ? 30f : 40f) &&
+                        steer * Mathf.Sign(bend) > (k.Drifting ? -.15f : .4f);
                 }
                 return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, drift = action, item = use };
             };
@@ -2192,7 +2221,7 @@ namespace KartUnity.Online
                 if (s.phoneLost < 0) { s.phoneLost = now; continue; }
                 if (now - s.phoneLost < 0.5) continue;
                 // The phone is gone: a CPU takes the wheel where the kart is.
-                k.humanInput = false; k.autopilot = Autopilot(i, 18.2f); k.raceBanner = GameLoc.T("CPU가 대신 달리는 중", "CPUが代走中");
+                k.humanInput = false; k.autopilot = CpuPilot(i, k.topSpeed, 1); k.raceBanner = GameLoc.T("CPU가 대신 달리는 중", "CPUが代走中");
                 s.cpu = true; s.local = false; s.owner = NoOwner; s.name += " (CPU)";
                 localTakeovers++; takeovers++;
                 Debug.Log($"[Local] P{i + 1} phone lost: CPU takes over");

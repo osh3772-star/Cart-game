@@ -231,6 +231,50 @@ public static class RouteTrials
         Debug.Log($"REMOTE POSE {k.course.CourseId} dive={dive} s={s:F2} lift={lift:F2} predicted={after:F2}");
     }
 
+    public static void Balance()
+    {
+        KartFeelAudit.Run();
+        Pace();
+    }
+
+    // Three laps per level, same kart and line, no other racers or item boxes.
+    public static void Pace()
+    {
+        int failures = 0;
+        try
+        {
+            foreach (var entry in CourseCatalog.Courses)
+            {
+                EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(entry.id));
+                var race = Object.FindFirstObjectByType<OnlineRace>();
+                TourStage.Mount(race.course);
+                for (int level = 0; level <= 3; level++)
+                {
+                    var k = new GameObject("Pace trial").AddComponent<Course03Drive>();
+                    k.course = race.course;
+                    k.wheels = k.frontSteering = Array.Empty<Transform>();
+                    k.spawn = k.course.transform.Find("Grid/P1");
+                    k.humanInput = k.showHud = false;
+                    KartRoster.Apply(k, 0, 0);
+                    awake.Invoke(k, null);
+                    var drive = level < 3 ? race.CpuPilot(0, k.topSpeed, level) :
+                        race.RacePilot(0, k.topSpeed, 2);
+                    int ticks = 0;
+                    while (ticks < 12000 && k.CompletedLaps < 3)
+                    {
+                        k.Drive(drive(k), 1f/60f);
+                        ticks++;
+                    }
+                    Debug.Log($"PACE {entry.id} {level} {ticks} {k.CompletedLaps} {k.Falls} {k.MiniBoostCount}");
+                    if (k.CompletedLaps < 3) failures++;
+                    Object.DestroyImmediate(k.gameObject);
+                }
+            }
+        }
+        finally { EditorSceneManager.OpenScene(MenuAuthor.ScenePath); }
+        if (failures > 0) throw new InvalidOperationException($"Pace DNFs {failures}");
+    }
+
     public static void Run()
     {
         Directory.CreateDirectory(folder);
