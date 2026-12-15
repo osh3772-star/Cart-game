@@ -1835,7 +1835,7 @@ namespace KartUnity.Online
             ConsumeGrant(slot, Course03Item.Honey);
             if (State != Phase.Countdown && State != Phase.Racing) return;   // no hazards spawn after the race ends
             if (!ItemClaimInRange(station, lateral)) return;
-            if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
+            if (!TrySlotPose(slot, out float dist, out float senderLat, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f || Mathf.Abs(lateral - senderLat) > 6f) return;
             int id = nextPuddle++; float armed = items.now + .6f; honeySpawned++;
             items.SpawnHoney(id, station, lateral, armed);
             ToClients("hs", (ref FastBufferWriter w) => { w.WriteValueSafe(id); w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(armed); });
@@ -1860,7 +1860,7 @@ namespace KartUnity.Online
             ConsumeGrant(slot, Course03Item.Balloon);   // consume-on-attempt, as HostHoney: the client already spent it locally
             if (State != Phase.Countdown && State != Phase.Racing) return;   // no hazards spawn after the race ends
             if (!ItemClaimInRange(station, lateral)) return;
-            if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
+            if (!TrySlotPose(slot, out float dist, out float senderLat, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f || Mathf.Abs(lateral - senderLat) > 6f) return;
             float mine = Progress(slots[slot]), best = float.PositiveInfinity;
             int target = -1;
             for (int i = 0; i < maxSlots; i++)
