@@ -1319,8 +1319,11 @@ namespace KartUnity.Online
         void HostCloud(int shooter)
         {
             if (!HoldsItem(shooter, Course03Item.Cloud)) return;        // use requires holding Cloud (offline UseItem gate)
+            // Remote slots have no local kart here: their cloud state lives in the last
+            // relayed state (fx flag / remaining cloud time), so check both representations.
             for (int i = 0; i < maxSlots; i++)
-                if (slots[i].Active && slots[i].kart && slots[i].kart.Clouded) return;
+                if (slots[i].Active && ((slots[i].kart && slots[i].kart.Clouded)
+                    || (slots[i].hasState && (slots[i].last.HasFx(KartNetState.FxCloud) || slots[i].last.cloudLeft > 0f)))) return;
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
