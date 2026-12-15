@@ -645,9 +645,32 @@ namespace KartUnity.Game
             {
                 bool anyConfirm = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
                     || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7);
-                if (anyConfirm || (Input.anyKeyDown && !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1) && !Input.GetMouseButtonDown(2)))
+                // The hint promises any key OR click: a click advances too, except on the
+                // title screen's own buttons (course pill, tray icons, start CTA), which keep theirs.
+                bool clickAdvance = Input.GetMouseButtonDown(0) && TitleClickAdvance();
+                if (anyConfirm || clickAdvance || (Input.anyKeyDown && !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1) && !Input.GetMouseButtonDown(2)))
                     EnterHub();
             }
+        }
+
+        // True when this frame's left click landed outside every clickable rect on the title
+        // screen (mouse position converted into the 1280x720 GUI space the buttons are drawn in).
+        bool TitleClickAdvance()
+        {
+            float scale = Mathf.Min(Screen.width / W, Screen.height / H);
+            if (scale <= 0f) return false;
+            float gx = (Input.mousePosition.x - (Screen.width - W * scale) * .5f) / scale;
+            float gy = H - (Input.mousePosition.y - (Screen.height - H * scale) * .5f) / scale;
+            var p = new Vector2(gx, gy);
+            Rect[] ownButtons =
+            {
+                new Rect(22, 42, 248, 42),
+                new Rect(W - 282, 34, 52, 52), new Rect(W - 214, 34, 52, 52),
+                new Rect(W - 146, 34, 52, 52), new Rect(W - 78, 34, 52, 52),
+                new Rect(W * .5f - 180, H - 155, 360, 76)
+            };
+            foreach (var r in ownButtons) if (r.Contains(p)) return false;
+            return true;
         }
 
         void UpdateHub(float dt)
