@@ -381,12 +381,12 @@ namespace KartUnity.Online
             selectCode = codeInput.Length > 0;
             ClearKarts();
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
-            localSlot = -1; JoinCode = null; State = Phase.Menu;
+            localSlot = -1; JoinCode = null; State = Phase.Menu; Status = "";   // no stale "creating room..." line back in the menu
         }
 
         void Fail(string message) { Status = message; Debug.LogWarning("[Online] " + message); if (State == Phase.Connecting) State = Phase.Menu; }
 
-        void OnTransportFailure() { if (lanScanning) return; Fail(GameLoc.T("네트워크 연결이 끊겼습니다", "ネットワーク接続が切れました")); Leave(); }
+        void OnTransportFailure() { if (lanScanning) return; Leave(); Fail(GameLoc.T("네트워크 연결이 끊겼습니다", "ネットワーク接続が切れました")); }
 
         void OnClientConnected(ulong id)
         {
