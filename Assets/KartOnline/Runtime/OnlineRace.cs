@@ -1846,6 +1846,7 @@ namespace KartUnity.Online
         // the host's pose for the reporter is stale or has moved past the distance gate.
         void HostHit(int slot, int puddle)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // like the sibling handlers: no hazard removal in Results
             var hit = items.Puddles.FirstOrDefault(p => p.id == puddle);
             if (hit == null) return;
             honeyHits++;
@@ -1884,6 +1885,7 @@ namespace KartUnity.Online
         // reporter — otherwise the balloon ghosts on host/peers for its whole lifetime.
         void HostBalloonHit(int slot, int id)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // like the sibling handlers: no hazard removal in Results
             var balloon = items.GetBalloon(id);
             if (balloon == null) return;
             if (balloon.shooter == slot && items.now - balloon.launchedAt < 3f) return;   // never your own fresh throw
