@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 12; // Kart state carries pending (still-rolling) item grants for takeover; balloon target is a signed sbyte (-1 = straight flight).
+        const int WireRevision = 13; // Kart state carries pending (still-rolling) item grants for takeover; balloon target is a signed sbyte (-1 = straight flight); invuln/ram-guard remaining time rides along for takeover.
         const float SendInterval = 1f / 30f;
         const float MaxLegalSpeed = 38f;   // fastest legal combo (26.3 top + ~9.5 boost, bump clamp top+10) plus slack
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
@@ -463,7 +463,8 @@ namespace KartUnity.Online
                             adoptedItem, adoptedReserve, last.dashCharges, last.Has(KartNetState.BehindStart),
                             adoptedPending, adoptedPendingReserve,
                             adoptedPending != Course03Item.None ? last.rollLeft : 0f,
-                            adoptedPendingReserve != Course03Item.None ? last.reserveRollLeft : 0f);
+                            adoptedPendingReserve != Course03Item.None ? last.reserveRollLeft : 0f,
+                            last.invulnLeft, last.ramGuardLeft);
                     }
                 }
                 // In Results the departed slot keeps its last known name so the results table does not
@@ -612,6 +613,7 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.driftCharge); w.WriteValueSafe(s.driftDir);
             w.WriteValueSafe(s.item); w.WriteValueSafe(s.reserveItem); w.WriteValueSafe(s.dashCharges);
             w.WriteValueSafe(s.pendingItem); w.WriteValueSafe(s.pendingReserveItem); w.WriteValueSafe(s.rollLeft); w.WriteValueSafe(s.reserveRollLeft);
+            w.WriteValueSafe(s.invulnLeft); w.WriteValueSafe(s.ramGuardLeft);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -628,6 +630,7 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.driftCharge); r.ReadValueSafe(out s.driftDir);
             r.ReadValueSafe(out s.item); r.ReadValueSafe(out s.reserveItem); r.ReadValueSafe(out s.dashCharges);
             r.ReadValueSafe(out s.pendingItem); r.ReadValueSafe(out s.pendingReserveItem); r.ReadValueSafe(out s.rollLeft); r.ReadValueSafe(out s.reserveRollLeft);
+            r.ReadValueSafe(out s.invulnLeft); r.ReadValueSafe(out s.ramGuardLeft);
             return s;
         }
 
@@ -1033,6 +1036,7 @@ namespace KartUnity.Online
                 item = (byte)k.CurrentItem, reserveItem = (byte)k.ReserveItem, dashCharges = (byte)k.DashCharges,
                 pendingItem = (byte)k.PendingItem, pendingReserveItem = (byte)k.PendingReserveItem,
                 rollLeft = k.RollRemainingTime, reserveRollLeft = k.ReserveRollRemainingTime,
+                invulnLeft = k.HitInvulnTime, ramGuardLeft = k.RamGuardTime,
                 posePhase = (byte)Mathf.RoundToInt(255f * (k.TrickKind != 0 ? k.TrickProgress : k.TouchdownProgress)),
             };
         }
@@ -1205,6 +1209,8 @@ namespace KartUnity.Online
             if (float.IsNaN(s.driftCharge) || float.IsInfinity(s.driftCharge)) return false;
             if (float.IsNaN(s.rollLeft) || float.IsInfinity(s.rollLeft)) return false;
             if (float.IsNaN(s.reserveRollLeft) || float.IsInfinity(s.reserveRollLeft)) return false;
+            if (float.IsNaN(s.invulnLeft) || float.IsInfinity(s.invulnLeft)) return false;
+            if (float.IsNaN(s.ramGuardLeft) || float.IsInfinity(s.ramGuardLeft)) return false;
             return true;
         }
 

@@ -17,7 +17,7 @@ namespace KartUnity.Online
         public byte posePhase;                            // normalized spin (FxTrick) or suspension recovery
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
         // Remaining buff/item/timer state, so a host CPU takeover adopts the kart as-is instead of a fresh one (B4).
-        public float boostLeft, boostCap, spinLeft, shieldLeft, rocketLeft, cloudLeft, stallLeft, lapTime, driftCharge;
+        public float boostLeft, boostCap, spinLeft, shieldLeft, rocketLeft, cloudLeft, stallLeft, lapTime, driftCharge, invulnLeft, ramGuardLeft;
         public byte item, reserveItem, dashCharges;
         // Item still rolling (CurrentItem reads None until the roll locks): a CPU takeover must
         // adopt the pending grant and its remaining roll time, not lose the item entirely.

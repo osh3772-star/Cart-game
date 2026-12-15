@@ -86,6 +86,8 @@ namespace KartUnity.Courses
         public float StallTime => stallRemaining;
         public bool Clouded => cloudRemaining > 0f;
         public bool HitInvulnerable => SimTime < hitInvulnUntil;
+        public float HitInvulnTime => Mathf.Max(0f, hitInvulnUntil - SimTime);
+        public float RamGuardTime => Mathf.Max(0f, ramGuardUntil - SimTime);
         public bool Drafting { get; private set; }
         public float SlipCharge => slipCharge;
         public int DashCharges => dashCharges;
@@ -1034,7 +1036,8 @@ namespace KartUnity.Courses
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
             float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
             float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false,
-            Course03Item pendingItemSaved = Course03Item.None, Course03Item pendingReserveItemSaved = Course03Item.None, float rollLeft = 0f, float reserveRollLeft = 0f)
+            Course03Item pendingItemSaved = Course03Item.None, Course03Item pendingReserveItemSaved = Course03Item.None, float rollLeft = 0f, float reserveRollLeft = 0f,
+            float invulnLeft = 0f, float ramGuardLeft = 0f)
         {
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
@@ -1076,7 +1079,8 @@ namespace KartUnity.Courses
             pendingItem = pendingItemSaved; pendingReserveItem = pendingReserveItemSaved;
             rollRemaining = Mathf.Clamp(rollLeft, 0f, RollDuration); reserveRollRemaining = Mathf.Clamp(reserveRollLeft, 0f, RollDuration);
             Timer = Mathf.Max(0f, lapTimer);
-            hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
+            hitInvulnUntil = SimTime + Mathf.Clamp(invulnLeft, 0f, 1f); ramGuardUntil = SimTime + Mathf.Clamp(ramGuardLeft, 0f, 1.2f);
+            bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
         }
 
