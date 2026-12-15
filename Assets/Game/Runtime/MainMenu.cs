@@ -285,6 +285,10 @@ namespace KartUnity.Game
             if (forceSound) showSound = true;
 
             hubFocus = Tab(GameSession.Mode);
+            // Awake can land directly on the hub (returning player, -kart-hub/guide flags):
+            // same held-tilt guard as EnterHub/ReturnToHub, so a stick held tilted through
+            // the scene load cannot jump hub focus on the first hub frame.
+            if (shellState == ShellState.Hub) { PrimeHubStick(); hubStickHold = true; }
             titleEnteredAt = hubEnteredAt = Time.unscaledTime;
             SyncGuideSelection();
 
