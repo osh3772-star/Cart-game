@@ -304,7 +304,7 @@ namespace KartUnity.Courses
             if (!frozen && input.reset) { RespawnToLastValid(); return; }
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
-            if (phonePresses > 0 && !input.item && !itemWasHeld) UseItem();   // a tap shorter than a frame
+            if (phonePresses > 0 && !input.item && !itemWasHeld) phoneItemTap = true;   // a tap shorter than a frame: route through AdvanceItem below so a press inside the post-rollout buffer window is kept, not dropped by UseItem's Rolling gate
             float remaining = Mathf.Min(Time.deltaTime, .15f);
             while (remaining > .00001f)
             {
@@ -380,7 +380,10 @@ namespace KartUnity.Courses
             steer = KeyTurn(steer, input.digitalSteer, dt);
 
             // Item button: AdvanceItem uses the press now, or buffers a press made just before Slot 1's roulette locks.
-            AdvanceItem(input.item && !itemWasHeld, dt);
+            // A phone tap (phoneItemTap) joins the same press edge and buffer as keyboard/gamepad.
+            bool itemPressed = (input.item && !itemWasHeld) || phoneItemTap;
+            phoneItemTap = false;
+            AdvanceItem(itemPressed, dt);
             itemWasHeld = input.item;
             if (reserveRollRemaining > 0f && (reserveRollRemaining -= dt) <= 0f)
             {
