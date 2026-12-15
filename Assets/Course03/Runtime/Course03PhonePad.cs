@@ -466,7 +466,11 @@ namespace KartUnity.Courses
                         var held = slots[preferred];
                         bool mine = held.seatId == seatToken;
                         bool free = !held.taken || Seconds(held.lastSeenTicks) >= Timeout;
-                        if (mine || free)
+                        // A recorded seatId is restored only to its full-token holder: a
+                        // prefix-forged token (s3-x) must not pre-empt a disconnected owner's
+                        // seat and overwrite their identity. The empty-record case (server
+                        // restart, stored ids gone) still honours the s<slot> prefix above.
+                        if (mine || (free && string.IsNullOrEmpty(held.seatId)))
                         {
                             slots[preferred] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = seatToken };
                             return preferred;
@@ -477,6 +481,7 @@ namespace KartUnity.Courses
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
+                    if (!string.IsNullOrEmpty(s.seatId) && s.seatId != seatToken) continue;   // a recorded seat is reserved for its owner, never the lowest free slot for anyone else
                     slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = MintSeat(i) };
                     return i;
                 }
