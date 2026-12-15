@@ -387,9 +387,22 @@ namespace KartUnity.ItemBoxes
 
             if (result != null && result.mappedCourseItem == Course03Item.Rocket && Course03Items.RocketFielded())
             {
-                for (int i = 0; i < itemPool.Count; i++)
+                bool dashExcluded = effectiveExclude != null && effectiveExclude.mappedCourseItem == Course03Item.Dash;
+                if (!dashExcluded)
                 {
-                    if (itemPool[i] != null && itemPool[i].mappedCourseItem == Course03Item.Dash) { result = itemPool[i]; break; }
+                    for (int i = 0; i < itemPool.Count; i++)
+                    {
+                        if (itemPool[i] != null && itemPool[i] != effectiveExclude && itemPool[i].mappedCourseItem == Course03Item.Dash) { result = itemPool[i]; break; }
+                    }
+                }
+                else
+                {
+                    // Dash is the excluded previous grant: use the same first-non-excluded
+                    // fallback as above, skipping Rocket while one is fielded.
+                    for (int i = 0; i < itemPool.Count; i++)
+                    {
+                        if (itemPool[i] != null && itemPool[i] != effectiveExclude && itemPool[i].mappedCourseItem != Course03Item.Rocket) { result = itemPool[i]; break; }
+                    }
                 }
             }
 

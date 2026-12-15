@@ -138,7 +138,14 @@ namespace KartUnity.Courses
             {
                 foreach (var item in Pool) if (item != exclude) { result = item; break; }
             }
-            if (result == Course03Item.Rocket && RocketFielded()) return Course03Item.Dash;
+            if (result == Course03Item.Rocket && RocketFielded())
+            {
+                if (exclude != Course03Item.Dash) return Course03Item.Dash;
+                // Dash is the excluded previous grant: use the same first-non-excluded
+                // fallback as the !picked path, skipping Rocket while one is fielded.
+                foreach (var item in Pool)
+                    if (item != exclude && item != Course03Item.Rocket) { result = item; break; }
+            }
             return result;
         }
 
