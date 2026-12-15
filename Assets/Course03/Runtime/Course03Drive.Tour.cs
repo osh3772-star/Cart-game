@@ -17,6 +17,7 @@ namespace KartUnity.Courses
 
         void ClearCourseEffects()
         {
+            ResetHandling();
             flight=launchHeight=trickTime=dragTime=immunity=0;
             ClearTrick();
             StarGates=CourseHits=passedGates=0;
@@ -51,6 +52,7 @@ namespace KartUnity.Courses
                 KartAudio.PlayDriverVoice(driverIndex, "hit", 1, 1.8f);
             }
             else KartAudio.PlaySfxWorld(KartAudio.Clips?.propHit, transform.position, 0.65f);
+            Contact(spin ? KartContact.Lantern : KartContact.Rock, 1, 1f);
             immunity=(spin?1.5f:1.2f)+1;
         }
 
