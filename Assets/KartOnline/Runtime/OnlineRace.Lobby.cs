@@ -498,7 +498,7 @@ namespace KartUnity.Online
 
         void ToggleKeyboard2P() { keyboard2 = !keyboard2; GameSession.Keyboard2P = keyboard2; GameSession.Save(); KartAudio.PlayUiClick(); }
 
-        void ToggleCpuFill() { fillWithCpu = !fillWithCpu; BroadcastRoster(); KartAudio.PlayUiClick(); }
+        void ToggleCpuFill() { fillWithCpu = !fillWithCpu; GameSession.FillWithCpu = fillWithCpu; GameSession.Save(); BroadcastRoster(); KartAudio.PlayUiClick(); }
 
         void LobbyAdjust(int step)
         {

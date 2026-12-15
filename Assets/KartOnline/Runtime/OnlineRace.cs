@@ -118,6 +118,7 @@ namespace KartUnity.Online
             if (!GameSession.FromMenu)
             {
                 GameSession.Load();
+                fillWithCpu = GameSession.FillWithCpu;
                 if (int.TryParse(Arg("-kart-driver"), out int d)) GameSession.Driver = Mathf.Clamp(d, 0, KartRoster.DriverNames.Length - 1);
                 if (int.TryParse(Arg("-kart-vehicle"), out int v)) GameSession.Vehicle = Mathf.Clamp(v, 0, KartRoster.VehicleNames.Length - 1);
             }
@@ -140,6 +141,7 @@ namespace KartUnity.Online
             if (fromMenu)
             {
                 mode = GameSession.Mode; laps = GameSession.Laps;
+                if (mode == GameMode.Online) fillWithCpu = GameSession.FillWithCpu;
                 if (mode == GameMode.Local) { fillWithCpu = true; HostLocal(false); return; }
                 if (mode != GameMode.Online) { fillWithCpu = mode == GameMode.Solo; playerName = KartRoster.DriverNames[GameSession.Driver]; HostLocal(); }
                 return;
@@ -1892,6 +1894,7 @@ namespace KartUnity.Online
             GameSession.Course = next.id;
             GameSession.Mode = mode;
             GameSession.Laps = laps;
+            GameSession.FillWithCpu = fillWithCpu;
             GameSession.FromMenu = true;
             GameSession.TitleDismissed = true;
             GameSession.Save();
