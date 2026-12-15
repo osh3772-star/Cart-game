@@ -10,7 +10,7 @@ namespace KartUnity.Game
 {
     // Studio-Grade Pastel Watercolor Front-End Shell (3-Tier Console Architecture):
     //  1) Full-Bleed Living Title Diorama: Catenary curved pastel bunting, Nano Banana title logo emblem,
-    //     4-kart live 3D parade with alternating hops, circular toy utility icons, and pulsing butter-gold jelly CTA.
+    //     Christmas illustration cast (no 3D parade meshes), circular toy utility icons, and pulsing butter-gold jelly CTA.
     //  2) Console-Style Mode Select Hub: Sunlit crossfading course world + 3 Monumental Pastel Mode Bento Cards
     //     (싱글 레이스 / 로컬 멀티 / 온라인 멀티) + 3 aligned Secondary Dock Cards (★ 종합 도감 / 조작법 / 사운드·설정)
     //     + live Player Loadout & Record Pill, with full Mouse, Keyboard & Gamepad navigation.
@@ -280,7 +280,9 @@ namespace KartUnity.Game
                 }
             shadow.Apply();
 
-            BuildTitleParade();
+            // Title parade meshes are no longer built or drawn (user correction 2026-12-15):
+            // the Christmas illustration is the title background now. BuildTitleParade() is kept
+            // unused; the garage preview rig (Spawn/stage/studio) is unaffected.
             Spawn();
             SyncTargetBarsImmediate();
             LoadTitleBackdrop(0);
@@ -749,9 +751,14 @@ namespace KartUnity.Game
         {
             float now = Time.unscaledTime;
             float enter = UiEase.OutCubic(Mathf.Clamp01((now - titleEnteredAt) / 0.55f));
-            DrawPanoramicBackdrop(now, 0.78f);
 
-            // Christmas illustration background layer (title only): soft wash, cover-fit art, vignette blend. No panel/frame behind it.
+            // Christmas illustration background layer (title only, user correction 2026-12-15):
+            // when the art is present it replaces the course backdrop on the title screen --
+            // only the plain sky base is drawn behind it (the feathered alpha edges blend into
+            // it) -- and the art draws fully opaque (alpha 1.0, no wash/vignette over it).
+            // Placement fits the face rows (source v 0.36..0.86 of the 1200x840 art) inside the
+            // clear band between the logo ribbon (bottom ~331) and the CTA/info panels (top ~601),
+            // nudged 20px left so the knight's face clears the logo banner's right tip.
             if (!titleXmasAttempted)
             {
                 titleXmasAttempted = true;
@@ -759,65 +766,27 @@ namespace KartUnity.Game
             }
             if (titleXmas && titleXmas.width > 0 && titleXmas.height > 0)
             {
-                GameUi.Fill(new Rect(-420f, 0f, W + 840f, H), GameUi.WithAlpha(GameUi.Cream, 0.16f), 0f);
-                float xmasScale = Mathf.Max(W / titleXmas.width, H / titleXmas.height);
+                GameUi.DrawBackdrop(W, H);
+                const float faceTopV = 0.36f, faceBottomV = 0.86f;
+                const float bandTop = 334f, bandBottom = 598f;
+                float xmasScale = (bandBottom - bandTop) / ((faceBottomV - faceTopV) * titleXmas.height);
                 float xmasW = titleXmas.width * xmasScale;
                 float xmasH = titleXmas.height * xmasScale;
-                var xmasRect = new Rect((W - xmasW) * 0.5f, (H - xmasH) * 0.42f, xmasW, xmasH);
-                GUI.color = new Color(1f, 1f, 1f, 0.98f);
+                var xmasRect = new Rect((W - xmasW) * 0.5f - 20f, bandTop - faceTopV * titleXmas.height * xmasScale, xmasW, xmasH);
+                GUI.color = Color.white;
                 GUI.DrawTexture(xmasRect, titleXmas, ScaleMode.ScaleToFit, true);
                 GUI.color = Color.white;
-                GUI.DrawTexture(new Rect(-400, 0, W + 800, H), GameUi.SoftVignette, ScaleMode.StretchToFill, true);
             }
+            else DrawPanoramicBackdrop(now, 0.78f);
 
             // Graceful natural Catenary Curved Bunting Swags from both top corners (leaving open sunlit sky behind logo!)
             GameUi.DrawCatenaryBunting(new Vector2(-40f, 6f), new Vector2(440f, -6f), 44f, 11, 24f, now, 0.94f);
             GameUi.DrawCatenaryBunting(new Vector2(W - 440f, -6f), new Vector2(W + 40f, 6f), 44f, 11, 24f, now + 1.2f, 0.94f);
 
-            // Live 3D 4-kart parade stage across lower-center of the frame (clickable to greet!)
-            float paradeY = 232f + (1f - enter) * 26f;
-            float[] sx = { 256f, 496f, 752f, 998f };
-            float[] sy = { 596f, 578f, 578f, 566f }; // hero (i==0) sits lower: foregrounded/scaled in 3D
-            if (shadow)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    float sw = i == 0 ? 300f : 192f;
-                    GUI.DrawTexture(new Rect(sx[i] - sw * 0.5f, sy[i] - 18f, sw, i == 0 ? 48f : 36f), shadow);
-                }
-            }
-            if (titleView) GUI.DrawTexture(new Rect(0f, paradeY, W, 456f), titleView, ScaleMode.ScaleToFit, true);
-
-            Color[] moteColors = { GameUi.Cream, GameUi.Sun, GameUi.Berry, GameUi.Mint, GameUi.SkyTop };
-            if (!ModalOpen)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    var hit = i == 0
-                        ? new Rect(sx[i] - 175f, sy[i] - 261f, 350f, 272f) // hero is close-up: keep its greet area in step
-                        : new Rect(sx[i] - 96f, sy[i] - 190f, 192f, 196f);
-                    if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
-                    {
-                        paradeClickHopAt[i] = now;
-                        KartAudio.PlayDriverVoice(i, "idle", 1, 0.25f);
-                        KartAudio.PlayUiClick();
-                    }
-                    float cAge = now - paradeClickHopAt[i];
-                    if (cAge >= 0f && cAge < 0.56f)
-                    {
-                        float u = cAge / 0.56f;
-                        for (int s = 0; s < 6; s++)
-                        {
-                            float ang = (s * 60f + u * 45f) * Mathf.Deg2Rad;
-                            float rad = 34f + 56f * UiEase.OutCubic(u);
-                            Vector2 sp = new Vector2(sx[i], sy[i] - 110f) + new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad * 0.75f);
-                            float sz = Mathf.Lerp(18f, 7f, u);
-                            GameUi.OutlinedText(new Rect(sp.x - sz, sp.y - sz, sz * 2f, sz * 2f), "★", Mathf.RoundToInt(sz),
-                                GameUi.WithAlpha(moteColors[s % moteColors.Length], 1f - u), GameUi.WithAlpha(GameUi.Cocoa, (1f - u) * 0.85f), TextAnchor.MiddleCenter, 1.4f);
-                        }
-                    }
-                }
-            }
+            // (No 3D parade on the title screen: the Christmas illustration above replaces the
+            // hero kart and the other parade karts/characters -- user correction 2026-12-15.
+            // The parade render texture, its shadows and its click-to-greet hit areas are gone;
+            // hub, garage and race presentation are untouched.)
 
             // Interactive World-Tour Postcard Pill in top-left
             var curCourse = CourseCatalog.Courses[titleSceneIdx];
@@ -860,7 +829,7 @@ namespace KartUnity.Game
             GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), 13);
 
             // Bottom info strip flanking the CTA on its row: courses / racers | modes + version badge.
-            // Row (y 602..670 at 720p) sits below parade shadows (bottom 596) and above the hint line (676),
+            // Row (y 602..670 at 720p) sits above the hint line (676),
             // with 14px+ horizontal gaps to the pulsing CTA (x 466..814), so nothing overlaps.
             float infoY = H - 118f;
             var infoL = new Rect(24f, infoY, 428f, 68f);
