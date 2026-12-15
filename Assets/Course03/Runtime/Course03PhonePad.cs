@@ -514,6 +514,9 @@ namespace KartUnity.Courses
                 if (opcode == 8) { SendFrame(stream, 8, payload.Length >= 2 ? new[] { payload[0], payload[1] } : new byte[0]); return; }   // echo the close code
                 if (opcode == 9) { SendFrame(stream, 10, payload); continue; }
                 if (opcode == 10) continue;
+                // Cap the reassembled message too: the per-frame cap above does not stop a client
+                // streaming FIN-less fragments until the host runs out of memory.
+                if (message.Count + payload.Length > 65536) return;
                 message.AddRange(payload);
                 if (!fin) continue;
                 string text = Encoding.UTF8.GetString(message.ToArray()); message.Clear();
