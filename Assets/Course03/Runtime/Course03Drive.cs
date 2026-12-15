@@ -580,7 +580,10 @@ namespace KartUnity.Courses
             StepSpin(dt);   // designed eased spin ending on a whole turn (no 144/72 degree snap)
 
             lastValidTimer -= dt;
-            if (!Airborne && Mathf.Abs(Lateral) <= asphalt && !float.IsNaN(Speed) && !float.IsInfinity(Speed) && lastValidTimer <= 0f)
+            // A shortcut-deck centre can sit beyond the asphalt gate (course01 +7.07, course03 -6.53):
+            // refresh respawn spots on the deck too, or a mid-deck reset returns to the deck entry.
+            bool onShortcutDeck = course.Tour && course.Tour.Cut.Enabled && course.Tour.Cut.Inside(Distance, Lateral);
+            if (!Airborne && (Mathf.Abs(Lateral) <= asphalt || onShortcutDeck) && !float.IsNaN(Speed) && !float.IsInfinity(Speed) && lastValidTimer <= 0f)
             {
                 lastValidDistance = Distance; lastValidLateral = Lateral; lastValidHeading = heading; lastValidTimer = 0.1f;
             }
