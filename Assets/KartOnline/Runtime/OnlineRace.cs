@@ -993,10 +993,16 @@ namespace KartUnity.Online
             if (State == Phase.Lobby)
             {
                 if (showLobbySound) return;
-                int count = mode == GameMode.Local ? 2 : (IsHost || localSlot >= 0 ? 2 : 1);
-                lobbyFocus %= count;
-                if (down || right) { lobbyFocus = (lobbyFocus + 1) % count; KartAudio.PlayUiClick(); }
-                if (up || left) { lobbyFocus = (lobbyFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                int count = LobbyFocusCount();
+                lobbyFocus = ((lobbyFocus % count) + count) % count;
+                if (down) { lobbyFocus = (lobbyFocus + 1) % count; KartAudio.PlayUiClick(); }
+                else if (up) { lobbyFocus = (lobbyFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                else if (right || left)
+                {
+                    int step = right ? 1 : -1;
+                    if (lobbyFocus >= 2) LobbyAdjust(step);
+                    else { lobbyFocus = (lobbyFocus + step + count) % count; KartAudio.PlayUiClick(); }
+                }
                 if (cancel)
                 {
                     KartAudio.PlayUiBack();
@@ -1005,7 +1011,8 @@ namespace KartUnity.Online
                 }
                 if (confirm)
                 {
-                    if (mode == GameMode.Local)
+                    if (lobbyFocus >= 2) LobbyActivateAdjust();
+                    else if (mode == GameMode.Local)
                     {
                         if (lobbyFocus == 0) { KartAudio.PlayUiStart(); StartRace(); }
                         else { KartAudio.PlayUiBack(); QuitToMenu(); }
