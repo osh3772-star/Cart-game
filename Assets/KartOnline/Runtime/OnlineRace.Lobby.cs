@@ -539,7 +539,7 @@ namespace KartUnity.Online
                 GameUi.Outline(qrBox, GameUi.Cocoa, 1.8f, 12f);
                 GUI.DrawTexture(new Rect(qrBox.x + 5, qrBox.y + 5, qsz - 10, qsz - 10), phone.Qr);
             }
-            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running ? phone.Address : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running ? phone.Address : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
             GameUi.BodyText(new Rect(qIn.x, qIn.y + 186f, qIn.width, 18), GameLoc.T("같은 와이파이 · 경고 시 고급 > 계속", "同じWi-Fi · 警告時は詳細設定 > 続行"), 11, GameUi.Muted, true, TextAnchor.MiddleCenter);
             float pillW = (qIn.width - 15f) * 0.25f;
             for (int p = 0; p < 4; p++)
@@ -712,7 +712,7 @@ namespace KartUnity.Online
             if (GameUi.IconPhone) GUI.DrawTexture(new Rect(oqIn.x + 122, oqIn.y, 24, 24), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(oqIn.x + 150, oqIn.y + 1, oqIn.width - 150, 22), GameLoc.T("휴대폰 핸들", "スマホハンドル"), 13, GameUi.Ink, true);
             GameUi.WrappedText(new Rect(oqIn.x + 122, oqIn.y + 30, oqIn.width - 122, 84), GameLoc.T("대기방에서는\n6키 리액션 패드,\n레이스에서는 핸들", "待機室では\n6キーリアクションパッド、\nレースではハンドル"), 12, GameUi.Muted, true);
-            GameUi.Text(new Rect(oqIn.x, oqIn.y + 120, oqIn.width, 20), phone && phone.Running ? phone.Address : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(oqIn.x, oqIn.y + 120, oqIn.width, 20), phone && phone.Running ? phone.Address : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
             bool phoneUp = phone && phone.ConnectedCount > 0;
             GameUi.Chip(new Rect(oqIn.x, oqIn.yMax - 24, oqIn.width, 24), phoneUp ? GameLoc.T("✓ 휴대폰 연결됨", "✓ スマホ接続済み") : GameLoc.T("같은 와이파이에서 QR 스캔", "同じWi-FiでQRスキャン"), phoneUp ? GameUi.MintSoft : GameUi.Card, phoneUp ? GameUi.Ink : GameUi.Muted, 11);
 

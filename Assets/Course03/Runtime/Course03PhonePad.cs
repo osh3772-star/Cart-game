@@ -78,6 +78,7 @@ namespace KartUnity.Courses
         Thread acceptThread;
         string root;
         volatile bool stopping;
+        float nextRetryAt;
         static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
         void Awake()
@@ -113,8 +114,16 @@ namespace KartUnity.Courses
             catch (Exception e)
             {
                 Error = e.Message; listener = null;
+                nextRetryAt = Time.unscaledTime + 4f;
                 Debug.LogWarning("Phone controller server unavailable: " + e.Message);
             }
+        }
+
+        void Update()
+        {
+            // A failed start (e.g. every candidate port taken by another copy) retries on its
+            // own, so freeing a port brings the phone server back without restarting the game.
+            if (listener == null && !stopping && Time.unscaledTime >= nextRetryAt) StartServer();
         }
 
         public void StopServer()
