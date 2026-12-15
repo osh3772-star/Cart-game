@@ -1274,8 +1274,11 @@ namespace KartUnity.Courses
                 if (previous > .85f * course.Length && current < .15f * course.Length)
                 {
                     behindStart = false;
-                    if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
-                    Timer = 0f; LapStarted = true; NextCheckpoint = 1;
+                    if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); Timer = 0f; NextCheckpoint = 1; }
+                    else if (!LapStarted) { Timer = 0f; LapStarted = true; NextCheckpoint = 1; }
+                    // Re-crossing the line without completing the final checkpoint (e.g.
+                    // reversing back across it and forward again) is not a lap: Timer and
+                    // NextCheckpoint carry on, so no driven time is silently discarded.
                     return;
                 }
                 // Reversing across the start line wraps the station to the end of the lap;
