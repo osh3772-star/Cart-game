@@ -1487,8 +1487,8 @@ namespace KartUnity.Online
         void HostHoney(int slot, float station, float lateral)
         {
             if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
-            ConsumeGrant(slot, Course03Item.Honey);
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
+            ConsumeGrant(slot, Course03Item.Honey);
             int id = nextPuddle++; float armed = items.now + .6f; honeySpawned++;
             items.SpawnHoney(id, station, lateral, armed);
             ToClients("hs", (ref FastBufferWriter w) => { w.WriteValueSafe(id); w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(armed); });
@@ -1508,8 +1508,8 @@ namespace KartUnity.Online
         void HostBalloon(int slot, float station, float lateral)
         {
             if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
-            ConsumeGrant(slot, Course03Item.Balloon);
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
+            ConsumeGrant(slot, Course03Item.Balloon);
             float mine = Progress(slots[slot]), best = float.PositiveInfinity;
             int target = -1;
             for (int i = 0; i < maxSlots; i++)
