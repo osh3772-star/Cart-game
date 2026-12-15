@@ -93,7 +93,11 @@ namespace KartUnity.Audio
                 KartAudio.PlayUiClick();
                 return false;
             }
-            if (kbFocus < 0) return false;
+            if (kbFocus < 0)
+            {
+                if (!left && !right && !confirm) return false;
+                kbFocus = 0;   // a first left/right/confirm press lands on Master instead of being swallowed
+            }
             if (left || right)
             {
                 AdjustRow(kbFocus, right ? 1 : -1);
@@ -242,7 +246,9 @@ namespace KartUnity.Audio
         // Storybook Settings modal dialog for Title / Garage / Lobby. Returns false when closed.
         public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
         {
+            bool entering = modalFrame != Time.frameCount;
             modalFrame = Time.frameCount;
+            if (entering && kbFocus < 0) kbFocus = 0;   // focus Master on first open so the row is visibly focused and left/right work before any up/down
             if (HandleModalKeys()) return false;
             var r = new Rect((uiW - 564f) * 0.5f, (uiH - 506f) * 0.5f, 564f, 506f);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
