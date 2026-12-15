@@ -471,6 +471,8 @@ namespace KartUnity.Online
 
         void DrawLocalLobby()
         {
+            // Modal up: draw only the modal, so IMGUI clicks cannot reach the buttons behind it.
+            if (showLobbySound) { GameUi.DrawBackdrop(UiW, UiH); showLobbySound = KartAudioUi.DrawModal(UiW, UiH); return; }
             GameUi.DrawBackdrop(UiW, UiH);
             DrawLobbyHeader(GameLoc.T("로컬 멀티", "ローカルマルチ"), GameLoc.T("휴대폰으로 QR을 찍으면 빈자리에 자동 참가 · 대기방에서 캐릭터 리액션을 즐길 수 있어요", "スマホでQRを読み取ると空席に自動参加 · 待機室でキャラのリアクションを楽しめます"));
 
@@ -571,12 +573,12 @@ namespace KartUnity.Online
 
             if (GameUi.ButtonEx(new Rect(qx, 654, qw, 38), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 14, true, 12f, focused: !showLobbySound && lobbyFocus == 1))
             { KartAudio.PlayUiBack(); QuitToMenu(); }
-
-            if (showLobbySound) showLobbySound = KartAudioUi.DrawModal(UiW, UiH);
         }
 
         void DrawLobby()
         {
+            // Modal up: draw only the modal, so IMGUI clicks cannot reach the buttons behind it.
+            if (showLobbySound) { GameUi.DrawBackdrop(UiW, UiH); showLobbySound = KartAudioUi.DrawModal(UiW, UiH); return; }
             GameUi.DrawBackdrop(UiW, UiH);
             string sub = IsHost ? GameLoc.T("오른쪽 화살표로 맵 변경  ·  맵을 바꾸면 참가자의 준비 상태가 초기화됩니다", "右矢印でマップ変更  ·  マップ変更で参加者の準備状態がリセットされます")
                        : localSlot >= 0 ? GameLoc.T($"{laps}바퀴  ·  카트를 고르고 준비 완료를 눌러 호스트의 시작을 기다리세요", $"{laps}周  ·  カートを選んで準備完了を押し、ホストの開始をお待ちください") : GameLoc.T("레이스 진행 중 · 끝나면 다음 판부터 자리에 들어갑니다", "レース進行中 · 終了後、次のレースから参加できます");
@@ -738,8 +740,6 @@ namespace KartUnity.Online
 
             if (GameUi.ButtonEx(new Rect(qx, 628, qw, 42), GameLoc.T("대기방 나가기", "待機室を出る"), GameUi.Cream, GameUi.Ink, 15, true, 13f, focused: lobbyFocus == (IsHost || localSlot >= 0 ? 1 : 0)))
             { KartAudio.PlayUiBack(); Leave(); }
-
-            if (showLobbySound) showLobbySound = KartAudioUi.DrawModal(UiW, UiH);
         }
     }
 }
