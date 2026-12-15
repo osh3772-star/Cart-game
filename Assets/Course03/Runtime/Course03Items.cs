@@ -117,10 +117,13 @@ namespace KartUnity.Courses
                 if (body.Rocket) return true;
                 if (body is Course03Drive drive && (drive.CurrentItem == Course03Item.Rocket || drive.ReserveItem == Course03Item.Rocket
                     || drive.PendingItem == Course03Item.Rocket || drive.PendingReserveItem == Course03Item.Rocket)) return true;
-                // A remote kart is not simulated here: its held/rolling rocket is only in its latest net state.
-                if (body is KartUnity.Online.RemoteKart remote && remote.Received > 0
-                    && ((Course03Item)remote.Latest.item == Course03Item.Rocket || (Course03Item)remote.Latest.reserveItem == Course03Item.Rocket
-                        || (Course03Item)remote.Latest.pendingItem == Course03Item.Rocket || (Course03Item)remote.Latest.pendingReserveItem == Course03Item.Rocket)) return true;
+                // A remote kart's held/rolling fields are self-reported in its state packets:
+                // the host stores and relays the item bytes unvalidated, so trusting them here
+                // let one modified client pin RocketFielded forever and suppress Rocket grants
+                // for every player. Remote holds count through the host grant record below
+                // (the same ownership evidence CPU takeover adopts from), and a remote active
+                // Rocket still counts via body.Rocket above, whose FxRocket bit the host
+                // validates before relaying.
             }
             // A just-granted remote Rocket is invisible above until the client's next state packet
             // (~RTT + tick): the host grant record closes that window so no second Rocket is rolled.
