@@ -111,7 +111,12 @@ namespace KartUnity.Courses
             {
                 if (body == null) continue;
                 if (body.Rocket) return true;
-                if (body is Course03Drive drive && (drive.CurrentItem == Course03Item.Rocket || drive.ReserveItem == Course03Item.Rocket)) return true;
+                if (body is Course03Drive drive && (drive.CurrentItem == Course03Item.Rocket || drive.ReserveItem == Course03Item.Rocket
+                    || drive.PendingItem == Course03Item.Rocket || drive.PendingReserveItem == Course03Item.Rocket)) return true;
+                // A remote kart is not simulated here: its held/rolling rocket is only in its latest net state.
+                if (body is KartUnity.Online.RemoteKart remote && remote.Received > 0
+                    && ((Course03Item)remote.Latest.item == Course03Item.Rocket || (Course03Item)remote.Latest.reserveItem == Course03Item.Rocket
+                        || (Course03Item)remote.Latest.pendingItem == Course03Item.Rocket || (Course03Item)remote.Latest.pendingReserveItem == Course03Item.Rocket)) return true;
             }
             return false;
         }

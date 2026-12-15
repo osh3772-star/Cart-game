@@ -630,6 +630,25 @@ namespace KartUnity.Game
                 if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
                 if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
                 if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
+                // Laps (dpad up/down) and CPU level (pad west/north): drawn only outside Online, like the buttons.
+                if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)))
+                {
+                    int[] lapChoices = { 1, 3, 5 };
+                    int li = System.Array.IndexOf(lapChoices, GameSession.Laps);
+                    if (li < 0) li = 0;
+                    li = (li + (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.UpArrow) ? -1 : 1) + lapChoices.Length) % lapChoices.Length;
+                    GameSession.Laps = lapChoices[li]; GameSession.Save(); KartAudio.PlayUiClick();
+                }
+                if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton2) || Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Comma) || Input.GetKeyDown(KeyCode.Period)))
+                {
+                    int step = Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Period) ? 1 : -1;
+                    int count = GameSession.Mode == GameMode.Local ? 3 : 4;   // Local has no TimeAttack button
+                    int cur = GameSession.Mode == GameMode.TimeAttack ? 3 : Mathf.Clamp(GameSession.CpuLevel, 0, 2);
+                    int next = ((cur + step) % count + count) % count;
+                    if (next == 3) GameSession.Mode = GameMode.TimeAttack;
+                    else { GameSession.CpuLevel = next; if (GameSession.Mode == GameMode.TimeAttack) GameSession.Mode = GameMode.Solo; }
+                    GameSession.Save(); KartAudio.PlayUiClick();
+                }
                 if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
                 {
                     var entries = CourseCatalog.Courses;
@@ -880,7 +899,7 @@ namespace KartUnity.Game
             else GameUi.OutlinedText(new Rect(0, logoY + 42f, W, 96f), "ちいカート", 78, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
             // JA ribbon text measures 435.5px > 354.2px inner rect at 13 (371.6px at 11, 337.8px at 10); KO stays 13 (TITLE_AUDIT.md).
-            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4인ローカル · オンライン＆スマホハンドル  ★"), GameLoc.IsJa ? 10 : 13);
+            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), GameLoc.IsJa ? 10 : 13);
 
             // Bottom info strip flanking the CTA on its row: courses / racers | modes + version badge.
             // Row (y 602..670 at 720p) sits above the hint line (676),

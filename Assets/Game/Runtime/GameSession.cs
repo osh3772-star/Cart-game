@@ -24,6 +24,7 @@ namespace KartUnity.Game
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
         public static float ShakeStrength = 1f; // accessibility: 0..1 screen shake intensity
         public static bool ReduceFlash;         // accessibility: soften bright screen flashes
+        public static bool Keyboard2P;          // local lobby: arrow-key second player joined
         const string Key = "kart.session.";
 
         public static void Load()
@@ -39,6 +40,7 @@ namespace KartUnity.Game
             CpuLevel = Mathf.Clamp(PlayerPrefs.GetInt(Key + "cpu", 1), 0, 2);
             ShakeStrength = Mathf.Clamp01(PlayerPrefs.GetFloat(Key + "shake", 1f));
             ReduceFlash = PlayerPrefs.GetInt(Key + "reduceFlash", 0) != 0;
+            Keyboard2P = PlayerPrefs.GetInt(Key + "kbd2p", 0) != 0;
         }
 
         public static void Save()
@@ -52,6 +54,7 @@ namespace KartUnity.Game
             PlayerPrefs.SetInt(Key + "cpu", CpuLevel);
             PlayerPrefs.SetFloat(Key + "shake", ShakeStrength);
             PlayerPrefs.SetInt(Key + "reduceFlash", ReduceFlash ? 1 : 0);
+            PlayerPrefs.SetInt(Key + "kbd2p", Keyboard2P ? 1 : 0);
             PlayerPrefs.Save();
         }
 

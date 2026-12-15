@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 11; // Kart state carries pending (still-rolling) item grants for takeover.
+        const int WireRevision = 12; // Kart state carries pending (still-rolling) item grants for takeover; balloon target is a signed sbyte (-1 = straight flight).
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -124,6 +124,10 @@ namespace KartUnity.Online
         double pausedAt;
         int lastCountdownTick = 4, lastTrackedLap, lastTrackedRank = -1, prevLobbyCount;
         bool countdownGoPlayed;
+        // Keyboard/gamepad focus for the mouse-drawn screens (online menu, lobby, results),
+        // following the MainMenu hub pattern: arrows/dpad/stick move, Enter/Space/JB0 confirms, Esc/JB1 goes back.
+        int menuFocus, lobbyFocus, resultsFocus, pauseFocus;
+        float uiStickX, uiStickY;
 
         void Start()
         {
@@ -445,9 +449,10 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("bs", (sender, r) =>
             {
                 if (!AcceptHostMessage("bs", sender)) return;
-                r.ReadValueSafe(out int id); r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out int target);
+                r.ReadValueSafe(out int id); r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out sbyte target);
                 r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float t0);
-                if (shooter >= maxSlots || target >= maxSlots) { Debug.LogWarning($"[Online] ignoring 'bs' with out-of-range slot shooter={shooter} target={target}"); return; }
+                // target -1 means "nobody ahead": straight flight, spawned on every peer.
+                if (shooter >= maxSlots || target < -1 || target >= maxSlots) { Debug.LogWarning($"[Online] ignoring 'bs' with out-of-range slot shooter={shooter} target={target}"); return; }
                 if (State == Phase.Countdown || State == Phase.Racing || State == Phase.Results) items.SpawnBalloon(id, shooter, target, station, lateral, t0);
             });
             m.RegisterNamedMessageHandler("br", (sender, r) => { if (!AcceptHostMessage("br", sender)) return; r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
@@ -785,8 +790,9 @@ namespace KartUnity.Online
             }
             if (State == Phase.Lobby && (mode == GameMode.Local || mode == GameMode.Online)) LobbyTick();
             else if (stage) stage.SetLive(false);
+            HandleScreenKeys();
             if (Input.GetKeyDown(KeyCode.M) && State != Phase.Menu) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
-            if (Input.GetKeyDown(KeyCode.Escape) && State == Phase.Lobby && showLobbySound) { showLobbySound = false; KartAudio.PlayUiBack(); }
+            if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) && State == Phase.Lobby && showLobbySound) { showLobbySound = false; KartAudio.PlayUiBack(); }
             if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7)) && (State == Phase.Countdown || State == Phase.Racing)) SetPaused(!paused);
             if (State != Phase.Countdown && State != Phase.Racing && State != Phase.Results) return;
             if (paused && LocalPause) return;
@@ -902,6 +908,153 @@ namespace KartUnity.Online
             };
         }
 
+        // Keyboard/gamepad operation for the online menu, lobby and results screens (MainMenu hub pattern).
+        // Runs from Update before the modal/pause key lines below it, so an Esc that closes the lobby
+        // sound modal is not also read here as "back".
+        void HandleScreenKeys()
+        {
+            float sx = Input.GetAxisRaw("Horizontal"), sy = Input.GetAxisRaw("Vertical");
+            bool padL = Input.GetKeyDown(KeyCode.JoystickButton13) || (sx < -.6f && uiStickX >= -.6f);
+            bool padR = Input.GetKeyDown(KeyCode.JoystickButton14) || (sx > .6f && uiStickX <= .6f);
+            bool padU = Input.GetKeyDown(KeyCode.JoystickButton11) || (sy > .6f && uiStickY <= .6f);
+            bool padD = Input.GetKeyDown(KeyCode.JoystickButton12) || (sy < -.6f && uiStickY >= -.6f);
+            uiStickX = sx; uiStickY = sy;
+            bool left = padL || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
+            bool right = padR || Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
+            bool up = padU || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
+            bool down = padD || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
+            bool keyConfirm = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
+            bool padConfirm = Input.GetKeyDown(KeyCode.JoystickButton0);
+            bool confirm = keyConfirm || padConfirm;
+            bool cancel = Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1);
+
+            if (paused && (State == Phase.Countdown || State == Phase.Racing))
+            {
+                // Pause menu: Resume / (Restart) / Exit. Esc and JB7 still toggle via the lines below.
+                int count = LocalPause ? 3 : 2;
+                pauseFocus %= count;
+                if (down || right) { pauseFocus = (pauseFocus + 1) % count; KartAudio.PlayUiClick(); }
+                if (up || left) { pauseFocus = (pauseFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                if (confirm)
+                {
+                    if (pauseFocus == 0) SetPaused(false);
+                    else if (LocalPause && pauseFocus == 1) { KartAudio.PlayUiStart(); Restart(); }
+                    else { KartAudio.PlayUiBack(); QuitToMenu(); }
+                }
+                return;
+            }
+
+            if (State == Phase.Menu)
+            {
+                // A text field (nickname / LAN IP) keeps its keys; the join-code box keeps
+                // Return only while a full code is typed (its Event handler submits it).
+                if (GUIUtility.keyboardControl != 0) return;
+                bool tabNext = Input.GetKeyDown(KeyCode.Tab) && !Input.GetKey(KeyCode.LeftShift);
+                bool tabPrev = Input.GetKeyDown(KeyCode.Tab) && Input.GetKey(KeyCode.LeftShift);
+                if (down || right || tabNext) { menuFocus = (menuFocus + 1) % 5; KartAudio.PlayUiClick(); }
+                if (up || left || tabPrev) { menuFocus = (menuFocus + 4) % 5; KartAudio.PlayUiClick(); }
+                if (cancel && (!editingCode || codeInput.Length == 0)) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
+                if (padConfirm || (keyConfirm && (!editingCode || codeInput.Length != CodeLength)))
+                {
+                    switch (menuFocus)
+                    {
+                        case 0: KartAudio.PlayUiStart(); HostOnline(); break;
+                        case 1: SubmitRoomCode(); break;
+                        case 2: KartAudio.PlayUiClick(); HostLan(); break;
+                        case 3: KartAudio.PlayUiClick(); JoinLan(ipInput); break;
+                        default: KartAudio.PlayUiBack(); QuitToMenu(); break;
+                    }
+                }
+                return;
+            }
+
+            if (State == Phase.Lobby)
+            {
+                if (showLobbySound) return;
+                int count = mode == GameMode.Local ? 2 : (IsHost || localSlot >= 0 ? 2 : 1);
+                lobbyFocus %= count;
+                if (down || right) { lobbyFocus = (lobbyFocus + 1) % count; KartAudio.PlayUiClick(); }
+                if (up || left) { lobbyFocus = (lobbyFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                if (cancel)
+                {
+                    KartAudio.PlayUiBack();
+                    if (mode == GameMode.Local) QuitToMenu(); else Leave();
+                    return;
+                }
+                if (confirm)
+                {
+                    if (mode == GameMode.Local)
+                    {
+                        if (lobbyFocus == 0) { KartAudio.PlayUiStart(); StartRace(); }
+                        else { KartAudio.PlayUiBack(); QuitToMenu(); }
+                    }
+                    else if (IsHost)
+                    {
+                        if (lobbyFocus == 0) { KartAudio.PlayUiStart(); StartRace(); }
+                        else { KartAudio.PlayUiBack(); Leave(); }
+                    }
+                    else if (localSlot >= 0 && lobbyFocus == 0) ToggleOnlineReady();
+                    else { KartAudio.PlayUiBack(); Leave(); }
+                }
+                return;
+            }
+
+            if (State == Phase.Results)
+            {
+                int count = mode == GameMode.Solo || mode == GameMode.TimeAttack ? 3 : mode == GameMode.Local || IsHost ? 2 : 1;
+                resultsFocus %= count;
+                if (right || down) { resultsFocus = (resultsFocus + 1) % count; KartAudio.PlayUiClick(); }
+                if (left || up) { resultsFocus = (resultsFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                int? chosen = confirm ? resultsFocus : cancel ? count - 1 : (int?)null;
+                if (chosen == null) return;
+                resultsShownAt = -99f;
+                if (mode == GameMode.Solo || mode == GameMode.TimeAttack)
+                {
+                    if (chosen == 0) { KartAudio.PlayUiStart(); Restart(); }
+                    else if (chosen == 1) { KartAudio.PlayUiStart(); NextCourseRace(); }
+                    else { KartAudio.PlayUiBack(); QuitToMenu(); }
+                }
+                else if (mode == GameMode.Local)
+                {
+                    if (chosen == 0) { KartAudio.PlayUiStart(); Restart(); }
+                    else { KartAudio.PlayUiBack(); QuitToMenu(); }
+                }
+                else if (IsHost)
+                {
+                    if (chosen == 0) { KartAudio.PlayUiClick(); BackToLobby(); }
+                    else { KartAudio.PlayUiBack(); Leave(); }
+                }
+                else { KartAudio.PlayUiBack(); Leave(); }
+            }
+        }
+
+        // Every numeric field a peer can put in a state packet must be finite before it is
+        // adopted or relayed: NaN/Infinity position or timers would poison interpolation,
+        // standings progress and every kart that reads this body in KartField.
+        static bool IsFiniteState(KartNetState s)
+        {
+            if (float.IsNaN(s.position.x) || float.IsInfinity(s.position.x)) return false;
+            if (float.IsNaN(s.position.y) || float.IsInfinity(s.position.y)) return false;
+            if (float.IsNaN(s.position.z) || float.IsInfinity(s.position.z)) return false;
+            if (float.IsNaN(s.heading) || float.IsInfinity(s.heading)) return false;
+            if (float.IsNaN(s.speed) || float.IsInfinity(s.speed)) return false;
+            if (float.IsNaN(s.distance) || float.IsInfinity(s.distance)) return false;
+            if (float.IsNaN(s.lateral) || float.IsInfinity(s.lateral)) return false;
+            if (float.IsNaN(s.slide) || float.IsInfinity(s.slide)) return false;
+            if (float.IsNaN(s.boostLeft) || float.IsInfinity(s.boostLeft)) return false;
+            if (float.IsNaN(s.boostCap) || float.IsInfinity(s.boostCap)) return false;
+            if (float.IsNaN(s.spinLeft) || float.IsInfinity(s.spinLeft)) return false;
+            if (float.IsNaN(s.shieldLeft) || float.IsInfinity(s.shieldLeft)) return false;
+            if (float.IsNaN(s.rocketLeft) || float.IsInfinity(s.rocketLeft)) return false;
+            if (float.IsNaN(s.cloudLeft) || float.IsInfinity(s.cloudLeft)) return false;
+            if (float.IsNaN(s.stallLeft) || float.IsInfinity(s.stallLeft)) return false;
+            if (float.IsNaN(s.lapTime) || float.IsInfinity(s.lapTime)) return false;
+            if (float.IsNaN(s.driftCharge) || float.IsInfinity(s.driftCharge)) return false;
+            if (float.IsNaN(s.rollLeft) || float.IsInfinity(s.rollLeft)) return false;
+            if (float.IsNaN(s.reserveRollLeft) || float.IsInfinity(s.reserveRollLeft)) return false;
+            return true;
+        }
+
         void ReceiveState(ulong sender, KartNetState s)
         {
             if (s.slot >= maxSlots) return;
@@ -914,17 +1067,40 @@ namespace KartUnity.Online
                 Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: time {s.time:0.00} outside window (now {HostNow:0.00})");
                 return;
             }
+            if (!IsFiniteState(s))
+            {
+                Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: non-finite numeric state field");
+                return;
+            }
             var slot = slots[s.slot];
             if (IsHost)
             {
                 if (slot.owner != sender) return;
                 // A lap counts only when the final checkpoint was sighted in an EARLIER packet than
-                // the lap claim, so one forged packet cannot satisfy both halves at once. Validate
-                // against the sighting recorded from previous packets first, then record this
-                // packet's sighting for the next one. Clamp unverified claims (position still syncs).
-                if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint) { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; }
-                else if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
-                if (s.nextCheckpoint >= Course03Drive.CheckpointCount) slot.sawFinalCheckpoint = true;
+                // the lap claim, so one forged packet cannot satisfy both halves at once. Both the
+                // sighting and the claim must also be progress-consistent with the previous accepted
+                // state (near the line, moving at a plausible speed), so a two-packet forgery that
+                // just asserts checkpoint=12 then laps+1 from mid-lap is clamped. Unverified claims
+                // are clamped (position still syncs) but the sighting is kept, so an honest claim
+                // whose crossing packets were dropped validates on the next claim packet.
+                float len = course ? course.Length : 0f;
+                bool lapValidated = false;
+                if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint && len > 0f && slot.hasState
+                    && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
+                    && s.distance >= 0f && s.distance < .15f * len
+                    && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
+                    && slot.last.laps == slot.validatedLaps
+                    && (slot.last.distance > .85f * len || slot.last.distance < .15f * len)
+                    && ProgressStepPlausible(slot.last, s, len))
+                { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; lapValidated = true; }
+                if (!lapValidated && s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
+                if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState
+                    && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
+                    && s.distance > .85f * len && s.laps == slot.validatedLaps
+                    && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
+                    && slot.last.laps == slot.validatedLaps
+                    && ProgressStepPlausible(slot.last, s, len))
+                    slot.sawFinalCheckpoint = true;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.remote) slot.remote.Push(s);
                 ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, s), NetworkDelivery.UnreliableSequenced, sender);
@@ -939,6 +1115,20 @@ namespace KartUnity.Online
         void NoteCross(Slot s, KartNetState state) { if (s.crossAt < 0 && state.laps >= laps) s.crossAt = state.time; }
 
         float Progress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance - (s.last.Has(KartNetState.BehindStart) ? course.Length : 0f) : s.last.distance - course.Length;
+
+        static float StateProgress(KartNetState s, float len) => s.Has(KartNetState.LapStarted)
+            ? s.laps * len + s.distance - (s.Has(KartNetState.BehindStart) ? len : 0f) : s.distance - len;
+
+        // Host-side plausibility of one state step: forward progress bounded by a generous
+        // top speed (real karts stay far below it) plus slack for dropped packets and sender
+        // clock jitter; backward steps (reversing, respawn) allowed only a small tolerance.
+        static bool ProgressStepPlausible(KartNetState prev, KartNetState cur, float len)
+        {
+            double dt = cur.time - prev.time;
+            if (dt <= 0) return false;
+            float delta = StateProgress(cur, len) - StateProgress(prev, len);
+            return delta >= -10f && delta <= 60f * (float)dt + 25f;
+        }
 
         void HostStandings(double now)
         {
@@ -1151,7 +1341,7 @@ namespace KartUnity.Online
             items.SpawnBalloon(id, slot, target, station, lateral, t0);
             ToClients("bs", (ref FastBufferWriter w) =>
             {
-                w.WriteValueSafe(id); w.WriteValueSafe((byte)slot); w.WriteValueSafe(target);
+                w.WriteValueSafe(id); w.WriteValueSafe((byte)slot); w.WriteValueSafe((sbyte)target);
                 w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(t0);
             });
         }
@@ -1178,8 +1368,11 @@ namespace KartUnity.Online
         void HostCloud(int shooter)
         {
             if (!HoldsItem(shooter, Course03Item.Cloud)) return;        // use requires holding Cloud (offline UseItem gate)
+            // Remote slots have no local kart here: their cloud state lives in the last
+            // relayed state (fx flag / remaining cloud time), so check both representations.
             for (int i = 0; i < maxSlots; i++)
-                if (slots[i].Active && slots[i].kart && slots[i].kart.Clouded) return;
+                if (slots[i].Active && ((slots[i].kart && slots[i].kart.Clouded)
+                    || (slots[i].hasState && (slots[i].last.HasFx(KartNetState.FxCloud) || slots[i].last.cloudLeft > 0f)))) return;
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
@@ -1431,7 +1624,7 @@ namespace KartUnity.Online
 
         void InitLocalLobby()
         {
-            keyboard2 = Flag("-kart-local-kbd2");
+            keyboard2 = Flag("-kart-local-kbd2") || GameSession.Keyboard2P;
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             localDriver[0] = GameSession.Driver; localVehicle[0] = GameSession.Vehicle;
             localPaint[0] = PaintInt(GameSession.Paint);
@@ -1761,7 +1954,7 @@ namespace KartUnity.Online
             string caret = active && !selectCode && Time.unscaledTime % 1f < .55f ? "|" : "";
             GameUi.Text(box, empty ? GameLoc.T("참가 코드 6자리", "参加コード6桁") : codeInput + caret, empty ? 16 : 24, empty ? GameUi.Muted : GameUi.Ink, true, TextAnchor.MiddleCenter);
             if (GameUi.Button(new Rect(box.xMax + 8, row.y, 106, row.height), GameLoc.T("붙여넣기", "貼り付け"), GameUi.Card, GameUi.Ink, 16)) PasteRoomCode();
-            if (GameUi.Button(new Rect(row.xMax - 158, row.y, 158, row.height), GameLoc.T("코드로 참가", "コードで参加"), GameUi.Ink, Color.white, 17)) SubmitRoomCode();
+            if (GameUi.ButtonEx(new Rect(row.xMax - 158, row.y, 158, row.height), GameLoc.T("코드로 참가", "コードで参加"), GameUi.Ink, Color.white, 17, true, 14f, focused: idle && menuFocus == 1)) SubmitRoomCode();
         }
 
         float resultsShownAt = -99f;
@@ -1824,7 +2017,7 @@ namespace KartUnity.Online
             GameUi.Outline(netCard, GameUi.CardBorder, 1.5f, 16f);
             if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(netCard.x + 14f, netCard.y + 10f, 30f, 30f), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(netCard.x + 50f, netCard.y + 12f, netCard.width - 64f, 26f), GameLoc.T("인터넷 멀티플레이  ·  코드만 입력하면 방장 코스로 참가합니다", "インターネット対戦  ·  コード入力でホストのコースに参加"), 15, GameUi.Ink, true);
-            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), GameLoc.T("새 온라인 방 만들기   ›", "新しいオンラインルームを作成   ›"), GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle)) { KartAudio.PlayUiStart(); HostOnline(); }
+            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), GameLoc.T("새 온라인 방 만들기   ›", "新しいオンラインルームを作成   ›"), GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle && menuFocus == 0)) { KartAudio.PlayUiStart(); HostOnline(); }
             float rowW = netCard.width - 28f;
             DrawJoinCode(new Rect(netCard.x + 14f, netCard.y + 100f, rowW, 40f), idle);
 
@@ -1834,11 +2027,11 @@ namespace KartUnity.Online
             GameUi.Outline(lanCard, GameUi.CardBorder, 1.5f, 16f);
             if (GameUi.IconPhone) GUI.DrawTexture(new Rect(lanCard.x + 14f, lanCard.y + 10f, 28f, 28f), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(lanCard.x + 48f, lanCard.y + 11f, lanCard.width - 62f, 24f), GameLoc.T($"같은 와이파이 LAN   ·   내 IP: {Course03PhonePad.LanAddress()}", $"同じWi-Fi LAN   ·   自分のIP: {Course03PhonePad.LanAddress()}"), 14, GameUi.Ink, true);
-            if (GameUi.Button(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); HostLan(); }
+            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 2)) { KartAudio.PlayUiClick(); HostLan(); }
             var ipR = new Rect(lanCard.x + 184f, lanCard.y + 46f, rowW - 332f, 40f);
             ipInput = Field(ipR, ipInput, 15);
             if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), GameLoc.T("호스트 IP 입력 (예: 192.168.0.10)", "ホストIPを入力 (例: 192.168.0.10)"), 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
-            if (GameUi.Button(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
+            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 3)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
             GUI.enabled = true;
 
             if (!string.IsNullOrEmpty(Status) && idle)
@@ -1848,7 +2041,7 @@ namespace KartUnity.Online
                 GameUi.Outline(stR, GameUi.Coral, 1.4f, 12f);
                 GameUi.Text(new Rect(stR.x + 14f, stR.y, stR.width - 28f, stR.height), Status, 13, new Color(.75f, .24f, .20f), true);
             }
-            if (GameUi.Button(new Rect(x, cIn.yMax - 44f, 180f, 44f), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 15, true, 22f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            if (GameUi.ButtonEx(new Rect(x, cIn.yMax - 44f, 180f, 44f), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 15, true, 22f, focused: idle && menuFocus == 4)) { KartAudio.PlayUiBack(); QuitToMenu(); }
 
             // Dedicated Animated Storybook Connecting / Matchmaking Overlay!
             if (State == Phase.Connecting || Flag("-kart-online-connect")) DrawConnectingOverlay();
@@ -1892,10 +2085,10 @@ namespace KartUnity.Online
             GameUi.DrawRibbon(new Rect(r.center.x - 156f, r.y - 18f, 312f, 56f), GameLoc.T("일시정지", "ポーズ"), 22);
             float x = pIn.x, w = pIn.width, by = pIn.y + 22f;
             if (!LocalPause) { GameUi.BodyText(new Rect(x, by - 4f, w, 20f), GameLoc.T("온라인 레이스는 멈추지 않습니다", "オンラインレースは止まりません"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter); by += 22f; }
-            if (GameUi.ButtonEx(new Rect(x, by, w, 46f), GameLoc.T("계속하기   (Esc)", "続ける   (Esc)"), GameUi.Sun, GameUi.Ink, 18, true, 23f, focused: true)) SetPaused(false);
+            if (GameUi.ButtonEx(new Rect(x, by, w, 46f), GameLoc.T("계속하기   (Esc)", "続ける   (Esc)"), GameUi.Sun, GameUi.Ink, 18, true, 23f, focused: pauseFocus == 0)) SetPaused(false);
             by += 54f;
-            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 42f), GameLoc.T("처음부터 다시", "最初からやり直す"), GameUi.MintSoft, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
-            if (GameUi.Button(new Rect(x, by, w, 42f), GameLoc.T("메인 메뉴로 나가기", "メインメニューへ戻る"), GameUi.Cream, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            if (LocalPause) { if (GameUi.ButtonEx(new Rect(x, by, w, 42f), GameLoc.T("처음부터 다시", "最初からやり直す"), GameUi.MintSoft, GameUi.Ink, 16, true, 21f, focused: pauseFocus == 1)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
+            if (GameUi.ButtonEx(new Rect(x, by, w, 42f), GameLoc.T("메인 메뉴로 나가기", "メインメニューへ戻る"), GameUi.Cream, GameUi.Ink, 16, true, 21f, focused: LocalPause ? pauseFocus == 2 : pauseFocus == 1)) { KartAudio.PlayUiBack(); QuitToMenu(); }
             by += 52f;
             GameUi.Fill(new Rect(x, by - 4f, w, 1.6f), GameUi.WithAlpha(GameUi.Cocoa, .30f));
             if (GameUi.IconSound) GUI.DrawTexture(new Rect(x, by + 2f, 24f, 24f), GameUi.IconSound, ScaleMode.ScaleToFit, true);
@@ -2036,20 +2229,20 @@ namespace KartUnity.Online
             if (mode == GameMode.Solo || mode == GameMode.TimeAttack)
             {
                 float bw = (w - 24f) / 3f;
-                if (GameUi.Button(new Rect(x, r.yMax - 68, bw, 48), GameLoc.T("다시 달리기", "もう一度走る"), GameUi.Mint, GameUi.Ink, 17, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
-                if (GameUi.ButtonEx(new Rect(x + bw + 12f, r.yMax - 68, bw, 48), GameLoc.T("다음 코스   ›", "次のコース   ›"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); NextCourseRace(); }
-                if (GameUi.Button(new Rect(x + (bw + 12f) * 2f, r.yMax - 68, bw, 48), GameLoc.T("메뉴로", "メニューへ"), GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
+                if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, bw, 48), GameLoc.T("다시 달리기", "もう一度走る"), GameUi.Mint, GameUi.Ink, 17, true, 24f, focused: resultsFocus == 0)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
+                if (GameUi.ButtonEx(new Rect(x + bw + 12f, r.yMax - 68, bw, 48), GameLoc.T("다음 코스   ›", "次のコース   ›"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: resultsFocus == 1)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); NextCourseRace(); }
+                if (GameUi.ButtonEx(new Rect(x + (bw + 12f) * 2f, r.yMax - 68, bw, 48), GameLoc.T("메뉴로", "メニューへ"), GameUi.Cream, GameUi.Ink, 16, true, 24f, focused: resultsFocus == 2)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
             }
             else if (mode == GameMode.Local)
             {
-                if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("다시 달리기", "もう一度走る"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
-                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), GameLoc.T("메뉴로", "メニューへ"), GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
+                if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("다시 달리기", "もう一度走る"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: resultsFocus == 0)) { resultsShownAt = -99f; KartAudio.PlayUiStart(); Restart(); }
+                if (GameUi.ButtonEx(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), GameLoc.T("메뉴로", "メニューへ"), GameUi.Cream, GameUi.Ink, 16, true, 24f, focused: resultsFocus == 1)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); QuitToMenu(); }
             }
             else
             {
-                if (IsHost) { if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("대기방으로 (한 판 더)", "待機室へ (もう1戦)"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: true)) { resultsShownAt = -99f; KartAudio.PlayUiClick(); BackToLobby(); } }
+                if (IsHost) { if (GameUi.ButtonEx(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("대기방으로 (한 판 더)", "待機室へ (もう1戦)"), GameUi.Sun, GameUi.Ink, 18, true, 24f, focused: resultsFocus == 0)) { resultsShownAt = -99f; KartAudio.PlayUiClick(); BackToLobby(); } }
                 else GameUi.Text(new Rect(x, r.yMax - 68, w - 208, 48), GameLoc.T("호스트를 기다리는 중...", "ホストを待機中..."), 16, GameUi.Muted, true);
-                if (GameUi.Button(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), GameLoc.T("나가기", "退出"), GameUi.Cream, GameUi.Ink, 16, true, 24f)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); Leave(); }
+                if (GameUi.ButtonEx(new Rect(r.xMax - 226, r.yMax - 68, 196, 48), GameLoc.T("나가기", "退出"), GameUi.Cream, GameUi.Ink, 16, true, 24f, focused: IsHost ? resultsFocus == 1 : resultsFocus == 0)) { resultsShownAt = -99f; KartAudio.PlayUiBack(); Leave(); }
             }
         }
 
