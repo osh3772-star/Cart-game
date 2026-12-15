@@ -695,7 +695,15 @@ namespace KartUnity.Courses
             string path = Uri.UnescapeDataString(target.Split('?')[0]);
             if (path == "/" || path == "") path = "/index.html";
             if (path.Contains("..") || !Regex.IsMatch(path, "^/[A-Za-z0-9_./-]+$")) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
-            string file = Path.Combine(root, path.Substring(1).Replace('/', Path.DirectorySeparatorChar));
+            // A target like "//abs/path" makes Substring(1) rooted, and Path.Combine(root, rooted)
+            // discards root, serving a whitelisted-extension file outside the web folder. Resolve
+            // lexically under the root and require the result to stay there before touching disk.
+            string rootFull = Path.GetFullPath(root);
+            string rel = path.Substring(1).Replace('/', Path.DirectorySeparatorChar);
+            if (string.IsNullOrEmpty(rel) || Path.IsPathRooted(rel)) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
+            string file = Path.GetFullPath(Path.Combine(rootFull, rel));
+            string rootPrefix = rootFull.EndsWith(Path.DirectorySeparatorChar.ToString()) ? rootFull : rootFull + Path.DirectorySeparatorChar;
+            if (!file.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) { WriteHttp(stream, "400 Bad Request", "text/plain", Encoding.UTF8.GetBytes("bad path")); return; }
             if (!File.Exists(file)) { WriteHttp(stream, "404 Not Found", "text/plain", Encoding.UTF8.GetBytes("not found")); return; }
             string ext = Path.GetExtension(file).ToLowerInvariant();
             // Only web files leave this folder; the TLS key next to them never does.
