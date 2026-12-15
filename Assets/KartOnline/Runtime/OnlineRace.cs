@@ -228,8 +228,9 @@ namespace KartUnity.Online
 
         public void JoinLan(string address)
         {
-            EnsureNetwork();
             address = (address ?? "").Trim();
+            if (address.Length == 0) { Status = GameLoc.T("호스트 IP를 입력하세요.", "ホストIPを入力してください。"); return; }
+            EnsureNetwork();
             // The host falls back to base+1..+9 when its first port is taken, so scan the same
             // range instead of only the base port. An explicit "ip:port" starts the scan there.
             // Always start from the configured default: lanPort itself is left at the last scanned
