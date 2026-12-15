@@ -59,6 +59,7 @@ namespace KartUnity.Game
         // Title & Hub scenery crossfade & floating motes
         float titleEnteredAt, hubEnteredAt;
         int hubFocus; // 0=싱글, 1=로컬 멀티, 2=온라인, 3=종합 도감, 4=조작법, 5=사운드·설정
+        float hubStickX, hubStickY;   // previous gamepad stick axes, for edge-triggered menu moves
         int titleSceneIdx, titlePrevIdx = -1;
         float titleSceneTimer;
         Texture2D titleBgCur, titleBgPrev;
@@ -482,8 +483,8 @@ namespace KartUnity.Game
             {
                 if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { guideTab = (guideTab + 3) % 4; KartAudio.PlayUiClick(); return true; }
                 if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) { guideTab = (guideTab + 1) % 4; KartAudio.PlayUiClick(); return true; }
-                int step = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) ? 1 : 0)
-                         - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) ? 1 : 0);
+                int step = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.JoystickButton14) ? 1 : 0)
+                         - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.JoystickButton13) ? 1 : 0);
                 if (step != 0)
                 {
                     if (guideTab == 1) { int dc = KartRoster.DriverNames.Length; guideDriver = (guideDriver + step + dc) % dc; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(guideDriver, "idle", 1, 0.35f); }
@@ -560,10 +561,18 @@ namespace KartUnity.Game
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) { ReturnToTitle(); return; }
 
             int row = hubFocus / 3, col = hubFocus % 3;
+            // Gamepad: dpad buttons 13/14 (left/right) and 11/12 (up/down) under the legacy input
+            // manager, plus left-stick flicks (edge-triggered against the previous frame's axes).
+            float stickX = Input.GetAxisRaw("Horizontal"), stickY = Input.GetAxisRaw("Vertical");
+            bool padLeft = Input.GetKeyDown(KeyCode.JoystickButton13) || (stickX < -.6f && hubStickX >= -.6f);
+            bool padRight = Input.GetKeyDown(KeyCode.JoystickButton14) || (stickX > .6f && hubStickX <= .6f);
+            bool padVertical = Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)
+                || (Mathf.Abs(stickY) > .6f && Mathf.Abs(hubStickY) <= .6f);
+            hubStickX = stickX; hubStickY = stickY;
             bool moved = false;
-            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) { col = (col + 2) % 3; moved = true; }
-            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) { col = (col + 1) % 3; moved = true; }
-            if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
+            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) || padLeft) { col = (col + 2) % 3; moved = true; }
+            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) || padRight) { col = (col + 1) % 3; moved = true; }
+            if (padVertical || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
             { row = 1 - row; moved = true; }
             if (moved) { hubFocus = row * 3 + col; KartAudio.PlayUiClick(); }
 
@@ -596,8 +605,8 @@ namespace KartUnity.Game
                 if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { garageTab = 0; Choose(GameSession.Driver - 1, GameSession.Vehicle); }
                 if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) { garageTab = 0; Choose(GameSession.Driver + 1, GameSession.Vehicle); }
                 for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) { garageTab = 0; Choose(GameSession.Driver, i); }
-                if (Input.GetKeyDown(KeyCode.LeftArrow)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
-                if (Input.GetKeyDown(KeyCode.RightArrow)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
+                if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
+                if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
                 if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
                 if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
                 {
