@@ -393,7 +393,18 @@ namespace KartUnity.Courses
                         }
                     }
                     slot = Claim(out connection, seatToken);
-                    if (slot == 0) { WriteHttp(stream, "503 Service Unavailable", "text/plain", Encoding.UTF8.GetBytes("All four slots are taken")); return; }
+                    if (slot == 0)
+                    {
+                        // Localized full-slot page with a retry path (auto-refresh keeps the seat
+                        // token, so a freed slot is claimed without rescanning the QR code).
+                        string retry = seatToken != null ? "/?seat=" + Uri.EscapeDataString(seatToken) : "/";
+                        string title = KartUnity.Game.GameLoc.T("자리가 가득 찼습니다", "席が満席です");
+                        string body = KartUnity.Game.GameLoc.T("네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.", "コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。");
+                        string retryLabel = KartUnity.Game.GameLoc.T("다시 시도", "再試行");
+                        string html = "<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5;url=" + retry + "\"><title>" + title + "</title></head><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\"><h1>" + title + "</h1><p>" + body + "</p><p><a href=\"" + retry + "\">" + retryLabel + "</a></p></body></html>";
+                        WriteHttp(stream, "503 Service Unavailable", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
+                        return;
+                    }
                     headers.TryGetValue("User-Agent", out var agent);
                     Debug.Log($"[Phone] P{slot} connected from {client.Client.RemoteEndPoint} ({agent})");
                     Handshake(stream, headers["Sec-WebSocket-Key"]);
