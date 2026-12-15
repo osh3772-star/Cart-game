@@ -1841,11 +1841,13 @@ namespace KartUnity.Online
             ToClients("hs", (ref FastBufferWriter w) => { w.WriteValueSafe(id); w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(armed); });
         }
 
+        // The victim's PC already removed the puddle and applied the hit there, so its
+        // report is confirmed consumption: remove the puddle for every peer even when
+        // the host's pose for the reporter is stale or has moved past the distance gate.
         void HostHit(int slot, int puddle)
         {
             var hit = items.Puddles.FirstOrDefault(p => p.id == puddle);
             if (hit == null) return;
-            if (!NearStation(slot, hit.station, hit.lateral, Course03Items.HoneyRadius + 3f, Course03Items.HoneyRadius + 2f)) return;
             honeyHits++;
             items.RemoveHoney(puddle);
             ToClients("hr", (ref FastBufferWriter w) => w.WriteValueSafe(puddle));
@@ -1877,17 +1879,14 @@ namespace KartUnity.Online
         }
 
         // The PC of the kart that got hit decides it; everyone else just pops the balloon.
-        // The host only honours a report from the kart the balloon is actually homing to
-        // (or one it is right next to), so a third party cannot cancel someone else's balloon.
+        // Its report means the balloon is already gone (and the hit applied) on the victim's
+        // PC, so the host relays the pop without re-checking its possibly stale pose for the
+        // reporter — otherwise the balloon ghosts on host/peers for its whole lifetime.
         void HostBalloonHit(int slot, int id)
         {
             var balloon = items.GetBalloon(id);
             if (balloon == null) return;
             if (balloon.shooter == slot && items.now - balloon.launchedAt < 3f) return;   // never your own fresh throw
-            if (!TrySlotPose(slot, out _, out _, out var pos)) return;
-            float dist = Vector3.Distance(balloon.position, pos + Vector3.up * .6f);
-            if (balloon.target == slot) { if (dist > Course03Items.BalloonReach + 6f) return; }
-            else if (dist > Course03Items.BalloonReach + 2f) return;
             if (!burstBalloons.Add(id)) return;          // two karts reported the same balloon
             balloonHits++;
             items.RemoveBalloon(id);
