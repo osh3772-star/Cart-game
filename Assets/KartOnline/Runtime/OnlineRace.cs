@@ -54,6 +54,7 @@ namespace KartUnity.Online
         const ulong NoOwner = ulong.MaxValue;
         const int WireRevision = 12; // Kart state carries pending (still-rolling) item grants for takeover; balloon target is a signed sbyte (-1 = straight flight).
         const float SendInterval = 1f / 30f;
+        const float MaxLegalSpeed = 38f;   // fastest legal combo (26.3 top + ~9.5 boost, bump clamp top+10) plus slack
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
         class Slot
@@ -1251,7 +1252,20 @@ namespace KartUnity.Online
                     return;
                 }
                 if (len > 0f) s.distance = Mathf.Clamp(s.distance, 0f, len);
-                s.speed = Mathf.Clamp(s.speed, -10f, 60f);
+                s.speed = Mathf.Clamp(s.speed, -10f, MaxLegalSpeed);
+                // Position must lie on the track point its distance/lateral claim: a client that
+                // only advances `distance` while standing still (or teleports along the road)
+                // is metres from the claimed point and the packet is dropped, not relayed.
+                if (len > 0f)
+                {
+                    Vector3 expectedPose = course.Sample(s.distance) + Vector3.Cross(Vector3.up, course.Forward(s.distance)).normalized * s.lateral;
+                    float poseDx = s.position.x - expectedPose.x, poseDz = s.position.z - expectedPose.z;
+                    if (poseDx * poseDx + poseDz * poseDz > 36f)
+                    {
+                        Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: position does not match claimed distance/lateral");
+                        return;
+                    }
+                }
                 int rawLaps = s.laps;
                 var eff = s;
                 int effLaps = Mathf.Min(rawLaps, slot.validatedLaps);
@@ -1308,19 +1322,21 @@ namespace KartUnity.Online
             ? s.laps * len + s.distance - (s.Has(KartNetState.BehindStart) ? len : 0f) : s.distance - len;
 
         // Cumulative-progress token bucket, spent on EVERY accepted step from this slot:
-        // credit refills at 60 m/s of claimed time (claimed times cannot run ahead of the
-        // host clock beyond the 1 s window dropped above) and each step spends its forward
-        // delta whether it passes or not. A dense stream of forged packets claiming
-        // dt~=0.01 therefore cannot accumulate a lap within the per-packet allowance:
-        // a 25 m step spends credit that refills at only ~0.6 m per packet. Backward steps
-        // (reversing, respawn) refund up to the same cap, with only a small tolerance.
+        // credit refills at MaxLegalSpeed (38 m/s: the fastest legal top-speed/boost combo,
+        // not the old 60 m/s that let a forged lap pass in ~9 s) of claimed time — claimed
+        // times cannot run ahead of the host clock beyond the 1 s window dropped above — and
+        // each step spends its forward delta whether it passes or not. A dense stream of
+        // forged packets claiming dt~=0.01 therefore cannot accumulate a lap within the
+        // per-packet allowance: a 25 m step spends credit that refills at only ~0.4 m per
+        // packet. Backward steps (reversing, respawn) refund up to the same cap, with only a
+        // small tolerance. (Position-vs-distance consistency is checked in ReceiveState.)
         bool ProgressCreditOk(Slot slot, KartNetState cur, float len)
         {
             if (!slot.hasState) { slot.progressCredit = 25f; slot.progressCreditAt = cur.time; return true; }
             double dt = cur.time - slot.last.time;
             if (dt <= 0) return false;
             if (slot.progressCreditAt < 0 || cur.time < slot.progressCreditAt) slot.progressCredit = 25f;
-            else slot.progressCredit = Mathf.Min(50f, slot.progressCredit + 60f * (float)(cur.time - slot.progressCreditAt));
+            else slot.progressCredit = Mathf.Min(50f, slot.progressCredit + MaxLegalSpeed * (float)(cur.time - slot.progressCreditAt));
             slot.progressCreditAt = cur.time;
             float delta = StateProgress(cur, len) - StateProgress(slot.last, len);
             bool ok = delta >= -10f && delta <= slot.progressCredit;
