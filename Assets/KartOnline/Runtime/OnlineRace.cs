@@ -228,10 +228,12 @@ namespace KartUnity.Online
             if (fromMenu && mode != GameMode.Online) { GameTransition.Toast(failMsg, GameUi.Coral); QuitToMenu(); }
         }
 
-        bool NameReady()
+        bool NameReady(bool joining = false)
         {
             if (!string.IsNullOrWhiteSpace(playerName)) return true;
-            Status = GameLoc.T("닉네임을 입력한 뒤 방을 만들어 주세요.", "ニックネームを入力してからルームを作成してください。");
+            Status = joining
+                ? GameLoc.T("닉네임을 입력한 뒤 참가해 주세요.", "ニックネームを入力してから参加してください。")
+                : GameLoc.T("닉네임을 입력한 뒤 방을 만들어 주세요.", "ニックネームを入力してからルームを作成してください。");
             return false;
         }
 
@@ -253,6 +255,7 @@ namespace KartUnity.Online
 
         public void JoinLan(string address)
         {
+            if (!NameReady(true)) return;   // empty-name guests would all be renamed "Player" by the host
             address = (address ?? "").Trim();
             if (address.Length == 0) { Status = GameLoc.T("호스트 IP를 입력하세요.", "ホストIPを入力してください。"); return; }
             EnsureNetwork();
@@ -311,6 +314,7 @@ namespace KartUnity.Online
 
         public async void JoinOnline(string code)
         {
+            if (!NameReady(true)) return;   // empty-name guests would all be renamed "Player" by the host
             code = CleanRoomCode(code);
             if (code.Length != CodeLength) { Status = GameLoc.T("참가 코드 6자리를 입력해 주세요.", "参加コード6桁を入力してください。"); return; }
             int gen = ++connectGeneration;
