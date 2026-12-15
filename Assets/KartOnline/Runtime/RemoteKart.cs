@@ -19,6 +19,10 @@ namespace KartUnity.Online
         // Remaining buff/item/timer state, so a host CPU takeover adopts the kart as-is instead of a fresh one (B4).
         public float boostLeft, boostCap, spinLeft, shieldLeft, rocketLeft, cloudLeft, stallLeft, lapTime, driftCharge;
         public byte item, reserveItem, dashCharges;
+        // Item still rolling (CurrentItem reads None until the roll locks): a CPU takeover must
+        // adopt the pending grant and its remaining roll time, not lose the item entirely.
+        public byte pendingItem, pendingReserveItem;
+        public float rollLeft, reserveRollLeft;
         public sbyte driftDir;
         public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64, BehindStart = 128;
         public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;

@@ -25,7 +25,7 @@ namespace KartUnity.Courses
     //
     // Protocol (JSON text frames, phone -> game, 30 Hz):
     //   {"type":"hello", "role":"controller"}                 -> {"type":"welcome","slot":1,"course":"course03"}
-    //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "seq":n}
+    //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "reset":bool, "seq":n}
     //   "accel"/"brake" booleans are accepted instead of "throttle", and 0/1 instead of booleans.
     //   Jump-trick gestures ride along: "shk" shake id, "shkG" its peak so far (G, gravity removed), "shkX"/"shkY" the
     //   direction it started in (screen axes), "flick" swipe-up count, "flickX" the last swipe's sideways lean.
@@ -528,6 +528,7 @@ namespace KartUnity.Courses
                     input.drift = held;
                 }
                 if (f.TryGetValue("lookback", out v) || f.TryGetValue("lookBack", out v) || f.TryGetValue("look_back", out v)) input.lookback = Num(v) > .5f;
+                if (f.TryGetValue("reset", out v)) input.reset = Num(v) > .5f;
                 if (f.TryGetValue("shk", out v))
                 {
                     int id = Mathf.RoundToInt(Num(v));

@@ -94,6 +94,10 @@ namespace KartUnity.Courses
         public Course03Item LastGrantedItem => lastGrantedItem;
         public bool Rolling => rollRemaining > 0f;
         public bool ReserveRolling => reserveRollRemaining > 0f;
+        public Course03Item PendingItem => pendingItem;                 // granted item still rolling into Slot 1
+        public Course03Item PendingReserveItem => pendingReserveItem;   // granted item still rolling into Slot 2
+        public float RollRemainingTime => rollRemaining;
+        public float ReserveRollRemainingTime => reserveRollRemaining;
         public bool AnyRolling => Rolling || ReserveRolling;
         public bool PhoneDriving { get; private set; }
         public float SimTime { get; private set; }
@@ -261,7 +265,11 @@ namespace KartUnity.Courses
             Vector3 tangent = course.Forward(Distance);
             Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
             Vector3 position = course.Sample(Distance) + right * lastValidLateral;
-            position.y = course.SurfaceHeight(Distance, lastValidLateral) + .015f;
+            // Include the jump-lane ramp height: a last-valid spot on the ramp is Rise above the
+            // road surface, and SurfaceHeight alone sinks the kart into the ramp for one frame
+            // (the grounded Arc/UpdateTravel heights only reapply on the next Drive step).
+            float laneHeight = course.Tour ? course.Tour.Jump.Height(Distance, lastValidLateral) + course.Tour.Travel.Ramp(Distance, lastValidLateral) : 0f;
+            position.y = course.SurfaceHeight(Distance, lastValidLateral) + laneHeight + .015f;
             heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent));
             Speed = 0f; fallSpeed = 0f; bumpVelocity = stepVelocity = Vector3.zero;
@@ -270,7 +278,7 @@ namespace KartUnity.Courses
             flight = launchHeight = trickTime = 0f;
             glideHeight = lift = waterDepth = 0f;
             StopTrick();
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; hop = 0f;
+            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; spinDurationHit = spinFrom = spinTarget = 0f; hop = 0f;
             boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
             behindStart = false;   // a respawn never carries the reversed-across-the-line residue
         }
@@ -572,7 +580,7 @@ namespace KartUnity.Courses
                     }
                 }
             }
-            if (spinRemaining > 0f) { spinRemaining = Mathf.Max(0f, spinRemaining - dt); spinAngle += 720f * dt; } else spinAngle = 0f;
+            StepSpin(dt);   // designed eased spin ending on a whole turn (no 144/72 degree snap)
 
             lastValidTimer -= dt;
             if (!Airborne && Mathf.Abs(Lateral) <= asphalt && !float.IsNaN(Speed) && !float.IsInfinity(Speed) && lastValidTimer <= 0f)
@@ -981,7 +989,15 @@ namespace KartUnity.Courses
 
         void Spin(float seconds, float keep)
         {
-            spinRemaining = Mathf.Max(spinRemaining, seconds); Speed *= keep;
+            // Continue from the currently displayed angle (a re-hit must not restart from zero)
+            // and target the nearest whole number of turns, so StepSpin ends exactly on a
+            // multiple of 360 degrees instead of snapping the remainder away.
+            spinFrom = spinAngle;
+            spinDurationHit = Mathf.Max(spinRemaining, seconds);
+            spinRemaining = spinDurationHit;
+            spinTarget = Mathf.Round((spinFrom + 720f * seconds) / 360f) * 360f;
+            if (spinTarget <= spinFrom) spinTarget += 360f;
+            Speed *= keep;
             Drifting = false; driftCharge = 0f;
         }
 
@@ -1022,7 +1038,8 @@ namespace KartUnity.Courses
         // boost, rocket, bubble, spin, cloud, held items or the running lap time (B4).
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
             float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
-            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false)
+            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false,
+            Course03Item pendingItemSaved = Course03Item.None, Course03Item pendingReserveItemSaved = Course03Item.None, float rollLeft = 0f, float reserveRollLeft = 0f)
         {
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
@@ -1056,9 +1073,11 @@ namespace KartUnity.Courses
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = behindStartSaved;
             Drifting = drifting; driftCharge = drifting ? savedDriftCharge : 0f; driftDir = drifting ? savedDriftDir : 0;
             boostRemaining = boostLeft; boostCap = boostCapSaved;
-            spinRemaining = spinLeft; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
+            spinRemaining = spinLeft; spinDurationHit = spinFrom = spinTarget = spinAngle = 0f; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
             cloudRemaining = cloudLeft; stallRemaining = stallLeft;
             CurrentItem = item; ReserveItem = reserveItem; dashCharges = dash;
+            pendingItem = pendingItemSaved; pendingReserveItem = pendingReserveItemSaved;
+            rollRemaining = Mathf.Max(0f, rollLeft); reserveRollRemaining = Mathf.Max(0f, reserveRollLeft);
             Timer = lapTimer;
             hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
