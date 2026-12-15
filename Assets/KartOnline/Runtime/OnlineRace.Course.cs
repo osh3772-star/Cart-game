@@ -99,6 +99,7 @@ namespace KartUnity.Online
 
         void CancelPreparation(string message = null)
         {
+            PrimeUiStick();   // back to the lobby this frame: a stick held tilted through the prep wait must not cross as a fresh edge and jump lobby focus
             preparing = loadRequested = localLoaded = false;
             loadedPeers.Clear();
             GameTransition.Toast(message ?? GameLoc.T("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", "コースの読み込みがタイムアウトしました。やり直してください。"), GameUi.Sun);

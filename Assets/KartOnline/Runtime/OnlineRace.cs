@@ -957,6 +957,7 @@ namespace KartUnity.Online
                 if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1) || Input.GetKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
                 if (preparing) TickCourseLoad();
+                PrimeUiStick();   // HandleScreenKeys is skipped for the whole prep wait: keep the stick-edge memory fresh so leaving prep (manual cancel included) cannot fire a stale crossing in the lobby
                 return;
             }
             if (lanScanning && State == Phase.Connecting && Net)
