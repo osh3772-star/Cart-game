@@ -126,7 +126,7 @@ namespace KartUnity.Online
         bool countdownGoPlayed;
         // Keyboard/gamepad focus for the mouse-drawn screens (online menu, lobby, results),
         // following the MainMenu hub pattern: arrows/dpad/stick move, Enter/Space/JB0 confirms, Esc/JB1 goes back.
-        int menuFocus, lobbyFocus, resultsFocus;
+        int menuFocus, lobbyFocus, resultsFocus, pauseFocus;
         float uiStickX, uiStickY;
 
         void Start()
@@ -927,6 +927,22 @@ namespace KartUnity.Online
             bool padConfirm = Input.GetKeyDown(KeyCode.JoystickButton0);
             bool confirm = keyConfirm || padConfirm;
             bool cancel = Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1);
+
+            if (paused && (State == Phase.Countdown || State == Phase.Racing))
+            {
+                // Pause menu: Resume / (Restart) / Exit. Esc and JB7 still toggle via the lines below.
+                int count = LocalPause ? 3 : 2;
+                pauseFocus %= count;
+                if (down || right) { pauseFocus = (pauseFocus + 1) % count; KartAudio.PlayUiClick(); }
+                if (up || left) { pauseFocus = (pauseFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                if (confirm)
+                {
+                    if (pauseFocus == 0) SetPaused(false);
+                    else if (LocalPause && pauseFocus == 1) { KartAudio.PlayUiStart(); Restart(); }
+                    else { KartAudio.PlayUiBack(); QuitToMenu(); }
+                }
+                return;
+            }
 
             if (State == Phase.Menu)
             {
@@ -2069,10 +2085,10 @@ namespace KartUnity.Online
             GameUi.DrawRibbon(new Rect(r.center.x - 156f, r.y - 18f, 312f, 56f), GameLoc.T("일시정지", "ポーズ"), 22);
             float x = pIn.x, w = pIn.width, by = pIn.y + 22f;
             if (!LocalPause) { GameUi.BodyText(new Rect(x, by - 4f, w, 20f), GameLoc.T("온라인 레이스는 멈추지 않습니다", "オンラインレースは止まりません"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter); by += 22f; }
-            if (GameUi.ButtonEx(new Rect(x, by, w, 46f), GameLoc.T("계속하기   (Esc)", "続ける   (Esc)"), GameUi.Sun, GameUi.Ink, 18, true, 23f, focused: true)) SetPaused(false);
+            if (GameUi.ButtonEx(new Rect(x, by, w, 46f), GameLoc.T("계속하기   (Esc)", "続ける   (Esc)"), GameUi.Sun, GameUi.Ink, 18, true, 23f, focused: pauseFocus == 0)) SetPaused(false);
             by += 54f;
-            if (LocalPause) { if (GameUi.Button(new Rect(x, by, w, 42f), GameLoc.T("처음부터 다시", "最初からやり直す"), GameUi.MintSoft, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
-            if (GameUi.Button(new Rect(x, by, w, 42f), GameLoc.T("메인 메뉴로 나가기", "メインメニューへ戻る"), GameUi.Cream, GameUi.Ink, 16, true, 21f)) { KartAudio.PlayUiBack(); QuitToMenu(); }
+            if (LocalPause) { if (GameUi.ButtonEx(new Rect(x, by, w, 42f), GameLoc.T("처음부터 다시", "最初からやり直す"), GameUi.MintSoft, GameUi.Ink, 16, true, 21f, focused: pauseFocus == 1)) { KartAudio.PlayUiStart(); Restart(); } by += 50f; }
+            if (GameUi.ButtonEx(new Rect(x, by, w, 42f), GameLoc.T("메인 메뉴로 나가기", "メインメニューへ戻る"), GameUi.Cream, GameUi.Ink, 16, true, 21f, focused: LocalPause ? pauseFocus == 2 : pauseFocus == 1)) { KartAudio.PlayUiBack(); QuitToMenu(); }
             by += 52f;
             GameUi.Fill(new Rect(x, by - 4f, w, 1.6f), GameUi.WithAlpha(GameUi.Cocoa, .30f));
             if (GameUi.IconSound) GUI.DrawTexture(new Rect(x, by + 2f, 24f, 24f), GameUi.IconSound, ScaleMode.ScaleToFit, true);
