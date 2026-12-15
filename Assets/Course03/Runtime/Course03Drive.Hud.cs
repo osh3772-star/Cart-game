@@ -680,7 +680,7 @@ namespace KartUnity.Courses
             }
         }
 
-        // The help sheet toggles from F1 (keyboard), pad Back (JB8, like the menus), a phone tap on
+        // The help sheet toggles from F1 (keyboard), pad L3 (JB10), a phone tap on
         // the controller's help button, or the on-screen hint button — each kart's own view, split-screen included.
         void ToggleManualHelp()
         {
@@ -692,8 +692,8 @@ namespace KartUnity.Courses
         void DrawAssistance(float w, float h, bool open)
         {
             string help = GameLoc.T(
-                "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nR   복귀 (리스폰)\nEsc   일시정지       F1·Back   조작법\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기 · Back 복귀",
-                "W / S   アクセル / ブレーキ\nA / D   ステアリング\nSpace, Shift   ドリフト · 空中アクション\nE, Ctrl   アイテム (最大2スロット)\nC, Q   後方確認\nR   復帰（リスポーン）\nEsc   ポーズ       F1·Back   操作方法\nパッド  A アクセル · B ブレーキ · RB ドリフト\n        LB アイテム · Y 後方確認 · Back 復帰");
+                "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nR   복귀 (리스폰)\nEsc   일시정지       F1·L3   조작법\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기 · Back 복귀",
+                "W / S   アクセル / ブレーキ\nA / D   ステアリング\nSpace, Shift   ドリフト · 空中アクション\nE, Ctrl   アイテム (最大2スロット)\nC, Q   後方確認\nR   復帰（リスポーン）\nEsc   ポーズ       F1·L3   操作方法\nパッド  A アクセル · B ブレーキ · RB ドリフト\n        LB アイテム · Y 後方確認 · Back 復帰");
             if (compactHud)
             {
                 string text = PhoneDriving ? GameLoc.T($"휴대폰 P{slot}", $"スマホ P{slot}") : keys == KeyScheme.ArrowKeys ? GameLoc.T("방향키 · Shift", "矢印キー · Shift") : keys == KeyScheme.LeftKeys ? "WASD · Space" : GameLoc.T($"P{slot} 휴대폰 대기", $"P{slot} スマホ待機");
@@ -706,10 +706,10 @@ namespace KartUnity.Courses
                 Ui.CardBox(box, null, 22f, null, 6f);
                 var bIn = Ui.CardContentRect(box, 4f);
                 if (Ui.IconKeyboard) GUI.DrawTexture(new Rect(bIn.x, bIn.y, 26f, 26f), Ui.IconKeyboard, ScaleMode.ScaleToFit, true);
-                Ui.Text(new Rect(bIn.x + 32f, bIn.y, bIn.width - 32f, 26f), GameLoc.T("조작법 요약  (F1·Back 접기)", "操作方法まとめ  (F1·Backで閉じる)"), 14, Ui.Ink, true);
+                Ui.Text(new Rect(bIn.x + 32f, bIn.y, bIn.width - 32f, 26f), GameLoc.T("조작법 요약  (F1·L3 접기)", "操作方法まとめ  (F1·L3で閉じる)"), 14, Ui.Ink, true);
                 Ui.BodyText(new Rect(bIn.x, bIn.y + 30f, bIn.width, bIn.height - 30f), help, 12, Ui.Ink, true, TextAnchor.UpperLeft);
             }
-            string hint = open ? GameLoc.T("F1·Back 접기", "F1·Back 閉じる") : PhoneDriving ? GameLoc.T($"F1·Back 조작법 · P{slot}", $"F1·Back 操作方法 · P{slot}") : GameLoc.T("F1·Back 조작법", "F1·Back 操作方法");
+            string hint = open ? GameLoc.T("F1·L3 접기", "F1·L3 閉じる") : PhoneDriving ? GameLoc.T($"F1·L3 조작법 · P{slot}", $"F1·L3 操作方法 · P{slot}") : GameLoc.T("F1·L3 조작법", "F1·L3 操作方法");
             float btnW = open ? 128f : PhoneDriving ? 196f : 148f;
             if (Ui.Button(new Rect(172, h - 46, btnW, 32), hint, Ui.Cream, Ui.Ink, 12, true, 16)) ToggleManualHelp();
         }

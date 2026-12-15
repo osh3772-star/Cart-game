@@ -38,7 +38,7 @@ namespace KartUnity.Courses
         [System.NonSerialized] public string slotLabel;      // split screen: "P2" tag in the slot's view
         [System.NonSerialized] public bool steerAssist;      // tests only: autopilot steers, the phone gives throttle and buttons
         public bool showHud = true;
-        [System.NonSerialized] public bool helpKeyOwner = true;   // global F1/pad-Back help keys toggle only the primary local kart (OnlineRace clears this on every other kart; per-slot phone/button toggles are unaffected)
+        [System.NonSerialized] public bool helpKeyOwner = true;   // global F1/pad-L3 help keys toggle only the primary local kart (OnlineRace clears this on every other kart; per-slot phone/button toggles are unaffected)
         public System.Func<Course03Drive, KartSlotInput> autopilot;
         [System.NonSerialized] public bool frozen;           // before the start: wheels locked, no throttle
         [System.NonSerialized] public string raceBanner;     // extra HUD line from the race (position, countdown)
@@ -304,7 +304,7 @@ namespace KartUnity.Courses
                 phonePresses = phone.ConsumeItemPresses(slot);
                 for (int helpPresses = phone.ConsumeHelpPresses(slot); helpPresses-- > 0;) ToggleManualHelp();
             }
-            if (humanInput && helpKeyOwner && Input.GetKeyDown(KeyCode.JoystickButton8)) ToggleManualHelp();   // pad Back opens the help sheet, like F1 (menus use the same JB8 toggle) — primary local kart only, never every human kart
+            if (humanInput && helpKeyOwner && Input.GetKeyDown(KeyCode.JoystickButton10)) ToggleManualHelp();   // pad L3 opens the help sheet, like F1 — pad Back stays the respawn key (KartGamepad/InputSystem select), so the two must not share a button; primary local kart only
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
             SelectDevice(input);
             if (!frozen && raceClock >= 0f && input.reset)
