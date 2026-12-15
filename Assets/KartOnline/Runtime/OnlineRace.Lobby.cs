@@ -506,7 +506,9 @@ namespace KartUnity.Online
             }
             else if (IsHost)
             {
-                string ip = $"{Course03PhonePad.LanAddress()}:{lanPort}";
+                // Copy the bare IP: the join scan covers the host port range anyway, and an
+                // ip:port string truncated by the IP field's length cap would scan port 0.
+                string ip = Course03PhonePad.LanAddress();
                 GUIUtility.systemCopyBuffer = ip;
                 KartAudio.PlayUiSelect();
                 GameTransition.Toast(GameLoc.T($"LAN 주소 {ip} 복사됨!", $"LANアドレス {ip} をコピーしました！"), GameUi.Mint);

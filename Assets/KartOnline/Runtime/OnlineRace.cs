@@ -2451,7 +2451,7 @@ namespace KartUnity.Online
             GameUi.Text(new Rect(lanCard.x + 48f, lanCard.y + 11f, lanCard.width - 62f, 24f), GameLoc.T($"같은 와이파이 LAN   ·   내 IP: {Course03PhonePad.LanAddress()}", $"同じWi-Fi LAN   ·   自分のIP: {Course03PhonePad.LanAddress()}"), 14, GameUi.Ink, true);
             if (GameUi.ButtonEx(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 2)) { KartAudio.PlayUiClick(); HostLan(); }
             var ipR = new Rect(lanCard.x + 184f, lanCard.y + 46f, rowW - 332f, 40f);
-            ipInput = Field(ipR, ipInput, 15);
+            ipInput = Field(ipR, ipInput, 32);   // room for a pasted host:port (JoinLan parses the port)
             if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), GameLoc.T("호스트 IP 입력 (예: 192.168.0.10)", "ホストIPを入力 (例: 192.168.0.10)"), 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
             if (GameUi.ButtonEx(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 3)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
             GUI.enabled = true;
