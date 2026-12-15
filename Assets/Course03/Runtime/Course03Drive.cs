@@ -416,7 +416,7 @@ namespace KartUnity.Courses
             }
             if (Drifting && (!input.drift || Speed < 6f || Spinning))
             {
-                int tier = input.drift || Spinning ? 0 : DriftTier;   // only a clean release pays out
+                int tier = input.drift || Spinning || frozen ? 0 : DriftTier;   // only a clean release pays out; a frozen (paused) forced release must not
                 Drifting = false;
                 if (tier > 0)
                 {

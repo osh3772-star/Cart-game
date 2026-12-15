@@ -101,7 +101,7 @@ namespace KartUnity.Courses
             float accel = throttle > 0 ? power : 5f;
             if (throttle > 0 && Speed >= 0 && Speed < 10f && !Airborne)
                 accel *= 1 + .20f * (1 - SmoothStep(0, 1, Speed / 10f));
-            if (Boosting && (!Clouded || Rocket)) { target = cap; accel = 16f; }
+            if (Boosting && !frozen && (!Clouded || Rocket)) { target = cap; accel = 16f; }   // frozen (paused online / countdown): coast down on inertia, never accelerate on boost
             if (Clouded && Speed > cap) accel = Max(accel, 14f);
             if (Spinning) { target = 0; accel = 14f; }
             if (Stalled) { target = 0; accel = Mathf.Max(accel, 14f); }   // a boost already active must not override the stall target either
