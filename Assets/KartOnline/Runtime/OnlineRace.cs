@@ -664,8 +664,10 @@ namespace KartUnity.Online
                 var k = slots[localSlot].kart;
                 newRecord = GameSession.Record(CourseId, laps, slots[localSlot].finishTime, k ? k.BestLap : 0f);
             }
-            int mySlot = localSlot >= 0 ? localSlot : 0;
-            int myPos = standings.FindIndex(e => e.Item1 == mySlot) + 1;
+            // A waiting client (joined mid-race, localSlot < 0) is a spectator: it must not
+            // inherit P1's result, voice line or podium treatment. myPos stays 0 for spectators.
+            int mySlot = localSlot;
+            int myPos = localSlot >= 0 ? standings.FindIndex(e => e.Item1 == mySlot) + 1 : 0;
             bool podiumWin = mode == GameMode.TimeAttack || (myPos > 0 && myPos <= 2);
             KartAudio.PlayFinish(podiumWin, newRecord);
             KartAudio.PlayResultsBgm();
@@ -1858,8 +1860,9 @@ namespace KartUnity.Online
 
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
 
-            int mySlot = localSlot >= 0 ? localSlot : 0;
-            int myRank = standings.FindIndex(e => e.Item1 == mySlot) + 1;
+            // Waiting spectator (localSlot < 0): no personal rank, headline or confetti.
+            int mySlot = localSlot;
+            int myRank = localSlot >= 0 ? standings.FindIndex(e => e.Item1 == mySlot) + 1 : 0;
             if (newRecord || mode == GameMode.TimeAttack || (myRank > 0 && myRank <= 3))
             {
                 Color[] confCols = { GameUi.Sun, GameUi.Mint, GameUi.Berry, GameUi.SkyTop, GameUi.Lavender };
