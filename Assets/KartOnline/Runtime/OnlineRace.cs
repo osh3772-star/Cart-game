@@ -351,7 +351,17 @@ namespace KartUnity.Online
                 {
                     Status = GameLoc.T("호스트와 연결이 끊겼습니다", "ホストとの接続が切れました");
                     bool racing = State == Phase.Racing || State == Phase.Countdown;
+                    bool results = State == Phase.Results;
+                    if (racing)
+                    {
+                        // Host departure ends the race with the current standings: run the same
+                        // EndRace/record processing as a received "end", so an already-finished
+                        // client still records its time before leaving.
+                        ApplyStandings();
+                        EndRace();
+                    }
                     Leave();
+                    if (racing || results) DestroyPodium();
                     Status = racing ? GameLoc.T("호스트가 나가서 레이스가 끝났습니다", "ホストが退出したためレースが終了しました") : GameLoc.T("호스트와 연결이 끊겼습니다", "ホストとの接続が切れました");
                 }
                 return;
