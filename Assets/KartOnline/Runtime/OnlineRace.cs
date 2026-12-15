@@ -1130,6 +1130,22 @@ namespace KartUnity.Online
                 // small forward step it really is. One sighting + crossing credits exactly one lap,
                 // however far ahead the claim runs.
                 float len = course ? course.Length : 0f;
+                // Range-validate the fields standings, rubber-band and item-gap math read raw:
+                // an abnormally large distance (laps kept at the validated count, so lap
+                // validation still passes) would otherwise park the sender at the top of the
+                // standings while unfinished, and an absurd speed/position poisons every kart
+                // that reads this body. Honest states never leave these bounds, so an
+                // out-of-range distance/position drops the packet (the slot keeps its last
+                // accepted state); speed is clamped into the plausible driving band instead.
+                if (len > 0f && (s.distance < -1f || s.distance > len + 1f
+                    || Mathf.Abs(s.position.x) > len + 1000f || Mathf.Abs(s.position.z) > len + 1000f
+                    || s.position.y < -1000f || s.position.y > 5000f))
+                {
+                    Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: distance/position out of range");
+                    return;
+                }
+                if (len > 0f) s.distance = Mathf.Clamp(s.distance, 0f, len);
+                s.speed = Mathf.Clamp(s.speed, -10f, 60f);
                 int rawLaps = s.laps;
                 var eff = s;
                 int effLaps = Mathf.Min(rawLaps, slot.validatedLaps);
