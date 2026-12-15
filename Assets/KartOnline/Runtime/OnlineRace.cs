@@ -188,9 +188,12 @@ namespace KartUnity.Online
         public void HostLocal(bool autostart = true)
         {
             EnsureNetwork();
-            for (ushort p = (ushort)(lanPort + 31); p < lanPort + 41; p++)
+            // Bounded int counter: a ushort p++ wraps 65535 to 0 while the bound stays int, looping forever near the top of the port range.
+            for (int i = 0; i < 10; i++)
             {
-                transport.SetConnectionData("127.0.0.1", p, "127.0.0.1");
+                int p = lanPort + 31 + i;
+                if (p > 65535) break;
+                transport.SetConnectionData("127.0.0.1", (ushort)p, "127.0.0.1");
                 if (Net.StartHost()) { autostartLocal = autostart; OnStarted(); if (mode == GameMode.Local) InitLocalLobby(); return; }
             }
             Fail(GameLoc.T("로컬 레이스를 시작하지 못했습니다", "ローカルレースを開始できませんでした"));
@@ -207,10 +210,12 @@ namespace KartUnity.Online
         {
             if (!NameReady()) return;
             EnsureNetwork();
-            for (ushort p = lanPort; p < lanPort + 10; p++)
+            for (int i = 0; i < 10; i++)
             {
-                transport.SetConnectionData("127.0.0.1", p, "0.0.0.0");
-                if (Net.StartHost()) { lanPort = p; OnStarted(); return; }
+                int p = lanPort + i;
+                if (p > 65535) break;
+                transport.SetConnectionData("127.0.0.1", (ushort)p, "0.0.0.0");
+                if (Net.StartHost()) { lanPort = (ushort)p; OnStarted(); return; }
             }
             Fail(GameLoc.T($"포트 {lanPort}을 열지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.", $"ポート {lanPort}を開けませんでした。他のプログラムが使用中の可能性があります。"));
         }
