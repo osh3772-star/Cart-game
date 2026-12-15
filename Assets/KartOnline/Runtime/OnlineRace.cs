@@ -878,6 +878,15 @@ namespace KartUnity.Online
         void ReceiveState(ulong sender, KartNetState s)
         {
             if (s.slot >= maxSlots) return;
+            // A far-future timestamp would freeze this kart in RemoteKart.Push, which only accepts
+            // monotonically increasing times: every later honest packet looks out of order until the
+            // clock catches up. Drop out-of-window times here (1 s of slack for clock-estimate error)
+            // so the next honest packet resumes the kart; the host applies this before relaying.
+            if (double.IsNaN(s.time) || double.IsInfinity(s.time) || s.time > HostNow + 1.0)
+            {
+                Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: time {s.time:0.00} outside window (now {HostNow:0.00})");
+                return;
+            }
             var slot = slots[s.slot];
             if (IsHost)
             {
