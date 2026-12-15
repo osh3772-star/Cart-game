@@ -490,6 +490,15 @@ namespace KartUnity.Courses
                 lateral = Mathf.Clamp(lateral, -maxOffset, maxOffset);
                 position = center + right * lateral;
                 Speed = Mathf.MoveTowards(Speed, 0f, 16f * dt);
+                // Wall drag can cancel all acceleration. At rest steering has zero yaw authority,
+                // so guide a forward launch parallel to the rail until the wheels can turn again.
+                if (Speed == 0f && throttle > 0f && !Spinning && !Stalled && !Airborne)
+                {
+                    float roadYaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+                    if (Vector3.Dot(direction, tangent) < 0f) roadYaw += 180f;
+                    heading = Mathf.MoveTowardsAngle(heading, roadYaw, 72f * dt);
+                    direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
+                }
                 float outward = Vector3.Dot(bumpVelocity, right) * Mathf.Sign(lateral);
                 if (outward > 0f) bumpVelocity -= right * Mathf.Sign(lateral) * outward;   // a bump into the fence stops there
             }

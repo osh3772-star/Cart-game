@@ -83,6 +83,10 @@ public static class KartFeelAudit
     {
         float dt=1f/hz;
         if (rider == 0 && vehicle == 0) TurboCurve(k,dt);
+        Place(k,0,12,Course03Drive.OffRoadLimit-.001f,65);
+        for (int step=0; step<2*hz; step++) k.Drive(1,-1,dt);
+        Check(k.Speed>2f && k.Lateral<Course03Drive.OffRoadLimit-1,"trapped at rail");
+
         Place(k,k.topSpeed);
         k.Drive(1,.15f,dt);
         Check(Mathf.Abs(k.Speed-k.topSpeed)<.001f,"small steering loss");
