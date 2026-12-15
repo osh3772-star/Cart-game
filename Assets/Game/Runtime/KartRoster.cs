@@ -37,7 +37,7 @@ namespace KartUnity.Game
             new Stats { topSpeed = 23.80f, acceleration = 9.60f, steering = 1.00f, driftGrip = 1.00f, weight = 1.00f },
             new Stats { topSpeed = 24.40f, acceleration = 9.20f, steering = 1.10f, driftGrip = 0.85f, weight = 1.05f },
             new Stats { topSpeed = 22.90f, acceleration = 11.60f, steering = 1.15f, driftGrip = 1.15f, weight = 0.92f },
-            new Stats { topSpeed = 23.60f, acceleration = 9.50f, steering = 0.97f, driftGrip = 1.12f, weight = 1.10f },
+            new Stats { topSpeed = 23.60f, acceleration = 9.50f, steering = 1.00f, driftGrip = 1.12f, weight = 1.10f },
         };
 
         static readonly Stats[] VehicleDelta =
