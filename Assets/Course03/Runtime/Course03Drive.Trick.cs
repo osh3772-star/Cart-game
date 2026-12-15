@@ -30,6 +30,7 @@ namespace KartUnity.Courses
         public event System.Action<Course03Drive, Vector2> TrickStarted;
         public event System.Action<Course03Drive> TrickLanded;
 
+        public int CleanLandings { get; private set; }   // tricks landed (boost paid)
         public int Tricks { get; private set; }          // tricks started in a window
         public int TrickInputs { get; private set; }     // trick inputs that counted (after the cooldown), wherever they came
         // What other PCs draw: 0 none, 1 flat spin, 2 roll; sign +1 right / clockwise from above.
@@ -46,6 +47,7 @@ namespace KartUnity.Courses
         public Vector3 BodyRestPosition => bodyRestPos;
         public float BoostTime => boostRemaining;
 
+        bool trick;
         float trickInputAt = -99f, takeoffAt = -99f, trickPlay = -1f, landPlay = -1f;
         Vector2 trickInputDir;
         int trickKind, trickSign = 1;
@@ -78,6 +80,28 @@ namespace KartUnity.Courses
             TrickInputs++;
         }
 
+        // Called every step after the kart moved. `press` is a fresh drift/jump press, `steer` leans its direction.
+        void Trick(bool wasFlying, bool press, float steer)
+        {
+            if (press) TriggerJumpTrick(new Vector2(Mathf.Abs(steer) > .5f ? Mathf.Sign(steer) : 0f, 1f));
+            if (Airborne)
+            {
+                if (!wasFlying) takeoffAt = SimTime;
+                // A handoff can start mid-flight with both timestamps unset.
+                // The two sentinel values must never count as a matched input.
+                if (!trick && !Spinning && takeoffAt >= 0f && trickInputAt >= 0f &&
+                    trickInputAt >= takeoffAt - TrickLead && trickInputAt <= takeoffAt + TrickLate)
+                    StartTrick(trickInputDir);
+                return;
+            }
+            if (wasFlying)
+            {
+                trickPlay = -1f;
+                TrickTurn = Quaternion.identity;
+                if (trick && !Spinning && Speed > 0f) LandTrick();
+            }
+            trick = false;
+        }
 
         void StartTrick(Vector2 dir)
         {

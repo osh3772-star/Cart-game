@@ -54,12 +54,14 @@ namespace KartUnity.Courses
             {
                 if (!Rolling) UseItem();
                 else if (rollRemaining <= ItemBuffer + .00001f) waitingToUse = true;
+                else if (humanInput && rollRemaining < RollDuration * .55f) rollRemaining = .01f;
             }
             if (!Rolling || (rollRemaining -= dt) > .00001f) return;
             rollRemaining = 0;
             CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
             dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
             pendingItem = Course03Item.None;
+            OnSlotLocked(1, CurrentItem);
             if (!waitingToUse) { Cue(KartCue.Ready); return; }
             waitingToUse = false;
             UseItem();

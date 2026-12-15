@@ -7,19 +7,17 @@ namespace KartUnity.Courses
 {
     public partial class Course03Drive
     {
-        public int CleanLandings { get; private set; }
         public int StarGates { get; private set; }
         public int CourseHits { get; private set; }
         public bool Slowed => dragTime>0;
-        float flight, launchHeight, trickTime, dragTime, immunity;
-        bool trick;
+        float flight, launchHeight, dragTime, immunity;
         int passedGates;
 
         void ClearCourseEffects()
         {
-            flight=launchHeight=trickTime=dragTime=immunity=0;
-            trick=false;
-            CleanLandings=StarGates=CourseHits=passedGates=0;
+            flight=launchHeight=dragTime=immunity=0;
+            ClearTrick();
+            StarGates=CourseHits=passedGates=0;
         }
 
         float AdjustForTerrain(float limit,ref float acceleration,float dt)
@@ -33,11 +31,12 @@ namespace KartUnity.Courses
             return limit*Clamp(1-grade,.91f,1.15f);
         }
 
-        void HitProp(bool spin)
+        void HitProp(bool spin, float side)
         {
             if(Rocket || immunity>0 || Spinning || Slowed) return;
             if(AbsorbWithBubble()) { immunity=1; return; }
             CourseHits++;
+            Contact(spin ? KartContact.Lantern : KartContact.Rock, side);
             boostRemaining=0;
             Drifting=false;
             driftCharge=0;
@@ -64,7 +63,7 @@ namespace KartUnity.Courses
                 const float radius=1.86f;
                 if(!Rocket && ds*ds+delta*delta<radius*radius)
                 {
-                    HitProp(false);
+                    HitProp(false, delta);
                     float side=delta<0?-1:1;
                     if(Abs(TourStage.RockX(time)+side*radius)>5.15f) side=-side;
                     lateral=TourStage.RockX(time)+side*Sqrt(Max(0,radius*radius-ds*ds));
@@ -80,7 +79,7 @@ namespace KartUnity.Courses
                 if(v.sqrMagnitude<1.25f) lateral=Min(lateral,4.68f);
                 V bar=Quaternion.AngleAxis(TourStage.Angle(time),V.up)*(-r);
                 float along=V.Dot(v,bar);
-                if(along>.6f && (v-bar*Min(along,4.5f)).sqrMagnitude<1.21f) HitProp(true);
+                if(along>.6f && (v-bar*Min(along,4.5f)).sqrMagnitude<1.21f) HitProp(true, -1);
             }
             if(n!=8 || Distance<prev || Distance-prev>5 || Spinning || Speed<=0) return;
             for(int i=0;i<TourStage.Gates.Length;i++)
@@ -103,44 +102,22 @@ namespace KartUnity.Courses
             if(flight==0 && prev<=jump.Lip && Distance>jump.Lip && Distance-prev<3f && Speed>0)
             {
                 launchHeight=jump.Height(jump.Lip,Lateral);
-                if(launchHeight>.24f) flight=.0001f;
+                if(launchHeight>.24f)
+                {
+                    // Integrate the fraction of the step beyond the lip.
+                    flight=Max(.0001f,dt*(Distance-jump.Lip)/(Distance-prev));
+                    Drifting=false;
+                    driftCharge=hop=0;
+                }
             }
+            else if(flight>0) flight+=dt;
             if(flight>0)
             {
-                flight+=dt;
                 h=launchHeight+flight*(jump.Kick-FallGravity*flight*.5f);
                 if(h<=0){flight=0; h=0;}
             }
             position.y+=h;
         }
 
-        void Trick(bool wasFlying,bool press,float dt)
-        {
-            if(Airborne)
-            {
-                trickTime+=dt;
-                if(press && trickTime<=.23f && !Spinning && !trick)
-                {
-                    trick=true;
-                    if(humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartTrick, 0.80f, 1.04f, 0.04f);
-                }
-                return;
-            }
-            if(!wasFlying) return;
-            bool clean=trick && !Spinning && Speed>0;
-            if(clean)
-            {
-                CleanLandings++;
-                Boost(.4f,topSpeed*.2f,4f);
-                fovKick=Max(fovKick,4);
-                if(humanInput)
-                {
-                    if(forestChain!=3 && flashUntil<=Time.time) Flash(KartUnity.Game.GameLoc.T("착지 부스트!","着地ブースト！"),StarColor,.65f);
-                    KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.85f, 1.08f, 0.03f);
-                }
-            }
-            trick=false;
-            trickTime=0;
-        }
     }
 }

@@ -82,7 +82,7 @@ public static class KartFeelAudit
         float after=Mathf.DeltaAngle(release,k.Heading);
         Place(k,15);
         k.GrantItem(Course03Item.TripleDash);
-        Hold(default,1.0f);
+        Hold(default,1.05f);
         Hold(new KartSlotInput{item=true},.35f);
         int used=k.ItemsUsed;
         Place(k,15);
@@ -98,6 +98,16 @@ public static class KartFeelAudit
         Check(start<1.18f && start>.64f && distance>7 && distance<7.32f && braking<.76f,id+" start or braking");
         Check(tap>1.9f && tap<2.28f && Mathf.Abs(1-sustained)<.0001f && counter<-.57f && Mathf.Abs(after)<.001f,id+$" steering response tap={tap:R} held={sustained:R} counter={counter:R} released={after:R}");
         Check(used==1 && spinSnap<5f && !k.Spinning,id+" item or spin");
+        Place(k,16);
+        k.GrantItem(Course03Item.Dash);
+        k.GrantItem(Course03Item.Bubble);
+        Hold(default,1.05f);
+        Hold(new KartSlotInput{item=true},.32f);
+        Check(k.ItemsUsed==1 && k.CurrentItem==Course03Item.Bubble && k.ReserveItem==Course03Item.None &&
+            !k.Rolling && !k.ReserveRolling && k.ShieldTime==0,id+" buffered press consumed reserve");
+        Hold(default,.025f);
+        Hold(new KartSlotInput{item=true},.03f);
+        Check(k.ItemsUsed==2 && k.ShieldTime>0,id+" reserve unavailable after promotion");
         Place(k,.08f);
         Hold(new KartSlotInput{throttle=-1},.09f);
         Check(k.Speed==0,id+" immediate reverse");
@@ -116,7 +126,7 @@ public static class KartFeelAudit
         Check(k.ItemsUsed==1 && k.DashCharges==2,id+" held item repeat");
         Place(k,16);
         k.GrantItem(Course03Item.TripleDash);
-        Hold(default,1.02f);
+        Hold(default,1.07f);
         Hold(new KartSlotInput{item=true},.012f);
         k.frozen=true;
         Hold(default,.2f);
@@ -229,6 +239,16 @@ public static class KartFeelAudit
         var rig=k.body.GetComponent<KartUnity.Garage.GarageRig>();
         var pilot=rig.pilot.transform;
         k.ResetRun();
+        // Measure only the added reaction. The UFO already bobs and pitches
+        // in its normal rig tick, even when parked.
+        var rest=rig.geometry.localPosition;
+        var natural=rest;
+        var orientation=rig.geometry.localRotation;
+        if(rig.Hover) k.visualTick=(speed,turn,dtStep)=>{
+            rig.Tick(speed,turn,dtStep);
+            natural=rig.geometry.localPosition;
+            orientation=rig.geometry.localRotation;
+        };
         var neutral=pilot.localRotation;
         var seat=pilot.localPosition;
         var hubs=Array.ConvertAll(rig.Wheels,w => w.localPosition);
@@ -250,8 +270,8 @@ public static class KartFeelAudit
                 k.Drive(0,0,dt);
                 response=Mathf.Max(response,Quaternion.Angle(neutral,pilot.localRotation));
                 peak=Mathf.Max(peak,Quaternion.Angle(before,k.body.localRotation));
-                lift=Mathf.Max(lift,rig.geometry.localPosition.y);
-                compression=Mathf.Min(compression,rig.geometry.localPosition.y);
+                lift=Mathf.Max(lift,rig.geometry.localPosition.y-natural.y);
+                compression=Mathf.Min(compression,rig.geometry.localPosition.y-natural.y);
                 if(type==KartContact.Ram) continue;
                 for(int j=0;j<rig.Wheels.Length;j++)
                 {
@@ -264,8 +284,8 @@ public static class KartFeelAudit
             if(type==KartContact.Balloon) Check(compression<-.04f,id+" compression");
             Check(k.Impact.kind==KartContact.None && !k.Spinning && Vector3.Distance(seat,pilot.localPosition)<.0001f
                 && Quaternion.Angle(neutral,pilot.localRotation)<.1f,id+" unbalanced rider");
-            Check(Quaternion.Angle(rig.geometry.localRotation,Quaternion.identity)<.1f &&
-                rig.geometry.localPosition.sqrMagnitude<1e-8f,id+" unbalanced suspension");
+            Check(Quaternion.Angle(rig.geometry.localRotation,orientation)<.1f &&
+                (rig.geometry.localPosition-natural).sqrMagnitude<1e-8f,id+" unbalanced suspension");
             for(int j=0;j<hubs.Length;j++) Check((rig.Wheels[j].localPosition-hubs[j]).sqrMagnitude<1e-8f,id+" hub drift");
         }
         Place(k,20);
@@ -276,7 +296,7 @@ public static class KartFeelAudit
         k.ResetRun();
         Check(k.Impact.kind==KartContact.None && !k.Spinning && k.VisualYaw==0 &&
             Quaternion.Angle(neutral,pilot.localRotation)<.1f && (pilot.localPosition-seat).sqrMagnitude<1e-8f &&
-            rig.Bank==0 && rig.geometry.localPosition==Vector3.zero,"reset during impact");
+            rig.Bank==0 && rig.geometry.localPosition==rest,"reset during impact");
     }
 
     delegate void WritePacket(ref FastBufferWriter writer,KartNetState state);
@@ -409,7 +429,7 @@ public static class KartFeelAudit
             var race=Object.FindFirstObjectByType<OnlineRace>();
             TourStage.Mount(race.course);
             int count=0;
-            for(int driver=0;driver<4;driver++)for(int vehicle=0;vehicle<8;vehicle++)
+            for(int driver=0;driver<KartRoster.DriverNames.Length;driver++)for(int vehicle=0;vehicle<KartRoster.VehicleNames.Length;vehicle++)
             {
                 var k=Create(race,driver,vehicle);
                 foreach(int hz in new[]{30,60,120,144}) { Profile(k,driver,vehicle,hz,data); count++; }
@@ -418,7 +438,7 @@ public static class KartFeelAudit
             }
             Network(race);
             Controls();
-            Debug.Log("HANDLING VERIFIED "+count+" driving profiles and 288 impact poses");
+            Debug.Log("HANDLING VERIFIED "+count+" driving profiles and "+(count/4*9)+" impact poses");
         }
         finally
         {
