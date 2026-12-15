@@ -691,7 +691,7 @@ namespace KartUnity.Game
                 new Rect(22, 42, 248, 42),
                 new Rect(W - 282, 34, 52, 52), new Rect(W - 214, 34, 52, 52),
                 new Rect(W - 146, 34, 52, 52), new Rect(W - 78, 34, 52, 52),
-                new Rect(W * .5f - 180, H - 155, 360, 76)
+                new Rect(W * .5f - 180, H - 119, 360, 72)   // real CTA bounds (pulse-scaled 336x68 at H-118): y 601-673, so the band above it still advances
             };
             foreach (var r in ownButtons) if (r.Contains(p)) return false;
             return true;
