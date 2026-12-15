@@ -1015,14 +1015,23 @@ namespace KartUnity.Online
 
             if (paused && (State == Phase.Countdown || State == Phase.Racing))
             {
-                // Pause menu: Resume / (Restart) / Exit. Esc and JB7 still toggle via the lines below.
-                int count = LocalPause ? 3 : 2;
-                pauseFocus %= count;
-                if (down || right) { pauseFocus = (pauseFocus + 1) % count; KartAudio.PlayUiClick(); }
-                if (up || left) { pauseFocus = (pauseFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                // Pause menu: Resume / (Restart) / Exit, then the sound/accessibility slider
+                // rows (up/down move, left/right adjust, confirm toggles). Esc/JB7 toggle below.
+                int buttons = LocalPause ? 3 : 2;
+                int count = buttons + KartAudioUi.InlineRowCount;
+                pauseFocus = ((pauseFocus % count) + count) % count;
+                if (down) { pauseFocus = (pauseFocus + 1) % count; KartAudio.PlayUiClick(); }
+                else if (up) { pauseFocus = (pauseFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                else if (right || left)
+                {
+                    int step = right ? 1 : -1;
+                    if (pauseFocus >= buttons) KartAudioUi.InlineAdjust(pauseFocus - buttons, step);
+                    else { pauseFocus = (pauseFocus + step + buttons) % buttons; KartAudio.PlayUiClick(); }
+                }
                 if (confirm)
                 {
-                    if (pauseFocus == 0) SetPaused(false);
+                    if (pauseFocus >= buttons) KartAudioUi.InlineConfirm(pauseFocus - buttons);
+                    else if (pauseFocus == 0) SetPaused(false);
                     else if (LocalPause && pauseFocus == 1) { KartAudio.PlayUiStart(); Restart(); }
                     else { KartAudio.PlayUiBack(); QuitToMenu(); }
                 }
@@ -2270,6 +2279,8 @@ namespace KartUnity.Online
             GameUi.Fill(new Rect(x, by - 4f, w, 1.6f), GameUi.WithAlpha(GameUi.Cocoa, .30f));
             if (GameUi.IconSound) GUI.DrawTexture(new Rect(x, by + 2f, 24f, 24f), GameUi.IconSound, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(x + 30f, by + 3f, w - 30f, 22f), GameLoc.T("사운드 · 화면 설정", "サウンド・言語・画面設定"), 14, GameUi.Ink, true);
+            int pauseButtons = LocalPause ? 3 : 2;
+            if (pauseFocus >= pauseButtons) KartAudioUi.SetInlineFocus(pauseFocus - pauseButtons);
             KartAudioUi.DrawSliders(x, by + 32f, w, 32f, true);
         }
 

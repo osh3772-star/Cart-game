@@ -17,8 +17,44 @@ namespace KartUnity.Audio
         // Keyboard/gamepad focus for the modal rows: 0-3 volumes, 4 shake, 5 mute, 6 flash,
         // 7 language KO, 8 language JA, 9 test, 10 close (-1 = not yet navigated).
         static int kbFocus = -1;
-        static int kbFrame = -1, modalFrame = -1;
+        static int kbFrame = -1, modalFrame = -1, inlineFrame = -1;
         static bool ModalActive => modalFrame == Time.frameCount;
+        static bool FocusActive => ModalActive || inlineFrame == Time.frameCount;
+
+        // Inline (pause-screen) slider rows reuse the modal row ids: 0-3 volumes, 4 shake,
+        // 5 mute, 6 flash, 7 language KO, 8 language JA.
+        public static int InlineRowCount => 9;
+        public static void SetInlineFocus(int row) { kbFocus = row; inlineFrame = Time.frameCount; }
+        public static void InlineAdjust(int row, int step) => AdjustRow(row, step);
+        public static void InlineConfirm(int row)
+        {
+            switch (row)
+            {
+                case 5: ToggleMute(); break;
+                case 6: ToggleFlash(); break;
+                case 7: SetLang(false); break;
+                case 8: SetLang(true); break;
+                default: KartAudio.PlayUiClick(); break;
+            }
+        }
+
+        static void AdjustRow(int row, int step)
+        {
+            switch (row)
+            {
+                case 0: case 1: case 2: case 3:
+                    SetChannel(row, Mathf.Clamp01(ChannelValue(row) + step * .05f));
+                    break;
+                case 4:
+                    GameSession.ShakeStrength = Mathf.Clamp01(GameSession.ShakeStrength + step * .05f);
+                    GameSession.Save();
+                    break;
+                case 5: ToggleMute(); break;
+                case 6: ToggleFlash(); break;
+                case 7: SetLang(false); break;
+                case 8: SetLang(true); break;
+            }
+        }
 
         static void SetChannel(int i, float v)
         {
@@ -60,21 +96,7 @@ namespace KartUnity.Audio
             if (kbFocus < 0) return false;
             if (left || right)
             {
-                int step = right ? 1 : -1;
-                switch (kbFocus)
-                {
-                    case 0: case 1: case 2: case 3:
-                        SetChannel(kbFocus, Mathf.Clamp01(ChannelValue(kbFocus) + step * .05f));
-                        break;
-                    case 4:
-                        GameSession.ShakeStrength = Mathf.Clamp01(GameSession.ShakeStrength + step * .05f);
-                        GameSession.Save();
-                        break;
-                    case 5: ToggleMute(); break;
-                    case 6: ToggleFlash(); break;
-                    case 7: SetLang(false); break;
-                    case 8: SetLang(true); break;
-                }
+                AdjustRow(kbFocus, right ? 1 : -1);
                 return false;
             }
             if (confirm)
@@ -123,7 +145,7 @@ namespace KartUnity.Audio
                 var hit = new Rect(track.x - 4f, ry + 2f, track.width + 8f, rowHeight - 4f);
                 float next = GUI.HorizontalSlider(hit, vals[i], 0f, 1f, GUIStyle.none, GUIStyle.none);
                 if (!Mathf.Approximately(next, vals[i])) SetChannel(i, next);
-                if (ModalActive && kbFocus == i) GameUi.Outline(hit, GameUi.Cocoa, 2.6f, 10f);
+                if (FocusActive && kbFocus == i) GameUi.Outline(hit, GameUi.Cocoa, 2.6f, 10f);
 
                 // Puffy storybook jelly knob
                 float kx = track.x + Mathf.Clamp01(vals[i]) * (track.width - 18f);
@@ -145,7 +167,7 @@ namespace KartUnity.Audio
                 GameUi.Outline(sTrack, GameUi.WithAlpha(GameUi.Cocoa, .75f), 1.5f, 6.5f);
                 float nextShake = GUI.HorizontalSlider(new Rect(sTrack.x - 4f, curY + 2f, sTrack.width + 8f, rowHeight - 4f), GameSession.ShakeStrength, 0f, 1f, GUIStyle.none, GUIStyle.none);
                 if (!Mathf.Approximately(nextShake, GameSession.ShakeStrength)) { GameSession.ShakeStrength = Mathf.Clamp01(nextShake); GameSession.Save(); }
-                if (ModalActive && kbFocus == 4) GameUi.Outline(new Rect(sTrack.x - 4f, curY + 2f, sTrack.width + 8f, rowHeight - 4f), GameUi.Cocoa, 2.6f, 10f);
+                if (FocusActive && kbFocus == 4) GameUi.Outline(new Rect(sTrack.x - 4f, curY + 2f, sTrack.width + 8f, rowHeight - 4f), GameUi.Cocoa, 2.6f, 10f);
                 float skx = sTrack.x + GameSession.ShakeStrength * (sTrack.width - 18f);
                 var sknob = new Rect(skx, curY + (rowHeight - 18f) * 0.5f, 18f, 18f);
                 GameUi.Fill(sknob, GameUi.Cream, 9f);
@@ -158,19 +180,19 @@ namespace KartUnity.Audio
                 string muteLabel = KartAudio.Muted ? GameLoc.T("음소거 해제 (M)", "ミュート解除 (M)") : GameLoc.T("전체 음소거 (M)", "全体ミュート (M)");
                 if (GameUi.ButtonEx(new Rect(x, curY, halfW, 34f), muteLabel,
                     KartAudio.Muted ? GameUi.Coral : GameUi.Card,
-                    KartAudio.Muted ? Color.white : GameUi.Ink, 13, true, 12f, focused: ModalActive && kbFocus == 5))
+                    KartAudio.Muted ? Color.white : GameUi.Ink, 13, true, 12f, focused: FocusActive && kbFocus == 5))
                 {
                     ToggleMute();
                 }
                 string flashLabel = GameSession.ReduceFlash ? GameLoc.T("번쩍임 줄임: 켜짐", "点滅軽減: ON") : GameLoc.T("번쩍임 줄임: 꺼짐", "点滅軽減: OFF");
                 if (GameUi.ButtonEx(new Rect(x + halfW + 8f, curY, halfW, 34f), flashLabel,
                     GameSession.ReduceFlash ? GameUi.Mint : GameUi.Card,
-                    GameUi.Ink, 13, true, 12f, focused: ModalActive && kbFocus == 6))
+                    GameUi.Ink, 13, true, 12f, focused: FocusActive && kbFocus == 6))
                 {
                     ToggleFlash();
                 }
                 curY += 38f;
-                DrawVoiceLangRow(x, curY, width, 32f, playPreview: true, focusedLang: ModalActive ? (kbFocus == 7 ? 0 : kbFocus == 8 ? 1 : -1) : -1);
+                DrawVoiceLangRow(x, curY, width, 32f, playPreview: true, focusedLang: FocusActive ? (kbFocus == 7 ? 0 : kbFocus == 8 ? 1 : -1) : -1);
                 return (curY + 36f) - y;
             }
 
