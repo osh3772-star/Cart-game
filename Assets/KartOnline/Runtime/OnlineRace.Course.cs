@@ -152,6 +152,7 @@ namespace KartUnity.Online
             loadDeadline = prior.loadDeadline;
             loadedPeers.UnionWith(prior.loadedPeers);
             BindRoom();
+            PrimeUiStick();   // room resume in the new scene: a held tilt must not jump lobby focus on the first frame
             Debug.Log("[Room] rebound " + CourseId + " slot=" + localSlot);
         }
 

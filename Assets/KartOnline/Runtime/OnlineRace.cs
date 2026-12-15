@@ -159,6 +159,7 @@ namespace KartUnity.Online
 
         void Start()
         {
+            PrimeUiStick();   // scene entry: a stick held tilted through the load must not fire a first-frame menu/lobby edge
             fromMenu = GameSession.FromMenu; GameSession.FromMenu = false;
             if (resumedRoom) return;
             if (fromMenu)
