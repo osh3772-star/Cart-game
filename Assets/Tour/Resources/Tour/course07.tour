@@ -1,6 +1,8 @@
 {"paint":4079515,"trim":16739140,"stops":[
+  {"id":"S005","station":38,"lateral":-12,"height":-0.44,"approach":16,"scale":1.52},
   {"id":"S004","station":182,"lateral":17,"height":-0.36,"approach":20,"scale":1.14},
   {"id":"C045","station":196,"lateral":12,"height":-0.32,"approach":13,"scale":1.12},
+  {"id":"S002","station":255,"lateral":-12,"height":-0.36,"approach":14,"scale":1.36},
   {"id":"S014-A","station":315,"lateral":14,"height":-0.32,"approach":13,"scale":1.2},
   {"id":"S014-B","station":338,"lateral":14,"height":-0.32,"approach":12,"scale":1.23}
 ]}
