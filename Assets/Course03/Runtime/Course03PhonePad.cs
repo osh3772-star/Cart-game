@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using UnityEngine;
+using KartUnity.Game;
 
 namespace KartUnity.Courses
 {
@@ -48,6 +49,7 @@ namespace KartUnity.Courses
         public string Address { get; private set; }
         public int ActivePort { get; private set; }
         public string Error { get; private set; }
+        public bool PortBusy { get; private set; }   // every candidate port was taken: lobby shows a short localized notice instead of the raw Error text
         public Texture2D Qr { get; private set; }
         public bool Running => listener != null;
 
@@ -98,6 +100,7 @@ namespace KartUnity.Courses
             if (listener != null) return;
             try
             {
+                PortBusy = false;
                 stopping = false;
                 tlsActive = useTls && LoadCertificate();
                 // Another copy of the game (or anything else) may already hold the port: try the next nine.
@@ -106,7 +109,7 @@ namespace KartUnity.Courses
                     try { listener = new TcpListener(IPAddress.Any, p); listener.Start(); ActivePort = p; }
                     catch (SocketException) { listener = null; }
                 }
-                if (listener == null) throw new Exception($"ports {port}-{port + 9} are all in use");
+                if (listener == null) { PortBusy = true; throw new Exception(GameLoc.T($"포트 {port}~{port + 9} 사용 중", $"ポート {port}〜{port + 9} 使用中")); }
                 acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "course03 phone pad" };
                 acceptThread.Start();
                 Address = $"{(tlsActive ? "https" : "http")}://{LanAddress()}:{ActivePort}/";
