@@ -557,7 +557,7 @@ namespace KartUnity.Online
             for (int i = 0; i < lapChoices.Length; i++)
                 if (GameUi.Button(new Rect(qx + 68 + i * 50, 457, 44, 30), lapChoices[i].ToString(),
                     laps == lapChoices[i] ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 14, true, 10f))
-                { laps = lapChoices[i]; KartAudio.PlayUiClick(); }
+                { laps = lapChoices[i]; GameSession.Laps = laps; GameSession.Save(); KartAudio.PlayUiClick(); }
 
             if (GameUi.Button(new Rect(qx, 496, qw, 36), keyboard2 ? GameLoc.T("✓ 키보드 2P 참가 중 (방향키)", "✓ キーボード2P参加中 (矢印キー)") : GameLoc.T("+ 키보드 2P 참가 (방향키)", "+ キーボード2P参加 (矢印キー)"),
                 keyboard2 ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 13, true, 12f))
@@ -720,7 +720,7 @@ namespace KartUnity.Online
                 for (int i = 0; i < lapOpts.Length; i++)
                     if (GameUi.Button(new Rect(qx + 68 + i * 50, 475, 44, 30), lapOpts[i].ToString(),
                         laps == lapOpts[i] ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 14, true, 10f) && laps != lapOpts[i])
-                    { laps = lapOpts[i]; BroadcastRoster(); KartAudio.PlayUiClick(); }
+                    { laps = lapOpts[i]; GameSession.Laps = laps; GameSession.Save(); BroadcastRoster(); KartAudio.PlayUiClick(); }
 
                 if (GameUi.Button(new Rect(qx, 514, qw, 38), fillWithCpu ? GameLoc.T("빈자리 CPU  켜짐", "空席CPU  ON") : GameLoc.T("빈자리 CPU  꺼짐", "空席CPU  OFF"),
                     fillWithCpu ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 14, true, 12f))
