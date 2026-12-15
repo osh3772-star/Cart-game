@@ -1739,7 +1739,13 @@ namespace KartUnity.Online
             float x = r.x + 32, w = r.width - 64, y = r.y + 20;
 
             var curCourse = CourseCatalog.Find(CourseId);
-            string headline = mode == GameMode.TimeAttack ? "★  타임 어택 완주!  ★" : myRank == 1 ? "★  1위 우승!  ★" : GameLoc.T("레이스 결과", "レース結果");
+            bool myFinished = myRank > 0 && standings[myRank - 1].Item2;
+            string headline = mode == GameMode.TimeAttack
+                ? GameLoc.T("★  타임 어택 완주!  ★", "★  タイムアタック完走！  ★")
+                : myRank == 1 ? GameLoc.T("★  1위 우승!  ★", "★  1位優勝！  ★")
+                : myRank > 1 && myFinished ? GameLoc.T($"★  {myRank}위 완주!  ★", $"★  {myRank}位ゴール！  ★")
+                : myRank > 1 ? GameLoc.T($"★  {myRank}위 레이스 결과  ★", $"★  {myRank}位レース結果  ★")
+                : GameLoc.T("레이스 결과", "レース結果");
             GameUi.DrawRibbon(new Rect(r.center.x - 200f, r.y - 20f, 400f, 58f), headline, 23);
             if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(x, y - 4, 42, 42), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
             if (curCourse != null) GameUi.BodyText(new Rect(x + 48, y + 12, 260, 22), GameLoc.T($"{curCourse.DisplayName}  ·  {laps}바퀴", $"{curCourse.DisplayName}  ·  {laps}周"), 13, GameUi.Muted, true);
