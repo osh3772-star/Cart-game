@@ -395,14 +395,24 @@ namespace KartUnity.Courses
                     slot = Claim(out connection, seatToken);
                     if (slot == 0)
                     {
-                        // Localized full-slot page with a retry path (auto-refresh keeps the seat
-                        // token, so a freed slot is claimed without rescanning the QR code).
+                        // Browsers discard a 503 body on a failed WebSocket upgrade (the page never
+                        // navigates), so the old full-slot HTML page was unreachable. Complete the
+                        // handshake and deliver the same localized notice as a WebSocket message
+                        // the controller page shows, with its retry link (seat token kept, so a
+                        // freed slot is claimed without rescanning the QR code).
                         string retry = seatToken != null ? "/?seat=" + Uri.EscapeDataString(seatToken) : "/";
-                        string title = KartUnity.Game.GameLoc.T("자리가 가득 찼습니다", "席が満席です");
-                        string body = KartUnity.Game.GameLoc.T("네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.", "コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。");
-                        string retryLabel = KartUnity.Game.GameLoc.T("다시 시도", "再試行");
-                        string html = "<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5;url=" + retry + "\"><title>" + title + "</title></head><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\"><h1>" + title + "</h1><p>" + body + "</p><p><a href=\"" + retry + "\">" + retryLabel + "</a></p></body></html>";
-                        WriteHttp(stream, "503 Service Unavailable", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
+                        string msg = "{\"type\":\"full\",\"title\":\"" + JsonEsc(KartUnity.Game.GameLoc.T("자리가 가득 찼습니다", "席が満席です"))
+                            + "\",\"body\":\"" + JsonEsc(KartUnity.Game.GameLoc.T("네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.", "コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。"))
+                            + "\",\"retryLabel\":\"" + JsonEsc(KartUnity.Game.GameLoc.T("다시 시도", "再試行"))
+                            + "\",\"retry\":\"" + JsonEsc(retry) + "\"}";
+                        try
+                        {
+                            Handshake(stream, headers["Sec-WebSocket-Key"]);
+                            SendText(stream, msg);
+                            SendFrame(stream, 8, new byte[] { 0x03, 0xF5 });   // 1013 try again later
+                            stream.Flush();
+                        }
+                        catch { }
                         return;
                     }
                     headers.TryGetValue("User-Agent", out var agent);
@@ -641,6 +651,8 @@ namespace KartUnity.Courses
             }
             return null;
         }
+
+        static string JsonEsc(string s) => s.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
         static float Num(string v)
         {
