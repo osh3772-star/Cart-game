@@ -1826,11 +1826,16 @@ namespace KartUnity.Online
 
         void HostHoney(int slot, float station, float lateral)
         {
+            if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
+            // The client already spent the item locally in UseItem whatever the verdict
+            // here, so retire the grant record on any refusal after possession is proven
+            // (consume-on-attempt, like HostCloud): keeping it would desync client/host,
+            // block later pod grants via HeldGrantCount, and let a forged h spawn from
+            // the leftover record. Only consenting claims spawn the puddle below.
+            ConsumeGrant(slot, Course03Item.Honey);
             if (State != Phase.Countdown && State != Phase.Racing) return;   // no hazards spawn after the race ends
             if (!ItemClaimInRange(station, lateral)) return;
-            if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
-            ConsumeGrant(slot, Course03Item.Honey);
             int id = nextPuddle++; float armed = items.now + .6f; honeySpawned++;
             items.SpawnHoney(id, station, lateral, armed);
             ToClients("hs", (ref FastBufferWriter w) => { w.WriteValueSafe(id); w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(armed); });
@@ -1849,11 +1854,11 @@ namespace KartUnity.Online
         // A water balloon flies at the nearest racer ahead of the thrower (none when leading); every peer flies it from t0.
         void HostBalloon(int slot, float station, float lateral)
         {
+            if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
+            ConsumeGrant(slot, Course03Item.Balloon);   // consume-on-attempt, as HostHoney: the client already spent it locally
             if (State != Phase.Countdown && State != Phase.Racing) return;   // no hazards spawn after the race ends
             if (!ItemClaimInRange(station, lateral)) return;
-            if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
-            ConsumeGrant(slot, Course03Item.Balloon);
             float mine = Progress(slots[slot]), best = float.PositiveInfinity;
             int target = -1;
             for (int i = 0; i < maxSlots; i++)
