@@ -64,6 +64,7 @@ namespace KartUnity.Online
             public bool hasState; public KartNetState last;
             public bool finished; public float finishTime;
             public int validatedLaps; public bool sawFinalCheckpoint; // host: lap claims checked against the final checkpoint
+            public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
@@ -73,6 +74,7 @@ namespace KartUnity.Online
 
         Slot[] slots;
         readonly Dictionary<int, Course03Item> lastGrantedBySlot = new Dictionary<int, Course03Item>();   // host: previous pod item per slot, excluded from its next grant
+        readonly Dictionary<int, List<Course03Item>> grantedBySlot = new Dictionary<int, List<Course03Item>>();   // host: items granted per slot and not yet consumed; ownership evidence for remote HoldsItem
         int localSlot = -1;
         double startHostTime, clockOffset, firstFinish = -1, lastSend, lastStandings, lastPing;
         readonly List<double> offsetSamples = new List<double>();
@@ -183,8 +185,12 @@ namespace KartUnity.Online
         public void HostLan()
         {
             EnsureNetwork();
-            transport.SetConnectionData("127.0.0.1", lanPort, "0.0.0.0");
-            if (Net.StartHost()) OnStarted(); else Fail($"Could not open port {lanPort}");
+            for (ushort p = lanPort; p < lanPort + 10; p++)
+            {
+                transport.SetConnectionData("127.0.0.1", p, "0.0.0.0");
+                if (Net.StartHost()) { lanPort = p; OnStarted(); return; }
+            }
+            Fail(GameLoc.T($"포트 {lanPort}을 열지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.", $"ポート {lanPort}を開けませんでした。他のプログラムが使用中の可能性があります。"));
         }
 
         public void JoinLan(string address)
@@ -350,7 +356,17 @@ namespace KartUnity.Online
                 {
                     Status = GameLoc.T("호스트와 연결이 끊겼습니다", "ホストとの接続が切れました");
                     bool racing = State == Phase.Racing || State == Phase.Countdown;
+                    bool results = State == Phase.Results;
+                    if (racing)
+                    {
+                        // Host departure ends the race with the current standings: run the same
+                        // EndRace/record processing as a received "end", so an already-finished
+                        // client still records its time before leaving.
+                        ApplyStandings();
+                        EndRace();
+                    }
                     Leave();
+                    if (racing || results) DestroyPodium();
                     Status = racing ? GameLoc.T("호스트가 나가서 레이스가 끝났습니다", "ホストが退出したためレースが終了しました") : GameLoc.T("호스트와 연결이 끊겼습니다", "ホストとの接続が切れました");
                 }
                 return;
@@ -418,9 +434,9 @@ namespace KartUnity.Online
             });
             m.RegisterNamedMessageHandler("p", (sender, r) => { if (!AcceptClientMessage("p", sender)) return; Heard(sender); r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); }); });
             m.RegisterNamedMessageHandler("c", (sender, r) => { if (!AcceptClientMessage("c", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
-            m.RegisterNamedMessageHandler("h", (sender, r) => { if (!AcceptClientMessage("h", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostHoney(slot, station, lateral); });
+            m.RegisterNamedMessageHandler("h", (sender, r) => { if (!AcceptClientMessage("h", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (!IsFinite(station) || !IsFinite(lateral)) { Debug.LogWarning($"[Online] ignoring 'h' for slot {slot} from client {sender}: non-finite station/lateral"); return; } if (Owns(sender, slot)) HostHoney(slot, station, lateral); });
             m.RegisterNamedMessageHandler("x", (sender, r) => { if (!AcceptClientMessage("x", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(slot, puddle); });
-            m.RegisterNamedMessageHandler("b", (sender, r) => { if (!AcceptClientMessage("b", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (Owns(sender, slot)) HostBalloon(slot, station, lateral); });
+            m.RegisterNamedMessageHandler("b", (sender, r) => { if (!AcceptClientMessage("b", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (!IsFinite(station) || !IsFinite(lateral)) { Debug.LogWarning($"[Online] ignoring 'b' for slot {slot} from client {sender}: non-finite station/lateral"); return; } if (Owns(sender, slot)) HostBalloon(slot, station, lateral); });
             m.RegisterNamedMessageHandler("bx", (sender, r) => { if (!AcceptClientMessage("bx", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int id); if (Owns(sender, slot)) HostBalloonHit(slot, id); });
             m.RegisterNamedMessageHandler("k", (sender, r) => { if (!AcceptClientMessage("k", sender)) return; r.ReadValueSafe(out byte slot); if (Owns(sender, slot)) HostCloud(slot); });
             // Both: kart states (client -> host -> other clients). On a client only the host's relay counts.
@@ -651,10 +667,12 @@ namespace KartUnity.Online
             items.net = this; items.externalClock = true; items.ClearHazards(); items.now = 0f;
             standings.Clear();
             lastGrantedBySlot.Clear();
+            grantedBySlot.Clear();
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false;
+                s.progressCredit = 25f; s.progressCreditAt = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
                 if (i == localSlot || s.local) s.kart = SpawnDrive(i, true);
@@ -944,6 +962,12 @@ namespace KartUnity.Online
                 return;
             }
 
+            if (State == Phase.Connecting)
+            {
+                if (cancel) { KartAudio.PlayUiBack(); Leave(); }   // Leave raises connectGeneration, invalidating the async attempt
+                return;
+            }
+
             if (State == Phase.Menu)
             {
                 // A text field (nickname / LAN IP) keeps its keys; the join-code box keeps
@@ -971,10 +995,16 @@ namespace KartUnity.Online
             if (State == Phase.Lobby)
             {
                 if (showLobbySound) return;
-                int count = mode == GameMode.Local ? 2 : (IsHost || localSlot >= 0 ? 2 : 1);
-                lobbyFocus %= count;
-                if (down || right) { lobbyFocus = (lobbyFocus + 1) % count; KartAudio.PlayUiClick(); }
-                if (up || left) { lobbyFocus = (lobbyFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                int count = LobbyFocusCount();
+                lobbyFocus = ((lobbyFocus % count) + count) % count;
+                if (down) { lobbyFocus = (lobbyFocus + 1) % count; KartAudio.PlayUiClick(); }
+                else if (up) { lobbyFocus = (lobbyFocus + count - 1) % count; KartAudio.PlayUiClick(); }
+                else if (right || left)
+                {
+                    int step = right ? 1 : -1;
+                    if (lobbyFocus >= 2) LobbyAdjust(step);
+                    else { lobbyFocus = (lobbyFocus + step + count) % count; KartAudio.PlayUiClick(); }
+                }
                 if (cancel)
                 {
                     KartAudio.PlayUiBack();
@@ -983,7 +1013,8 @@ namespace KartUnity.Online
                 }
                 if (confirm)
                 {
-                    if (mode == GameMode.Local)
+                    if (lobbyFocus >= 2) LobbyActivateAdjust();
+                    else if (mode == GameMode.Local)
                     {
                         if (lobbyFocus == 0) { KartAudio.PlayUiStart(); StartRace(); }
                         else { KartAudio.PlayUiBack(); QuitToMenu(); }
@@ -1027,6 +1058,8 @@ namespace KartUnity.Online
                 else { KartAudio.PlayUiBack(); Leave(); }
             }
         }
+
+        static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         // Every numeric field a peer can put in a state packet must be finite before it is
         // adopted or relayed: NaN/Infinity position or timers would poison interpolation,
@@ -1084,6 +1117,7 @@ namespace KartUnity.Online
                 // are clamped (position still syncs) but the sighting is kept, so an honest claim
                 // whose crossing packets were dropped validates on the next claim packet.
                 float len = course ? course.Length : 0f;
+                bool stepOk = ProgressCreditOk(slot, s, len);
                 bool lapValidated = false;
                 if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint && len > 0f && slot.hasState
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
@@ -1091,7 +1125,7 @@ namespace KartUnity.Online
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
                     && slot.last.laps == slot.validatedLaps
                     && (slot.last.distance > .85f * len || slot.last.distance < .15f * len)
-                    && ProgressStepPlausible(slot.last, s, len))
+                    && stepOk)
                 { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; lapValidated = true; }
                 if (!lapValidated && s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
                 if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState
@@ -1099,7 +1133,7 @@ namespace KartUnity.Online
                     && s.distance > .85f * len && s.laps == slot.validatedLaps
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
                     && slot.last.laps == slot.validatedLaps
-                    && ProgressStepPlausible(slot.last, s, len))
+                    && stepOk)
                     slot.sawFinalCheckpoint = true;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.remote) slot.remote.Push(s);
@@ -1119,15 +1153,25 @@ namespace KartUnity.Online
         static float StateProgress(KartNetState s, float len) => s.Has(KartNetState.LapStarted)
             ? s.laps * len + s.distance - (s.Has(KartNetState.BehindStart) ? len : 0f) : s.distance - len;
 
-        // Host-side plausibility of one state step: forward progress bounded by a generous
-        // top speed (real karts stay far below it) plus slack for dropped packets and sender
-        // clock jitter; backward steps (reversing, respawn) allowed only a small tolerance.
-        static bool ProgressStepPlausible(KartNetState prev, KartNetState cur, float len)
+        // Cumulative-progress token bucket, spent on EVERY accepted step from this slot:
+        // credit refills at 60 m/s of claimed time (claimed times cannot run ahead of the
+        // host clock beyond the 1 s window dropped above) and each step spends its forward
+        // delta whether it passes or not. A dense stream of forged packets claiming
+        // dt~=0.01 therefore cannot accumulate a lap within the per-packet allowance:
+        // a 25 m step spends credit that refills at only ~0.6 m per packet. Backward steps
+        // (reversing, respawn) refund up to the same cap, with only a small tolerance.
+        bool ProgressCreditOk(Slot slot, KartNetState cur, float len)
         {
-            double dt = cur.time - prev.time;
+            if (!slot.hasState) { slot.progressCredit = 25f; slot.progressCreditAt = cur.time; return true; }
+            double dt = cur.time - slot.last.time;
             if (dt <= 0) return false;
-            float delta = StateProgress(cur, len) - StateProgress(prev, len);
-            return delta >= -10f && delta <= 60f * (float)dt + 25f;
+            if (slot.progressCreditAt < 0 || cur.time < slot.progressCreditAt) slot.progressCredit = 25f;
+            else slot.progressCredit = Mathf.Min(50f, slot.progressCredit + 60f * (float)(cur.time - slot.progressCreditAt));
+            slot.progressCreditAt = cur.time;
+            float delta = StateProgress(cur, len) - StateProgress(slot.last, len);
+            bool ok = delta >= -10f && delta <= slot.progressCredit;
+            slot.progressCredit = Mathf.Clamp(slot.progressCredit - delta, -10000f, 50f);
+            return ok;
         }
 
         void HostStandings(double now)
@@ -1276,7 +1320,16 @@ namespace KartUnity.Online
             if (slot < 0 || slot >= maxSlots) return false;
             var s = slots[slot];
             if (s.kart) return s.kart.CurrentItem == item;
-            return s.hasState && (Course03Item)s.last.item == item;
+            // Remote ownership comes from the host's own grant record, never from the
+            // self-reported item byte in the client's state packet: a forged item
+            // byte plus a b/h/k message must not spawn items that were never granted.
+            return grantedBySlot.TryGetValue(slot, out var held) && held.Contains(item);
+        }
+
+        void ConsumeGrant(int slot, Course03Item item)
+        {
+            if (grantedBySlot.TryGetValue(slot, out var held) && held.Remove(item) && held.Count == 0)
+                grantedBySlot.Remove(slot);
         }
 
         void HostClaim(int slot, int pod)
@@ -1300,6 +1353,8 @@ namespace KartUnity.Online
             var item = Course03Items.Roll(gap, dice, exclude: exclude);   // leaders get defence, the back gets catch-up items
             lastGrantedBySlot[slot] = item;
             grants++;
+            if (!grantedBySlot.TryGetValue(slot, out var heldItems)) grantedBySlot[slot] = heldItems = new List<Course03Item>();
+            heldItems.Add(item);   // host grant record: the only ownership evidence for a remote slot
             var s = slots[slot];
             if (s.kart) s.kart.GrantItem(item);
             else if (s.owner != NoOwner) SendTo("g", s.owner, (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)item); });
@@ -1308,6 +1363,7 @@ namespace KartUnity.Online
         void HostHoney(int slot, float station, float lateral)
         {
             if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
+            ConsumeGrant(slot, Course03Item.Honey);
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
             int id = nextPuddle++; float armed = items.now + .6f; honeySpawned++;
             items.SpawnHoney(id, station, lateral, armed);
@@ -1328,6 +1384,7 @@ namespace KartUnity.Online
         void HostBalloon(int slot, float station, float lateral)
         {
             if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
+            ConsumeGrant(slot, Course03Item.Balloon);
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
             float mine = Progress(slots[slot]), best = float.PositiveInfinity;
             int target = -1;
@@ -1373,6 +1430,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
                 if (slots[i].Active && ((slots[i].kart && slots[i].kart.Clouded)
                     || (slots[i].hasState && (slots[i].last.HasFx(KartNetState.FxCloud) || slots[i].last.cloudLeft > 0f)))) return;
+            ConsumeGrant(shooter, Course03Item.Cloud);
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
@@ -2074,7 +2132,7 @@ namespace KartUnity.Online
                 GameUi.Fill(new Rect(cIn.center.x - 40f + d * 18f, cIn.y + 168f + wave, 10f, 10f), GameUi.BuntingPalette[d % GameUi.BuntingPalette.Length], 5f);
             }
 
-            if (GameUi.Button(new Rect(cIn.center.x - 84f, cIn.yMax - 40f, 168f, 40f), GameLoc.T("연결 취소", "接続キャンセル"), GameUi.Cream, GameUi.Ink, 14, true, 20f))
+            if (GameUi.ButtonEx(new Rect(cIn.center.x - 84f, cIn.yMax - 40f, 168f, 40f), GameLoc.T("연결 취소", "接続キャンセル"), GameUi.Cream, GameUi.Ink, 14, true, 20f, focused: true))
             { KartAudio.PlayUiBack(); Leave(); }
         }
 

@@ -324,6 +324,7 @@ namespace KartUnity.Online
             {
                 if (Stepper(new Rect(746, 14, 350, 46), GameLoc.T("맵  ·  ", "マップ  ·  ") + cInfo.DisplayName, out int step) && !showLobbySound)
                     ChangeRoomCourse(step);
+                if (!showLobbySound && lobbyFocus == 2) GameUi.Outline(new Rect(746, 14, 350, 46), GameUi.Cocoa, 2.6f, 14f);
             }
             else if (cInfo != null)
             {
@@ -470,6 +471,73 @@ namespace KartUnity.Online
 
         static string LobbyRules => GameLoc.T("리액션은 휴대폰 컨트롤러 버튼으로, 대기방에서만  ·  쿨타임 1.5초  ·  PC 스피커로 재생", "リアクションはスマホコントローラーのボタンで待機室のみ  ·  クールタイム1.5秒  ·  PCスピーカーから再生");
 
+        // Lobby keyboard focus rows: 0 Start, 1 Exit, 2 Map/Course, 3 Laps, 4 CPU-fill/Keyboard-2P,
+        // then (local only) a driver and a vehicle stepper per occupied seat.
+        int LobbyFocusCount()
+        {
+            if (mode == GameMode.Local) return 5 + 2 * Enumerable.Range(0, Seats).Count(i => SeatOf(i).person);
+            if (IsHost) return 5;
+            return localSlot >= 0 ? 2 : 1;
+        }
+
+        int LocalSeatFocus(int seat, bool vehicle)
+        {
+            if (!SeatOf(seat).person) return -1;
+            int idx = 5;
+            for (int i = 0; i < seat; i++) if (SeatOf(i).person) idx += 2;
+            return idx + (vehicle ? 1 : 0);
+        }
+
+        void CycleLaps(int[] options, int step)
+        {
+            int idx = System.Array.IndexOf(options, laps);
+            if (idx < 0) idx = 0;
+            laps = options[(idx + step + options.Length) % options.Length];
+            GameSession.Laps = laps; GameSession.Save();
+        }
+
+        void ToggleKeyboard2P() { keyboard2 = !keyboard2; GameSession.Keyboard2P = keyboard2; GameSession.Save(); KartAudio.PlayUiClick(); }
+
+        void ToggleCpuFill() { fillWithCpu = !fillWithCpu; BroadcastRoster(); KartAudio.PlayUiClick(); }
+
+        void LobbyAdjust(int step)
+        {
+            if (mode == GameMode.Local)
+            {
+                if (lobbyFocus == 2) { SwitchLocalCourse(step); return; }
+                if (lobbyFocus == 3) { CycleLaps(new[] { 1, 3, 5 }, step); KartAudio.PlayUiClick(); return; }
+                if (lobbyFocus == 4) { ToggleKeyboard2P(); return; }
+                int nd = KartRoster.DriverNames.Length, nv = KartRoster.VehicleNames.Length;
+                for (int i = 0; i < Seats; i++)
+                {
+                    if (lobbyFocus == LocalSeatFocus(i, false))
+                    {
+                        localDriver[i] = ((localDriver[i] + step) % nd + nd) % nd;
+                        if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); }
+                        KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f);
+                    }
+                    else if (lobbyFocus == LocalSeatFocus(i, true))
+                    {
+                        localVehicle[i] = (localVehicle[i] + step + nv) % nv;
+                        if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); }
+                        KartAudio.PlayUiSelect();
+                    }
+                }
+                return;
+            }
+            if (!IsHost) return;
+            if (lobbyFocus == 2) ChangeRoomCourse(step);
+            else if (lobbyFocus == 3) { CycleLaps(new[] { 1, 2, 3, 5 }, step); BroadcastRoster(); KartAudio.PlayUiClick(); }
+            else if (lobbyFocus == 4) ToggleCpuFill();
+        }
+
+        void LobbyActivateAdjust()
+        {
+            if (mode == GameMode.Local && lobbyFocus == 4) ToggleKeyboard2P();
+            else if (mode != GameMode.Local && IsHost && lobbyFocus == 4) ToggleCpuFill();
+            else LobbyAdjust(1);
+        }
+
         void DrawLocalLobby()
         {
             // Modal up: draw only the modal, so IMGUI clicks cannot reach the buttons behind it.
@@ -499,6 +567,8 @@ namespace KartUnity.Online
                 { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
                 if (Stepper(new Rect(cx, y + 37, cw, 32), KartRoster.VehicleNames[localVehicle[i]], out int dv))
                 { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); }
+                if (lobbyFocus == LocalSeatFocus(i, false)) GameUi.Outline(new Rect(cx, y, cw, 32), GameUi.Cocoa, 2.6f, 10f);
+                if (lobbyFocus == LocalSeatFocus(i, true)) GameUi.Outline(new Rect(cx, y + 37, cw, 32), GameUi.Cocoa, 2.6f, 10f);
                 if (localVehicle[i] == 0)
                 {
                     // Compact paint dots for Basic Kart
@@ -553,18 +623,23 @@ namespace KartUnity.Online
             var curCourse = CourseCatalog.Find(CourseId);
             if (Stepper(new Rect(qx, 414, qw, 34), curCourse != null ? curCourse.name : CourseId, out int cStep))
                 SwitchLocalCourse(cStep);
+            if (lobbyFocus == 2) GameUi.Outline(new Rect(qx, 414, qw, 34), GameUi.Cocoa, 2.6f, 12f);
 
             // Laps + Keyboard 2P (puffy pastel toggles — zero dark navy!)
             GameUi.Text(new Rect(qx, 456, 62, 32), GameLoc.T("바퀴 수", "周回数"), 14, GameUi.Ink, true);
             int[] lapChoices = { 1, 3, 5 };
             for (int i = 0; i < lapChoices.Length; i++)
-                if (GameUi.Button(new Rect(qx + 68 + i * 50, 457, 44, 30), lapChoices[i].ToString(),
+            {
+                var lapR = new Rect(qx + 68 + i * 50, 457, 44, 30);
+                if (GameUi.Button(lapR, lapChoices[i].ToString(),
                     laps == lapChoices[i] ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 14, true, 10f))
                 { laps = lapChoices[i]; GameSession.Laps = laps; GameSession.Save(); KartAudio.PlayUiClick(); }
+                if (lobbyFocus == 3 && laps == lapChoices[i]) GameUi.Outline(lapR, GameUi.Cocoa, 2.6f, 10f);
+            }
 
-            if (GameUi.Button(new Rect(qx, 496, qw, 36), keyboard2 ? GameLoc.T("✓ 키보드 2P 참가 중 (방향키)", "✓ キーボード2P参加中 (矢印キー)") : GameLoc.T("+ 키보드 2P 참가 (방향키)", "+ キーボード2P参加 (矢印キー)"),
-                keyboard2 ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 13, true, 12f))
-            { keyboard2 = !keyboard2; GameSession.Keyboard2P = keyboard2; GameSession.Save(); KartAudio.PlayUiClick(); }
+            if (GameUi.ButtonEx(new Rect(qx, 496, qw, 36), keyboard2 ? GameLoc.T("✓ 키보드 2P 참가 중 (방향키)", "✓ キーボード2P参加中 (矢印キー)") : GameLoc.T("+ 키보드 2P 참가 (방향키)", "+ キーボード2P参加 (矢印キー)"),
+                keyboard2 ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 13, true, 12f, focused: lobbyFocus == 4))
+            { ToggleKeyboard2P(); }
 
             int people = LocalHumans().Count;
             DrawSplitPreview(new Rect(qx, 540, qw, 42), people);
@@ -721,13 +796,17 @@ namespace KartUnity.Online
                 GameUi.Text(new Rect(qx, 474, 64, 32), GameLoc.T("바퀴 수", "周回数"), 14, GameUi.Ink, true);
                 int[] lapOpts = { 1, 2, 3, 5 };
                 for (int i = 0; i < lapOpts.Length; i++)
-                    if (GameUi.Button(new Rect(qx + 68 + i * 50, 475, 44, 30), lapOpts[i].ToString(),
+                {
+                    var lapR = new Rect(qx + 68 + i * 50, 475, 44, 30);
+                    if (GameUi.Button(lapR, lapOpts[i].ToString(),
                         laps == lapOpts[i] ? GameUi.Sun : GameUi.Cream, GameUi.Ink, 14, true, 10f) && laps != lapOpts[i])
                     { laps = lapOpts[i]; GameSession.Laps = laps; GameSession.Save(); BroadcastRoster(); KartAudio.PlayUiClick(); }
+                    if (lobbyFocus == 3 && laps == lapOpts[i]) GameUi.Outline(lapR, GameUi.Cocoa, 2.6f, 10f);
+                }
 
-                if (GameUi.Button(new Rect(qx, 514, qw, 38), fillWithCpu ? GameLoc.T("빈자리 CPU  켜짐", "空席CPU  ON") : GameLoc.T("빈자리 CPU  꺼짐", "空席CPU  OFF"),
-                    fillWithCpu ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 14, true, 12f))
-                { fillWithCpu = !fillWithCpu; BroadcastRoster(); KartAudio.PlayUiClick(); }
+                if (GameUi.ButtonEx(new Rect(qx, 514, qw, 38), fillWithCpu ? GameLoc.T("빈자리 CPU  켜짐", "空席CPU  ON") : GameLoc.T("빈자리 CPU  꺼짐", "空席CPU  OFF"),
+                    fillWithCpu ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 14, true, 12f, focused: lobbyFocus == 4))
+                { ToggleCpuFill(); }
 
                 if (GameUi.ButtonEx(new Rect(qx, 564, qw, 54), GameLoc.T("레이스 시작   ›", "レース開始   ›"), GameUi.Sun, GameUi.Ink, 20, true, 16f, focused: !showLobbySound && lobbyFocus == 0))
                 { KartAudio.PlayUiStart(); StartRace(); }

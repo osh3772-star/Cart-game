@@ -5,7 +5,7 @@ namespace KartUnity.Courses
 {
     public partial class Course03Drive
     {
-        const float ItemBuffer = .14f;
+        const float ItemBuffer = .2f;
         float keyAge, keyDirection, keyFloor, reverseDelay;
         float spinFrom, spinTarget, spinDurationHit;
         bool waitingToUse;
@@ -60,7 +60,8 @@ namespace KartUnity.Courses
             CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
             dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
             pendingItem = Course03Item.None;
-            if (!waitingToUse) { Cue(KartCue.Ready); return; }
+            OnSlotLocked(1, CurrentItem);   // cues Ready and pops the slot, as the old inline lock did
+            if (!waitingToUse) return;
             waitingToUse = false;
             UseItem();
         }
