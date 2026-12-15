@@ -107,6 +107,43 @@ namespace KartUnity.Meadow
                 for(int i=0;i<9;i++)
                     picnic.Rod(Steam(i/9f,j),Steam((i+1)/9f,j),.043f,.037f,0xFFF7ED,5);
             picnic.finish=255;
+            // The imported mat is one flat pink slab. A woven checker
+            // blanket with a bordered, fringed edge covers it.
+            V BP(float x,float y,float z) => table+rot*new V(x,y,z)*scale;
+            for(int i=0;i<12;i++)
+                for(int j=0;j<9;j++)
+                {
+                    float x0=-3f+i*.5f, z0=-2.25f+j*.5f;
+                    picnic.Face(BP(x0,.054f,z0),BP(x0,.054f,z0+.5f),
+                                BP(x0+.5f,.054f,z0+.5f),BP(x0+.5f,.054f,z0),
+                                (i+j)%2==0?0xE2708F:0xFFF3D6);
+                }
+            foreach(float w in new[]{2.25f,-2.25f})
+            {
+                float z0=w>0?2f:-2.25f, z1=w>0?2.25f:-2f;
+                picnic.Face(BP(-3f,.06f,z0),BP(-3f,.06f,z1),BP(3f,.06f,z1),BP(3f,.06f,z0),0xC94F76);
+            }
+            foreach(float w in new[]{3f,-3f})
+            {
+                float x0=w>0?2.75f:-3f, x1=w>0?3f:-2.75f;
+                picnic.Face(BP(x0,.06f,-2f),BP(x0,.06f,2f),BP(x1,.06f,2f),BP(x1,.06f,-2f),0xC94F76);
+            }
+            foreach(float w in new[]{2.25f,-2.25f})
+            {
+                float z0=w>0?1.93f:-2f, z1=w>0?2f:-1.93f;
+                picnic.Face(BP(-2.68f,.057f,z0),BP(-2.68f,.057f,z1),BP(2.68f,.057f,z1),BP(2.68f,.057f,z0),0xFFF3D6);
+            }
+            foreach(float w in new[]{2.75f,-2.75f})
+            {
+                float x0=w>0?2.68f:-2.75f, x1=w>0?2.75f:-2.68f;
+                picnic.Face(BP(x0,.057f,-2f),BP(x0,.057f,2f),BP(x1,.057f,2f),BP(x1,.057f,-2f),0xFFF3D6);
+            }
+            for(int s=-1;s<=1;s+=2)
+                for(int j=0;j<15;j++)
+                {
+                    float z=-2.1f+j*.3f;
+                    picnic.Beam(BP(s*3f,.054f,z),BP(s*3.24f,.054f,z),.05f,.03f,0xFFF3D6);
+                }
             Tree(picnic,PlantAt(-67,30),1.89f,true);
             Tree(picnic,PlantAt(-40,32),1.16f,true);
             for(int i=0;i<=6;i++)
