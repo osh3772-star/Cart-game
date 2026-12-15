@@ -5,7 +5,6 @@ namespace KartUnity.Courses
 {
     public partial class Course03Drive
     {
-        const float ItemBuffer = .2f;
         float keyAge, keyDirection, keyFloor, reverseDelay;
         float spinFrom, spinTarget, spinDurationHit;
         bool waitingToUse;
@@ -46,19 +45,23 @@ namespace KartUnity.Courses
             return steer * (1 - deficit);
         }
 
-        // An early press belongs only to the item already rolling. A held
-        // button cannot consume more charges, nor carry over to the next box.
+        // A press while Slot 1 is rolling stops the roulette at once, as the loading/codex tip
+        // promises: the item locks and is used in the same step. A press edge belongs only to
+        // the item already rolling or held; a held button cannot consume more charges,
+        // nor carry over to the next box.
         void AdvanceItem(bool pressed, float dt)
         {
+            bool wasRolling = Rolling;
             // A stall (respawn/start) eats the press like a freeze: consuming Dash/Rocket here would
             // kick Speed through the stall and void its penalty.
             if (frozen || Stalled) waitingToUse = false;
             else if (pressed)
             {
-                if (!Rolling) UseItem();
-                else if (rollRemaining <= ItemBuffer + .00001f) waitingToUse = true;
+                if (!wasRolling) UseItem();
+                else { waitingToUse = true; rollRemaining = 0f; }   // early stop: fall through to the lock below and use it now
             }
-            if (!Rolling || (rollRemaining -= dt) > .00001f) return;
+            if (!wasRolling) return;
+            if (rollRemaining > .00001f && (rollRemaining -= dt) > .00001f) return;
             rollRemaining = 0;
             CurrentItem = pendingItem != Course03Item.None ? pendingItem : OfflineRoll();
             dashCharges = CurrentItem == Course03Item.TripleDash ? 3 : 0;
