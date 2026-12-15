@@ -618,18 +618,46 @@ namespace KartUnity.Game
             }
         }
 
+        void CycleCourse(int step)
+        {
+            var entries = CourseCatalog.Courses;
+            int current = System.Array.FindIndex(entries, c => c.id == GameSession.Course);
+            GameSession.Course = entries[(current + step + entries.Length) % entries.Length].id;
+            coursePopAt = Time.unscaledTime;
+            GameSession.Save();
+            KartAudio.PlayUiSelect();
+        }
+
         void UpdateGarage(float dt)
         {
             if (HandleCommonModalKeys()) return;
 
             if (!ModalOpen)
             {
-                if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { garageTab = 0; Choose(GameSession.Driver - 1, GameSession.Vehicle); }
-                if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) { garageTab = 0; Choose(GameSession.Driver + 1, GameSession.Vehicle); }
-                for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) { garageTab = 0; Choose(GameSession.Driver, i); }
-                if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
-                if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
-                if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
+                // Drawer tabs by keyboard/gamepad alone: Tab or LT (JoystickButton6) toggles
+                // 꾸미기/코스·규칙; Shift+Tab keeps the old Tab mode cycle.
+                if (Input.GetKeyDown(KeyCode.Tab))
+                {
+                    if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                    { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
+                    else { garageTab = 1 - garageTab; KartAudio.PlayUiClick(); }
+                }
+                if (Input.GetKeyDown(KeyCode.JoystickButton6)) { garageTab = 1 - garageTab; KartAudio.PlayUiClick(); }
+                if (garageTab == 0)
+                {
+                    if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) Choose(GameSession.Driver - 1, GameSession.Vehicle);
+                    if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) Choose(GameSession.Driver + 1, GameSession.Vehicle);
+                    for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
+                    if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
+                    if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
+                }
+                else
+                {
+                    // Course tab: arrows/dpad left-right and LB/RB change the course (Z/X below works on either tab).
+                    int courseStep = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14) || Input.GetKeyDown(KeyCode.JoystickButton5) ? 1 : 0)
+                                   - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13) || Input.GetKeyDown(KeyCode.JoystickButton4) ? 1 : 0);
+                    if (courseStep != 0) CycleCourse(courseStep);
+                }
                 // Laps (dpad up/down) and CPU level (pad west/north): drawn only outside Online, like the buttons.
                 if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)))
                 {
@@ -649,16 +677,8 @@ namespace KartUnity.Game
                     else { GameSession.CpuLevel = next; if (GameSession.Mode == GameMode.TimeAttack) GameSession.Mode = GameMode.Solo; }
                     GameSession.Save(); KartAudio.PlayUiClick();
                 }
-                if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
-                {
-                    var entries = CourseCatalog.Courses;
-                    int current = System.Array.FindIndex(entries, c => c.id == GameSession.Course);
-                    int step = Input.GetKeyDown(KeyCode.Z) ? -1 : 1;
-                    GameSession.Course = entries[(current + step + entries.Length) % entries.Length].id;
-                    coursePopAt = Time.unscaledTime;
-                    GameSession.Save();
-                    KartAudio.PlayUiSelect();
-                }
+                if (Input.GetKeyDown(KeyCode.Z)) CycleCourse(-1);
+                if (Input.GetKeyDown(KeyCode.X)) CycleCourse(1);
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7)) StartRace();
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ReturnToHub();
             }
@@ -1428,6 +1448,7 @@ namespace KartUnity.Game
                 GameUi.Text(ratingR, GameLoc.T($"★  종합 주행 레이팅   {score}점", $"★  総合走行レーティング   {score}点"), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
             }
 
+            GameUi.BodyText(new Rect(px, statR.yMax + 10f, pw, 22), GameLoc.T("Tab / LT : 코스 · 규칙 탭 전환", "Tab / LT : コース · ルールタブ切替"), 12, GameUi.Muted, true);
             float yBtn = dIn.yMax - 52f;
             if (GameUi.Button(new Rect(px, yBtn, 198, 50), GameLoc.T("코스 · 규칙 고르기 ›", "コース · ルール選択 ›"), GameUi.MintSoft, GameUi.Ink, 15, true, 24f))
             { garageTab = 1; KartAudio.PlayUiClick(); }
@@ -1533,6 +1554,7 @@ namespace KartUnity.Game
             }
             else GameUi.BodyText(new Rect(px, yo + 4, pw, 26), GameLoc.T("다음 화면에서 온라인 방을 만들거나 참가 코드로 합류합니다", "次の画面でオンラインルームを作成するか、参加コードで合流します"), 13, GameUi.Muted, true);
 
+            GameUi.BodyText(new Rect(px, yo + 40f, pw, 22), GameLoc.T("◀ ▶ / Z X : 코스 선택 · Tab / LT : 탭 전환 · Enter : 출발하기", "◀ ▶ / Z X : コース選択 · Tab / LT : タブ切替 · Enter : スタート"), 12, GameUi.Muted, true);
             float yBtn = dIn.yMax - 52f;
             if (GameUi.Button(new Rect(px, yBtn, 168, 50), GameLoc.T("‹ 카트 꾸미기", "‹ カスタマイズ"), GameUi.Cream, GameUi.Ink, 15, true, 24f))
             { garageTab = 0; KartAudio.PlayUiClick(); }
