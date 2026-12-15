@@ -68,6 +68,7 @@ namespace KartUnity.Courses
             public int pulsePriority;
             public long pulseAt;
             public string state = "";
+            public string seatId = "";   // reconnect identity: s<slot>-<random>, echoed in welcome and stored by the phone
             public int messages;
             public readonly Queue<int> emotes = new Queue<int>();
         }
@@ -371,7 +372,17 @@ namespace KartUnity.Courses
                 }
                 if (headers.TryGetValue("Upgrade", out var up) && up.IndexOf("websocket", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    slot = Claim(out connection);
+                    string seatToken = null;
+                    if (first.Length > 1)
+                    {
+                        int q = first[1].IndexOf('?');
+                        if (q >= 0) foreach (var pair in first[1].Substring(q + 1).Split('&'))
+                        {
+                            var kv = pair.Split(new[] { '=' }, 2);
+                            if (kv.Length == 2 && kv[0] == "seat") seatToken = Uri.UnescapeDataString(kv[1]);
+                        }
+                    }
+                    slot = Claim(out connection, seatToken);
                     if (slot == 0) { WriteHttp(stream, "503 Service Unavailable", "text/plain", Encoding.UTF8.GetBytes("All four slots are taken")); return; }
                     headers.TryGetValue("User-Agent", out var agent);
                     Debug.Log($"[Phone] P{slot} connected from {client.Client.RemoteEndPoint} ({agent})");
@@ -388,7 +399,7 @@ namespace KartUnity.Courses
                 {
                     lock (gate)
                     {
-                        if (slots[slot] == connection) slots[slot] = new Slot();
+                        if (slots[slot] == connection) slots[slot] = new Slot { seatId = connection.seatId };
                     }
                     Debug.Log($"[Phone] P{slot} disconnected");
                 }
@@ -396,20 +407,48 @@ namespace KartUnity.Courses
             }
         }
 
-        int Claim(out Slot connection)
+        int Claim(out Slot connection, string seatToken = null)
         {
             connection = null;
+            if (!ValidSeatToken(seatToken)) seatToken = null;
             lock (gate)
             {
+                int preferred = 0;
+                if (seatToken != null)
+                {
+                    for (int i = 1; i <= MaxSlots; i++) if (slots[i].seatId == seatToken) { preferred = i; break; }
+                    // After a server restart the stored ids are gone; the token's s<slot> prefix still names the seat.
+                    if (preferred == 0 && int.TryParse(seatToken.Substring(1, seatToken.IndexOf('-') - 1), out int parsed) && parsed >= 1 && parsed <= MaxSlots) preferred = parsed;
+                    if (preferred != 0)
+                    {
+                        var held = slots[preferred];
+                        bool mine = held.seatId == seatToken;
+                        bool free = !held.taken || Seconds(held.lastSeenTicks) >= Timeout;
+                        if (mine || free)
+                        {
+                            slots[preferred] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = seatToken };
+                            return preferred;
+                        }
+                    }
+                }
                 for (int i = 1; i <= MaxSlots; i++)
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
-                    slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks };
+                    slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = MintSeat(i) };
                     return i;
                 }
             }
             return 0;
+        }
+
+        static string MintSeat(int slot) => "s" + slot + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+
+        static bool ValidSeatToken(string token)
+        {
+            if (string.IsNullOrEmpty(token) || token[0] != 's' || token.IndexOf('-') < 2) return false;
+            foreach (char c in token) if (!(char.IsLetterOrDigit(c) || c == '-')) return false;
+            return true;
         }
 
         static string ReadHeaders(Stream stream)
@@ -502,7 +541,11 @@ namespace KartUnity.Courses
             {
                 var s = slots[slot];
                 s.lastSeenTicks = clock.ElapsedTicks; s.messages++;
-                if (type == "hello" || type == "join") return $"{{\"type\":\"welcome\",\"slot\":{slot},\"course\":\"course03\"}}";
+                if (type == "hello" || type == "join")
+                {
+                    if (f.TryGetValue("seat", out var presented) && ValidSeatToken(presented) && string.IsNullOrEmpty(s.seatId)) s.seatId = presented;
+                    return $"{{\"type\":\"welcome\",\"slot\":{slot},\"course\":\"course03\",\"seat\":\"{s.seatId}\"}}";
+                }
                 if (type == "emote")
                 {
                     if (f.TryGetValue("key", out var k) && s.emotes.Count < 4) s.emotes.Enqueue(Mathf.Clamp(Mathf.RoundToInt(Num(k)), 0, 5));
