@@ -163,6 +163,7 @@ namespace KartUnity.Courses
         const float BodyHalf = .55f, BodyRadius = .74f;      // a kart is two circles 1.1 m apart
         const float Bounce = .6f, MinKick = 3.5f, RocketMass = 40f;
         const float SlipNeed = 1f, SlipCooldown = 1.2f;
+        const float FullTurnLoss = .12f, DriftCapFactor = .99f;
         static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
         static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
@@ -406,7 +407,11 @@ namespace KartUnity.Courses
             float cap = rough ? topSpeed * OffRoadFactor : topSpeed;
             boostRemaining = Mathf.Max(0f, boostRemaining - dt);
             if (Boosting) cap = Mathf.Max(cap, boostCap);
-            if (Drifting) cap *= .97f;
+            // Use the same ramped input as steering so short digital taps stay gentle.
+            float turn = KeyTurn(steer, input.digitalSteer, dt);
+            if (Drifting) cap *= DriftCapFactor;
+            else if (!Airborne && !Boosting && !rough && Speed > 0f)
+                cap *= 1f - FullTurnLoss * Mathf.InverseLerp(.15f, 1f, Mathf.Abs(turn)) / Mathf.Max(.8f, steering);
             float power = acceleration;
             if (course.Tour) cap = AdjustForTerrain(cap, ref power, dt);
             if (Submerged)
@@ -417,8 +422,6 @@ namespace KartUnity.Courses
             }
             if (Clouded && !Rocket) cap *= .65f;
             float travelSpeed = Accelerate(throttle, input.stopOnly, cap, power, dt);
-            // Keep the raw direction for drift entry and trick selection.
-            float turn = KeyTurn(steer, input.digitalSteer, dt);
 
             if (Drifting)
             {

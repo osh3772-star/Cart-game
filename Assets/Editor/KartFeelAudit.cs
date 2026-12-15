@@ -54,6 +54,11 @@ public static class KartFeelAudit
     static void Profile(Course03Drive k,int rider,int vehicle,int hz,StringBuilder result)
     {
         float dt=1f/hz;
+        Place(k,k.topSpeed);
+        k.Drive(1,.15f,dt);
+        Check(Mathf.Abs(k.Speed-k.topSpeed)<.001f,"small steering loss");
+        k.Drive(1,1,dt);
+        Check(k.Speed<k.topSpeed,"full turn loss");
         Place(k,0);
         float start=0;
         while(k.Speed<10 && start<4){k.Drive(1,0,dt);start+=dt;}
