@@ -248,7 +248,7 @@ namespace KartUnity.Audio
         {
             bool entering = modalFrame != Time.frameCount;
             modalFrame = Time.frameCount;
-            if (entering && kbFocus < 0) kbFocus = 0;   // focus Master on first open so the row is visibly focused and left/right work before any up/down
+            if (entering) kbFocus = 0;   // every entry restarts at Master: a stale focus (e.g. the Close row) would otherwise fire on the opening confirm key in this same frame
             if (HandleModalKeys()) return false;
             var r = new Rect((uiW - 564f) * 0.5f, (uiH - 506f) * 0.5f, 564f, 506f);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
