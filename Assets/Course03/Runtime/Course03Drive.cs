@@ -1095,7 +1095,7 @@ namespace KartUnity.Courses
             return go.transform;
         }
 
-        float sparkDebt, puffDebt, rainDebt, windDebt, boostDebt;
+        float sparkDebt, puffDebt, rainDebt, windDebt, boostDebt, flameDebt;
 
         void EmitEffects(float dt)
         {
@@ -1117,6 +1117,17 @@ namespace KartUnity.Courses
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
                     -transform.forward * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + transform.right * side * Random.Range(.2f, 1.2f),
                     TierColor[tier], tier > 0 ? .36f + .06f * tier : .18f, tier > 0 ? .32f : .22f);
+            }
+            // Drift flames: at tier 2+ the charge ignites — long orange (tier 2) / pink (tier 3)
+            // flame tongues streaming from both rear wheels, bigger and longer-lived than sparks.
+            flameDebt += (Drifting && tier >= 2 ? (tier >= 3 ? 54f : 36f) : 0f) * dt;
+            while (flameDebt >= 1f)
+            {
+                flameDebt -= 1f;
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .14f, -.88f)),
+                    stepVelocity * .55f - transform.forward * Random.Range(5f, 9f) + Vector3.up * Random.Range(.5f, 1.5f) + transform.right * side * Random.Range(.2f, .8f),
+                    TierColor[tier], Random.Range(.42f, tier >= 3 ? .68f : .54f), tier >= 3 ? .52f : .44f, -0.5f);
             }
             // Soft storybook meadow dust puffs while drifting or driving off-road
             bool offroad = !Airborne && Mathf.Abs(Lateral) > (course && course.HasFork ? course.HalfWidth(Distance) - .6f : 5.4f) && Speed > 5f;

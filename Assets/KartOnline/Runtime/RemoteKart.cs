@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double LargestGap { get; private set; }
 
         // Shown heading and speed (Velocity), item props and particle debts.
-        float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt;
+        float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt, driftFlameDebt;
         KartReactions reactions;
         readonly KartImpactFx accents = new KartImpactFx();
         float hopAge;
@@ -263,6 +263,14 @@ namespace KartUnity.Online
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
                     -fwd * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + right * side * Random.Range(.2f, 1.2f),
                     TierColor[tier], tier > 0 ? .34f + .06f * tier : .16f, tier > 0 ? .3f : .2f);
+            }
+            // Drift flames at tier 2+ (orange) / tier 3 (pink), matching the local kart.
+            for (int n2 = Due(ref driftFlameDebt, drifting && tier >= 2 && !rig?.Hover ? (tier >= 3 ? 54f : 36f) : 0f, dt); n2 > 0; n2--)
+            {
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .14f, -.88f)),
+                    vel * .55f - fwd * Random.Range(5f, 9f) + Vector3.up * Random.Range(.5f, 1.5f) + right * side * Random.Range(.2f, .8f),
+                    TierColor[tier], Random.Range(.42f, tier >= 3 ? .68f : .54f), tier >= 3 ? .52f : .44f, -0.5f);
             }
             for (int n = Due(ref boostDebt, s.Has(KartNetState.Boosting) && !drifting && !rocket && !rig?.Hover ? 40f : 0f, dt); n > 0; n--)
             {
