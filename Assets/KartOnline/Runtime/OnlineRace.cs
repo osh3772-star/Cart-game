@@ -72,6 +72,7 @@ namespace KartUnity.Online
             public double sTokens = 30, sTokenAt = -1; // host: per-slot s arrival token bucket (design rate is 30/s; see AdmitStatePacket)
             public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
             public float plausibleProgress; public bool hasPlausibleProgress; // host: last stepOk progress; standings clamp here while a jump is in debt
+            public KartNetState plausibleState; public bool hasPlausibleState; // host: last stepOk state; the only state a CPU takeover may adopt
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public double rocketActiveUntil = -1;    // host: expiry of the host-validated remote Rocket activation window (see ReceiveState)
             public bool local;                       // local multiplayer: another person on this PC
@@ -483,12 +484,32 @@ namespace KartUnity.Online
                 {
                     // A CPU continues the race from the player's last known state.
                     s.cpu = true; s.name += " (CPU)"; takeovers++;
-                    var last = s.last;
                     if (s.remote) Destroy(s.remote.gameObject);
                     s.remote = null;
                     s.kart = SpawnDrive(i, false);
-                    if (s.hasState)
+                    if (s.hasState && s.hasPlausibleState)
                     {
+                        // Adopt only the last stepOk state, never the raw last packet: a
+                        // pose-matching teleport packet is stored/relayed for the remote kart
+                        // but fails ProgressCreditOk, so adopting it (position + final
+                        // checkpoint) would hand the CPU a free lap. With no stepOk state at
+                        // all the CPU keeps its fresh SpawnDrive grid state instead.
+                        var last = s.plausibleState;
+                        float len = course ? course.Length : 0f;
+                        int adoptedLaps = Mathf.Min(last.laps, s.validatedLaps);
+                        float adoptedDistance = len > 0f ? Mathf.Clamp(last.distance, 0f, len) : last.distance;
+                        int adoptedCheckpoint = Mathf.Clamp(last.nextCheckpoint, 1, Course03Drive.CheckpointCount);
+                        if (len > 0f)
+                        {
+                            // A stepOk packet can still forge nextCheckpoint alone (progress
+                            // credit never reads it): never adopt a checkpoint the adopted
+                            // distance cannot have reached. Before the first line crossing the
+                            // honest checkpoint is 1, however far behind the line the grid sits.
+                            int reached = last.Has(KartNetState.LapStarted)
+                                ? Mathf.Clamp(Mathf.FloorToInt(adoptedDistance * Course03Drive.CheckpointCount / len) + 1, 1, Course03Drive.CheckpointCount) : 1;
+                            if (adoptedCheckpoint > reached) adoptedCheckpoint = reached;
+                        }
+                        if (!s.lastStepOk) Debug.Log($"[Online] P{i + 1} takeover: last packet was unverified, adopting last validated state instead");
                         // The departed peer's item fields are self-reported: adopt only items the
                         // host actually granted this slot (each grant once), never a forged item.
                         var pool = grantedBySlot.TryGetValue(i, out var heldGrants) ? new List<Course03Item>(heldGrants) : new List<Course03Item>();
@@ -506,7 +527,7 @@ namespace KartUnity.Online
                         var adoptedPending = GrantedItem(last.pendingItem);
                         var adoptedPendingReserve = GrantedItem(last.pendingReserveItem);
                         grantedBySlot.Remove(i);   // the CPU kart now owns them locally
-                        s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint,
+                        s.kart.Adopt(last.position, last.heading, last.speed, adoptedDistance, adoptedLaps, last.Has(KartNetState.LapStarted), adoptedCheckpoint,
                             last.boostLeft, last.boostCap, last.spinLeft, last.shieldLeft, last.rocketLeft, last.cloudLeft, last.stallLeft,
                             last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
                             adoptedItem, adoptedReserve, last.dashCharges, last.Has(KartNetState.BehindStart),
@@ -515,6 +536,7 @@ namespace KartUnity.Online
                             adoptedPendingReserve != Course03Item.None ? last.reserveRollLeft : 0f,
                             last.invulnLeft, last.ramGuardLeft);
                     }
+                    else if (s.hasState) Debug.Log($"[Online] P{i + 1} takeover: no validated state to adopt, CPU starts from the grid");
                 }
                 // In Results the departed slot keeps its last known name so the results table does not
                 // show a blank; the name is cleared when the room returns to the lobby (BackToLobbyLocal).
@@ -827,7 +849,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.observedDrive = 0f; s.sTokens = 30; s.sTokenAt = -1; s.hasPlausibleProgress = false; s.plausibleProgress = 0f;
+                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.observedDrive = 0f; s.sTokens = 30; s.sTokenAt = -1; s.hasPlausibleProgress = false; s.plausibleProgress = 0f; s.hasPlausibleState = false; s.plausibleState = default;
                 s.sawFinalAtSurplus = -1; s.finishCredited = false; s.rocketActiveUntil = -1;
                 s.progressCredit = 25f; s.progressCreditAt = -1; cloudActiveUntil = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
@@ -1080,6 +1102,7 @@ namespace KartUnity.Online
                     var state = Capture(i, k, now);
                     slots[i].last = state; slots[i].hasState = true; NoteCross(slots[i], state);
                     slots[i].plausibleProgress = StateProgress(state, course ? course.Length : 0f); slots[i].hasPlausibleProgress = true;
+                    slots[i].plausibleState = state; slots[i].hasPlausibleState = true;   // host-simulated kart: its captured state is observed driving, kept in step with plausibleProgress
                     if (IsHost) ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, state), NetworkDelivery.UnreliableSequenced);
                     else ToHost("s", (ref FastBufferWriter w) => WriteState(ref w, state), NetworkDelivery.UnreliableSequenced);
                 }
@@ -1546,6 +1569,7 @@ namespace KartUnity.Online
                 bool hadPrev = slot.hasState; var prevState = slot.last;
                 Heard(sender);   // accepted (validated, stored, relayed below): only now does this packet count as liveness
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
+                if (stepOk) { slot.plausibleState = s; slot.hasPlausibleState = true; }   // snapshot the stored (laps-clamped, rocket-stripped) form; a stepOk=false teleport never becomes adoptable
                 PruneConsumedGrants(s.slot, prevState, hadPrev, s);
                 if (slot.finishCredited && slot.crossAt < 0) slot.crossAt = HostNow;   // host-observed, never the claimed time
                 if (slot.remote) slot.remote.Push(s);
