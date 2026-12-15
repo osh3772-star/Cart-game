@@ -39,6 +39,7 @@ namespace KartUnity.Online
             SelectCourse(list[(index + step + list.Length) % list.Length].id);
             readyMask = 1;
             BroadcastRoster();
+            roomList?.UpdateCourseAsync(LobbyCourse);
             KartAudio.PlayUiSelect();
         }
 
@@ -129,6 +130,7 @@ namespace KartUnity.Online
             foreach (var pair in prior.choices) choices[pair.Key] = pair.Value;
             foreach (var id in prior.lastHeard.Keys) lastHeard[id] = LocalNow;
             transport = Net.GetComponent<UnityTransport>();
+            roomList = prior.roomList; roomList?.Rebind(this);
             State = Phase.Lobby;
             mode = GameMode.Online;
             SelectCourse(prior.LobbyCourse);

@@ -200,6 +200,7 @@ namespace KartUnity.Online
                 var file = Arg("-kart-code-file");
                 if (file != null) File.WriteAllText(file, JoinCode);
                 OnStarted();
+                _ = RoomList.CreateRoomAsync(RoomName(), LobbyCourse, JoinCode, maxSlots, playerName);
             }
             catch (Exception e) { Fail(GameLoc.T("방을 만들지 못했습니다: ", "ルームを作成できませんでした: ") + e.Message); }
         }
@@ -226,7 +227,7 @@ namespace KartUnity.Online
             }
         }
 
-        async Task<bool> SignIn()
+        internal async Task<bool> SignIn()
         {
             try
             {
@@ -277,6 +278,7 @@ namespace KartUnity.Online
 
         public void Leave()
         {
+            roomList?.LeaveRoom();
             try { session?.LeaveAsync(); } catch { }
             session = null;
             if (Net)
@@ -652,6 +654,7 @@ namespace KartUnity.Online
         double lastFrame, lastTrace;
         void Update()
         {
+            roomList?.Tick();
             if (preparing) { TickCourseLoad(); return; }
             if (trace && (State == Phase.Racing) && LocalNow - lastTrace > 5.0)
             {
