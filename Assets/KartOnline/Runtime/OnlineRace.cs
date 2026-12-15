@@ -2306,7 +2306,7 @@ namespace KartUnity.Online
             float yn = y + 58f;
             GameUi.Text(new Rect(x + 4f, yn, 68f, 38f), GameLoc.T("닉네임", "ニックネーム"), 15, GameUi.Ink, true);
             string typed = Field(new Rect(x + 76f, yn, w - 76f, 38f), playerName, 16);
-            if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); }
+            if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); PlayerPrefs.Save(); }   // flush now: a forced quit loses unsaved prefs (normal exit persists them)
 
             // Card 1: Internet Multiplayer (Relay Join Code) with IconGlobe!
             var netCard = new Rect(x, yn + 50f, w, 152f);
