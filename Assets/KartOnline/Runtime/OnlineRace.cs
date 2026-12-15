@@ -87,6 +87,7 @@ namespace KartUnity.Online
         readonly HashSet<int> burstBalloons = new HashSet<int>();   // host: balloon hits already relayed
         string playerName = "Player";
         bool handlersRegistered;
+        int connectGeneration;   // bumped by Leave()/each connect attempt: stale async completions must not enter the lobby
 
         // Host statistics for tests and the results file.
         int claims, grants, honeySpawned, honeyHits, takeovers, balloonsThrown, balloonHits, clouds;
@@ -192,36 +193,42 @@ namespace KartUnity.Online
 
         public async void HostOnline()
         {
+            int gen = ++connectGeneration;
             State = Phase.Connecting; Status = GameLoc.T("온라인 방을 만드는 중...", "オンラインルームを作成中...");
             if (!await SignIn()) return;
+            if (gen != connectGeneration) return;   // cancelled while signing in
             try
             {
                 EnsureNetwork();
                 session = await MultiplayerService.Instance.CreateSessionAsync(new SessionOptions { MaxPlayers = maxSlots, IsPrivate = true }.WithRelayNetwork());
+                if (gen != connectGeneration) { try { session?.LeaveAsync(); } catch { } session = null; return; }
                 JoinCode = session.Code;
                 var file = Arg("-kart-code-file");
                 if (file != null) File.WriteAllText(file, JoinCode);
                 OnStarted();
             }
-            catch (Exception e) { Fail(GameLoc.T("방을 만들지 못했습니다: ", "ルームを作成できませんでした: ") + e.Message); }
+            catch (Exception e) { if (gen != connectGeneration) return; Fail(GameLoc.T("방을 만들지 못했습니다: ", "ルームを作成できませんでした: ") + e.Message); }
         }
 
         public async void JoinOnline(string code)
         {
             code = CleanRoomCode(code);
             if (code.Length != CodeLength) { Status = GameLoc.T("참가 코드 6자리를 입력해 주세요.", "参加コード6桁を入力してください。"); return; }
+            int gen = ++connectGeneration;
             State = Phase.Connecting; Status = code + GameLoc.T(" 방에 참가하는 중...", " ルームに参加中...");
             if (!await SignIn()) return;
+            if (gen != connectGeneration) return;   // cancelled while signing in
             try
             {
                 EnsureNetwork();
                 session = await MultiplayerService.Instance.JoinSessionByCodeAsync(code.Trim().ToUpperInvariant());
+                if (gen != connectGeneration) { try { session?.LeaveAsync(); } catch { } session = null; return; }
                 JoinCode = session.Code;
                 OnStarted();
             }
             catch (Exception e)
             {
-                if (!this) return;
+                if (gen != connectGeneration || !this) return;
                 Leave();
                 Debug.LogWarning("[Online] Join failed: " + e.Message);
                 Fail(GameLoc.T("참가 실패 · 방 코드와 게임 버전, 빈자리를 확인하세요.", "参加失敗 · ルームコードとバージョン、空席を確認してください。"));
@@ -238,7 +245,9 @@ namespace KartUnity.Online
                     options.SetProfile(Arg("-kart-profile") ?? "kart" + UnityEngine.Random.Range(1000, 9999));
                     await UnityServices.InitializeAsync(options);
                 }
+                if (State != Phase.Connecting) return false;   // cancelled (Leave) while signing in
                 if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                if (State != Phase.Connecting) return false;
                 return true;
             }
             catch (Exception e)
@@ -279,6 +288,7 @@ namespace KartUnity.Online
 
         public void Leave()
         {
+            connectGeneration++;   // invalidate any in-flight connect attempt (overlay cancel)
             try { session?.LeaveAsync(); } catch { }
             session = null;
             if (Net)
