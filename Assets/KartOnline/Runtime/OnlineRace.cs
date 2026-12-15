@@ -543,10 +543,12 @@ namespace KartUnity.Online
                 if (!AcceptClientMessage("p", sender)) return;
                 if (!RebroadcastOk("p", sender, .25)) return;   // cap po replies (legit cadence is .4 s in lobby, 1 s in race)
                 // Ping is clock sync, not race liveness: during Countdown/Racing/Results only
-                // state packets refresh lastHeard, so a ping-only client still hits the DropAfter
-                // drop / CPU takeover. In the lobby an idle client's pings are its only traffic,
-                // so they keep its seat there.
-                if (State == Phase.Lobby) Heard(sender);
+                // state packets refresh lastHeard, so a ping-only seated client still hits the
+                // DropAfter drop / CPU takeover. In the lobby an idle client's pings are its only
+                // traffic, so they keep its seat there. A registered waiter (joined mid-race, no
+                // kart to send states from) is the lobby exception: its pings keep it spectating
+                // until PromoteWaiting seats it, and a dead waiter's silence still drops it.
+                if (State == Phase.Lobby || waiting.ContainsKey(sender)) Heard(sender);
                 r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); });
             });
             m.RegisterNamedMessageHandler("c", (sender, r) => { if (!AcceptClientMessage("c", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
