@@ -303,7 +303,13 @@ namespace KartUnity.Courses
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
             SelectDevice(input);
-            if (!frozen && raceClock >= 0f && input.reset) { RespawnToLastValid(); return; }   // no respawn (or its 2 s stall) during the countdown, whatever frame frozen lands on
+            if (!frozen && raceClock >= 0f && input.reset)
+            {
+                // The phone latches above were already consumed this frame: carry a same-frame item tap
+                // through the respawn instead of losing it to the early return, so short taps are not lost.
+                if (phonePresses > 0 && !input.item && !itemWasHeld) phoneItemTap = true;
+                RespawnToLastValid(); return;
+            }   // no respawn (or its 2 s stall) during the countdown, whatever frame frozen lands on
             WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; phonePresses = 0; }
             if (phonePresses > 0 && !input.item && !itemWasHeld) phoneItemTap = true;   // a tap shorter than a frame: route through AdvanceItem below so a press inside the post-rollout buffer window is kept, not dropped by UseItem's Rolling gate
