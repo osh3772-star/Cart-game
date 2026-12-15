@@ -902,6 +902,33 @@ namespace KartUnity.Online
             };
         }
 
+        // Every numeric field a peer can put in a state packet must be finite before it is
+        // adopted or relayed: NaN/Infinity position or timers would poison interpolation,
+        // standings progress and every kart that reads this body in KartField.
+        static bool IsFiniteState(KartNetState s)
+        {
+            if (float.IsNaN(s.position.x) || float.IsInfinity(s.position.x)) return false;
+            if (float.IsNaN(s.position.y) || float.IsInfinity(s.position.y)) return false;
+            if (float.IsNaN(s.position.z) || float.IsInfinity(s.position.z)) return false;
+            if (float.IsNaN(s.heading) || float.IsInfinity(s.heading)) return false;
+            if (float.IsNaN(s.speed) || float.IsInfinity(s.speed)) return false;
+            if (float.IsNaN(s.distance) || float.IsInfinity(s.distance)) return false;
+            if (float.IsNaN(s.lateral) || float.IsInfinity(s.lateral)) return false;
+            if (float.IsNaN(s.slide) || float.IsInfinity(s.slide)) return false;
+            if (float.IsNaN(s.boostLeft) || float.IsInfinity(s.boostLeft)) return false;
+            if (float.IsNaN(s.boostCap) || float.IsInfinity(s.boostCap)) return false;
+            if (float.IsNaN(s.spinLeft) || float.IsInfinity(s.spinLeft)) return false;
+            if (float.IsNaN(s.shieldLeft) || float.IsInfinity(s.shieldLeft)) return false;
+            if (float.IsNaN(s.rocketLeft) || float.IsInfinity(s.rocketLeft)) return false;
+            if (float.IsNaN(s.cloudLeft) || float.IsInfinity(s.cloudLeft)) return false;
+            if (float.IsNaN(s.stallLeft) || float.IsInfinity(s.stallLeft)) return false;
+            if (float.IsNaN(s.lapTime) || float.IsInfinity(s.lapTime)) return false;
+            if (float.IsNaN(s.driftCharge) || float.IsInfinity(s.driftCharge)) return false;
+            if (float.IsNaN(s.rollLeft) || float.IsInfinity(s.rollLeft)) return false;
+            if (float.IsNaN(s.reserveRollLeft) || float.IsInfinity(s.reserveRollLeft)) return false;
+            return true;
+        }
+
         void ReceiveState(ulong sender, KartNetState s)
         {
             if (s.slot >= maxSlots) return;
@@ -912,6 +939,11 @@ namespace KartUnity.Online
             if (double.IsNaN(s.time) || double.IsInfinity(s.time) || s.time > HostNow + 1.0)
             {
                 Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: time {s.time:0.00} outside window (now {HostNow:0.00})");
+                return;
+            }
+            if (!IsFiniteState(s))
+            {
+                Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: non-finite numeric state field");
                 return;
             }
             var slot = slots[s.slot];
