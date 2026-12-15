@@ -339,6 +339,7 @@ namespace KartUnity.Online
 
             if (GameUi.IconButton(new Rect(UiW - 148, 5, 44, 44), GameUi.IconSound, KartAudio.Muted ? GameLoc.T("음소거", "ミュート") : GameLoc.T("사운드", "サウンド"), showLobbySound, KartAudio.Muted))
             { showLobbySound = !showLobbySound; KartAudio.PlayUiClick(); }
+            if (!showLobbySound && lobbyFocus == LobbySoundFocus) GameUi.Outline(new Rect(UiW - 148, 5, 44, 44), GameUi.Cocoa, 2.6f, 12f);
 
             if (GameUi.IconButton(new Rect(UiW - 84, 5, 44, 44), GameUi.IconBack, GameLoc.T("나가기", "退出")))
             { KartAudio.PlayUiBack(); if (mode == GameMode.Local) QuitToMenu(); else Leave(); }
@@ -480,12 +481,17 @@ namespace KartUnity.Online
         int OnlineSeatFocusBase() => IsHost ? 5 : 2;
         bool OnlinePaintRow => localSlot >= 0 && localSlot < Seats && slots[localSlot].vehicle == 0;
 
-        int LobbyFocusCount()
+        int LobbyBaseFocusCount()
         {
             if (mode == GameMode.Local) return 5 + Enumerable.Range(0, Seats).Where(i => SeatOf(i).person).Sum(i => 2 + (localVehicle[i] == 0 ? 1 : 0));
             if (IsHost) return 5 + (localSlot >= 0 ? 2 + (OnlinePaintRow ? 1 : 0) : 0);
             return localSlot >= 0 ? 2 + 2 + (OnlinePaintRow ? 1 : 0) : 1;
         }
+
+        // Trailing focus row after the base rows: the sound modal opener (keyboard/gamepad
+        // reach for the mouse-only header icon button).
+        int LobbySoundFocus => LobbyBaseFocusCount();
+        int LobbyFocusCount() => LobbyBaseFocusCount() + 1;
 
         int LocalSeatFocus(int seat, bool vehicle) => LocalSeatFocus(seat, vehicle ? 1 : 0);
 

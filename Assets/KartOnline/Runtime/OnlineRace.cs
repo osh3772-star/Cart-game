@@ -1152,7 +1152,8 @@ namespace KartUnity.Online
                 }
                 if (confirm)
                 {
-                    if (lobbyFocus >= 2) LobbyActivateAdjust();
+                    if (lobbyFocus == LobbySoundFocus) { showLobbySound = true; KartAudio.PlayUiClick(); }
+                    else if (lobbyFocus >= 2) LobbyActivateAdjust();
                     else if (mode == GameMode.Local)
                     {
                         if (lobbyFocus == 0) { KartAudio.PlayUiStart(); StartRace(); }
