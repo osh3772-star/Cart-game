@@ -8,6 +8,7 @@ namespace KartUnity.Game
     // What the player picked in the menu, carried into the race scene and remembered between launches.
     public static class GameSession
     {
+        public static bool OpenOnlineGarage; // Consumed once when returning from the online menu.
         public static bool FromMenu;            // the race scene was opened from the menu
         public static bool TitleDismissed;      // session-only: show the animated title screen on cold start
         public static GameMode Mode = GameMode.Solo;

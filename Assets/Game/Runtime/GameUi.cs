@@ -89,11 +89,12 @@ namespace KartUnity.Game
             }
         }
 
-        public static Font Font
+        public static Font Font => GameLoc.IsJa ? JaFont : KoFont;
+
+        static Font KoFont
         {
             get
             {
-                if (GameLoc.IsJa) return JaFont;
                 if (!displayFont)
                 {
                     displayFont = Resources.Load<Font>("Fonts/Jua-Regular");
@@ -734,7 +735,8 @@ namespace KartUnity.Game
         public static void Text(Rect r, string text, int size, Color color, bool bold = false, TextAnchor anchor = TextAnchor.MiddleLeft)
         {
             if (labelStyle == null) labelStyle = new GUIStyle(GUI.skin.label) { font = Font, wordWrap = false, clipping = TextClipping.Overflow };
-            labelStyle.font = Font;
+            // Language buttons must stay readable even with the other locale active.
+            labelStyle.font = text == "日本語" ? JaFont : text == "한국어" ? KoFont : Font;
             DrawLabelNative(r, text, size, labelStyle, color, bold, anchor);
         }
 

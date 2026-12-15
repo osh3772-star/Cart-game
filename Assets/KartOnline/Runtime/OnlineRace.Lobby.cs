@@ -409,12 +409,10 @@ namespace KartUnity.Online
                 GameUi.BodyText(new Rect(badge.x + 44, badge.y + 22, badge.width - 54, 18), $"{cInfo.lengthMetres:0}m  ·  {cInfo.DisplaySubtitle}", 12, GameUi.Muted, true);
             }
 
-            if (GameUi.IconButton(new Rect(UiW - 148, 5, 44, 44), GameUi.IconSound, KartAudio.Muted ? GameLoc.T("음소거", "ミュート") : GameLoc.T("사운드", "サウンド"), showLobbySound, KartAudio.Muted))
-            { showLobbySound = !showLobbySound; KartAudio.PlayUiClick(); }
-            if (!showLobbySound && lobbyFocus == LobbySoundFocus) GameUi.Outline(new Rect(UiW - 148, 5, 44, 44), GameUi.Cocoa, 2.6f, 12f);
-
-            if (GameUi.IconButton(new Rect(UiW - 84, 5, 44, 44), GameUi.IconBack, GameLoc.T("나가기", "退出")))
-            { KartAudio.PlayUiBack(); if (mode == GameMode.Local) QuitToMenu(); else Leave(); }
+            var sound = new Rect(UiW - 106, 5, 44, 44);
+            if (GameUi.IconButton(sound, GameUi.IconSound, GameLoc.T("설정", "設定"), showLobbySound))
+            { KartAudioUi.BeginModal(); showLobbySound = true; KartAudio.PlayUiClick(); }
+            if (!showLobbySound && lobbyFocus == LobbySoundFocus) GameUi.Outline(sound, GameUi.Cocoa, 2.6f, 12f);
         }
 
         void DrawStageCard(Rect card)
@@ -544,7 +542,45 @@ namespace KartUnity.Online
             GameUi.BodyText(new Rect(r.x + 66, r.y + 20, r.width - 74, 16), GameLoc.T($"사람 {people}명  +  CPU {Seats - people}대", $"プレイヤー {people}人  +  CPU {Seats - people}台"), 11, GameUi.Muted, true);
         }
 
-        static string LobbyRules => GameLoc.T("리액션은 휴대폰 컨트롤러 버튼으로, 대기방에서만  ·  쿨타임 1.5초  ·  PC 스피커로 재생", "リアクションはスマホコントローラーのボタンで待機室のみ  ·  クールタイム1.5秒  ·  PCスピーカーから再生");
+        static string LobbyRules => GameLoc.T("휴대폰 리액션은 대기방에서만 사용 가능  ·  재사용 1.5초  ·  PC에서 소리 재생", "スマホリアクションは待機室限定  ·  1.5秒間隔  ·  音声はPCから再生");
+
+        void DrawPhoneCard(Rect card, bool local)
+        {
+            GameUi.CardBox(card, null, 22f, null, 6f);
+            var r = GameUi.CardContentRect(card, 4f);
+            bool running = phone && phone.Running;
+            int count = running ? phone.ConnectedCount : 0;
+            string title = local ? GameLoc.T("휴대폰으로 참가", "スマホで参加") : GameLoc.T("휴대폰 핸들 연결", "スマホハンドル接続");
+            if (GameUi.IconPhone) GUI.DrawTexture(new Rect(r.x, r.y, 24, 24), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(r.x + 30, r.y, r.width - 30, 24), title, 16, GameUi.Ink, true);
+            float side = local ? 144 : 116;
+            var qr = new Rect(r.x, r.y + 32, side, side);
+            bool hasQr = running && phone.Qr;
+            if (hasQr)
+            {
+                GameUi.Fill(qr, Color.white, 10f);
+                GUI.DrawTexture(new Rect(qr.x + 6, qr.y + 6, side - 12, side - 12), phone.Qr);
+            }
+            string help = !running ? GameLoc.T("휴대폰 연결을 사용할 수 없어요", "スマホ接続は利用できません")
+                : !hasQr ? GameLoc.T("같은 Wi-Fi에서 아래 주소를 열어 주세요", "同じWi-Fiで下のURLを開いてください")
+                : count > 0 && !local ? GameLoc.T("대기방에서 리액션\n레이스에서 조향", "待機室でリアクション\nレースでハンドル操作")
+                : local ? GameLoc.T("같은 Wi-Fi에서\nQR을 스캔하면\n자동 참가해요", "同じWi-Fiで\nQRを読み取ると\n自動参加します")
+                : GameLoc.T("같은 Wi-Fi에서\nQR을 스캔하세요", "同じWi-Fiで\nQRを読み取ります");
+            float left = hasQr ? qr.xMax + 8 : r.x;
+            GameUi.WrappedText(new Rect(left, qr.y + 2, r.xMax - left, side - 40), help, 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            string status = !running ? (phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T("재시도 중", "再試行中") : GameLoc.T("서버 꺼짐", "停止中"))
+                : count == 0 ? GameLoc.T("연결 대기", "接続待ち") : GameLoc.T($"{count}대 연결됨", $"{count}台接続中");
+            GameUi.Chip(new Rect(left, qr.yMax - 34, r.xMax - left, 30), status, count > 0 ? GameUi.Mint : GameUi.SunSoft, GameUi.Ink, 13);
+            if (running) GameUi.Text(new Rect(r.x, qr.yMax + 4, r.width, 22), phone.LoopbackOnly ? GameLoc.T("폰 주소 연결 불가 (127.0.0.1) · 같은 와이파이 확인", "接続不可のアドレス (127.0.0.1) · 同じWi-Fiを確認") : phone.Address, 12, GameUi.Ink, true, TextAnchor.MiddleCenter);   // W19-7: a loopback-only address is unreachable from a phone, warn instead of showing it as normal
+            if (!local) return;
+            GameUi.BodyText(new Rect(r.x, qr.yMax + 30, r.width, 22), GameLoc.T("휴대폰이 연결된 자리", "スマホ接続状況"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            float w = (r.width - 15) / 4;
+            for (int i = 0; i < 4; i++)
+            {
+                bool on = running && PhoneOn(i);
+                GameUi.Chip(new Rect(r.x + i * (w + 5), r.yMax - 32, w, 30), on ? $"P{i + 1} ON" : $"P{i + 1}", on ? GameUi.Mint : GameUi.Card, on ? GameUi.Ink : GameUi.Muted, 12);
+            }
+        }
 
         // Lobby keyboard focus rows: 0 Start/Ready, 1 Exit, then the host room rows
         // (2 Map/Course, 3 Laps, 4 CPU-fill/Keyboard-2P), then per-seat kart rows:
@@ -688,7 +724,7 @@ namespace KartUnity.Online
             // Modal up: draw only the modal, so IMGUI clicks cannot reach the buttons behind it.
             if (showLobbySound) { GameUi.DrawBackdrop(UiW, UiH); showLobbySound = KartAudioUi.DrawModal(UiW, UiH); return; }
             GameUi.DrawBackdrop(UiW, UiH);
-            DrawLobbyHeader(GameLoc.T("로컬 멀티", "ローカルマルチ"), GameLoc.T("휴대폰으로 QR을 찍으면 빈자리에 자동 참가 · 대기방에서 캐릭터 리액션을 즐길 수 있어요", "スマホでQRを読み取ると空席に自動参加 · 待機室でキャラのリアクションを楽しめます"));
+            DrawLobbyHeader(GameLoc.T("로컬 멀티", "ローカルマルチ"), GameLoc.T("키보드 또는 휴대폰으로 참가하세요", "キーボードまたはスマホで参加できます"));
 
             var card = new Rect(36, 90, 882, 384);
             DrawStageCard(card);
@@ -740,30 +776,8 @@ namespace KartUnity.Online
             DrawEmoteGuideStrip(new Rect(36, 606, 882, 42), localDriver[0]);
             GameUi.Text(new Rect(36, 656, 882, 22), LobbyRules, 12, GameUi.Muted, true);
 
-            // Right column: Storybook Boarding-Pass QR Card (mathematically inset via CardContentRect!)
             float qx = 938, qw = 306;
-            var qrCard = new Rect(qx, 90, qw, 318);
-            GameUi.CardBox(qrCard, null, 24f, null, 6f);
-            var qIn = GameUi.CardContentRect(qrCard, 2f);
-            if (GameUi.IconPhone) GUI.DrawTexture(new Rect(qIn.x + 12, qIn.y - 2, 26, 26), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
-            GameUi.Chip(new Rect(qIn.x + 42, qIn.y - 1, qIn.width - 54, 24), GameLoc.T("휴대폰 핸들 탑승권", "スマホハンドル搭乗券"), GameUi.SunSoft, GameUi.Ink, 12);
-            if (phone && phone.Qr)
-            {
-                float qsz = 136f;
-                var qrBox = new Rect(qIn.center.x - qsz * 0.5f, qIn.y + 28f, qsz, qsz);
-                GameUi.Fill(qrBox, Color.white, 12f);
-                GameUi.Outline(qrBox, GameUi.Cocoa, 1.8f, 12f);
-                GUI.DrawTexture(new Rect(qrBox.x + 5, qrBox.y + 5, qsz - 10, qsz - 10), phone.Qr);
-            }
-            GameUi.Text(new Rect(qIn.x, qIn.y + 168f, qIn.width, 19), phone && phone.Running && phone.LoopbackOnly ? GameLoc.T("폰 주소 연결 불가 (127.0.0.1) · 같은 와이파이 확인", "接続不可のアドレス (127.0.0.1) · 同じWi-Fiを確認") : phone && phone.Running ? phone.Address : phone && phone.PortBusy ? GameLoc.T("폰 서버 포트 사용 중 · 재시도 중", "ポート使用中 · 再試行中") : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
-            GameUi.BodyText(new Rect(qIn.x, qIn.y + 186f, qIn.width, 18), GameLoc.T("같은 와이파이 · 경고 시 고급 > 계속", "同じWi-Fi · 警告時は詳細設定 > 続行"), 11, GameUi.Muted, true, TextAnchor.MiddleCenter);
-            float pillW = (qIn.width - 15f) * 0.25f;
-            for (int p = 0; p < 4; p++)
-            {
-                bool on = PhoneOn(p);
-                GameUi.Chip(new Rect(qIn.x + p * (pillW + 5f), qIn.y + 207f, pillW, 24), on ? $"P{p + 1} ON" : $"P{p + 1}", on ? GameUi.Mint : GameUi.Card, on ? GameUi.Ink : GameUi.Muted, 12);
-            }
-            GameUi.Text(new Rect(qIn.x, qIn.yMax - 24f, qIn.width, 24), GameLoc.T($"연결된 휴대폰 {(phone ? phone.ConnectedCount : 0)}대", $"接続中のスマホ {(phone ? phone.ConnectedCount : 0)}台"), 14, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            DrawPhoneCard(new Rect(qx, 90, qw, 318), true);
 
             // Course quick-switcher right inside local lobby
             var curCourse = CourseCatalog.Find(CourseId);
@@ -802,8 +816,9 @@ namespace KartUnity.Online
             // Modal up: draw only the modal, so IMGUI clicks cannot reach the buttons behind it.
             if (showLobbySound) { GameUi.DrawBackdrop(UiW, UiH); showLobbySound = KartAudioUi.DrawModal(UiW, UiH); return; }
             GameUi.DrawBackdrop(UiW, UiH);
-            string sub = IsHost ? GameLoc.T("오른쪽 화살표로 맵 변경  ·  맵을 바꾸면 참가자의 준비 상태가 초기화됩니다", "右矢印でマップ変更  ·  マップ変更で参加者の準備状態がリセットされます")
-                       : localSlot >= 0 ? GameLoc.T($"{laps}바퀴  ·  카트를 고르고 준비 완료를 눌러 호스트의 시작을 기다리세요", $"{laps}周  ·  カートを選んで準備完了を押し、ホストの開始をお待ちください") : GameLoc.T("레이스 진행 중 · 끝나면 다음 판부터 자리에 들어갑니다", "レース進行中 · 終了後、次のレースから参加できます");
+            bool ready = localSlot >= 0 && IsSeatReady(localSlot);
+            string sub = IsHost ? GameLoc.T("코스를 바꾸면 참가자의 준비 상태가 초기화됩니다", "コース変更で参加者の準備状態がリセットされます")
+                : localSlot >= 0 ? GameLoc.T($"{laps}바퀴  ·  방장이 코스를 선택합니다", $"{laps}周  ·  ホストがコースを選択します") : GameLoc.T("다음 레이스 대기 중", "次のレースを待っています");
             DrawLobbyHeader(GameLoc.T("온라인", "オンライン"), sub);
 
             var card = new Rect(36, 90, 882, 384);
@@ -827,7 +842,7 @@ namespace KartUnity.Online
                 // Driver selection grid: one portrait card per driver (like the MainMenu garage row), replacing the
                 // old prev/next driver Stepper. Clicking a card picks that driver through the same
                 // RequestOnlineKartChange path, so the stage preview re-renders via stage.SetSeat.
-                float gridW = cuIn.width - 192f, gridGap = 6f, cardW = (gridW - (nd - 1) * gridGap) / nd;
+                float gridW = cuIn.width - 8f, gridGap = 6f, cardW = (gridW - (nd - 1) * gridGap) / nd;
                 for (int d = 0; d < nd; d++)
                 {
                     bool on = myDriver == d;
@@ -854,36 +869,18 @@ namespace KartUnity.Online
                 // Paint swatches when Basic Kart
                 if (myVeh == 0)
                 {
-                    GameUi.Text(new Rect(cuIn.x + 228, cuIn.y + 81, 44, 30), GameLoc.T("차체 색", "ボディカラー"), 12, GameUi.Muted, true, TextAnchor.MiddleLeft);
+                    GameUi.Text(new Rect(cuIn.x + 228, cuIn.y + 81, 86, 30), GameLoc.T("차체 색", "ボディカラー"), 12, GameUi.Muted, true, TextAnchor.MiddleLeft);
                     for (int p = 0; p < KartRoster.PaintPresets.Length; p++)
                     {
-                        var pr = new Rect(cuIn.x + 276 + p * 27, cuIn.y + 84, 22, 24);
+                        var pr = new Rect(cuIn.x + 318 + p * 27, cuIn.y + 84, 22, 24);
                         int rgb = PaintInt(KartRoster.PaintPresets[p]);
                         if (rgb == myPaint) GameUi.Fill(new Rect(pr.x - 2, pr.y - 2, pr.width + 4, pr.height + 4), GameUi.Ink, 7f);
                         GameUi.Fill(pr, KartRoster.PaintPresets[p], 6f);
                         if (GUI.Button(pr, GUIContent.none, GUIStyle.none)) { RequestOnlineKartChange(myDriver, myVeh, rgb); KartAudio.PlayUiClick(); }
                     }
-                    if (lobbyFocus == OnlineSeatFocusBase() + 2) GameUi.Outline(new Rect(cuIn.x + 274, cuIn.y + 82, 218, 28), GameUi.Cocoa, 2.6f, 7f);
+                    if (lobbyFocus == OnlineSeatFocusBase() + 2) GameUi.Outline(new Rect(cuIn.x + 316, cuIn.y + 82, 218, 28), GameUi.Cocoa, 2.6f, 7f);
                 }
                 else GameUi.Text(new Rect(cuIn.x + 228, cuIn.y + 81, 260, 30), GameLoc.T("기본 카트에서 색상 변경 가능", "ベーシックカートで色変更可能"), 12, GameUi.Muted, false, TextAnchor.MiddleLeft);
-
-                // Ready button for non-host clients; ready status badge for Host
-                if (!IsHost)
-                {
-                    bool ready = IsSeatReady(localSlot);
-                    if (GameUi.ButtonEx(new Rect(cuIn.xMax - 172, cuIn.center.y - 24, 168, 48),
-                        ready ? GameLoc.T("✓ 준비 완료", "✓ 準備完了") : GameLoc.T("준비 완료 누르기", "準備完了を押す"), ready ? GameUi.Mint : GameUi.Sun, GameUi.Ink, 16, true, 14f, focused: lobbyFocus == 0))
-                        ToggleOnlineReady();
-                }
-                else
-                {
-                    int humans = slots.Count(s => s.owner != NoOwner);
-                    int readyCnt = Enumerable.Range(0, Seats).Count(i => slots[i].owner != NoOwner && (i == 0 || IsSeatReady(i)));
-                    bool allReady = humans > 0 && readyCnt == humans;
-                    GameUi.Chip(new Rect(cuIn.xMax - 180, cuIn.center.y - 20, 176, 40),
-                        allReady ? GameLoc.T($"★ 모두 준비 완료! ({readyCnt}/{humans})", $"★ 全員準備完了！ ({readyCnt}/{humans})") : GameLoc.T($"준비 완료  {readyCnt} / {humans}", $"準備完了  {readyCnt} / {humans}"),
-                        allReady ? GameUi.Mint : GameUi.SunSoft, GameUi.Ink, 13);
-                }
 
                 DrawEmoteGuideStrip(new Rect(36, 634, 882, 38), myDriver);
             }
@@ -891,7 +888,7 @@ namespace KartUnity.Online
             {
                 GameUi.Text(cuIn, string.IsNullOrEmpty(Status) ? GameLoc.T("다음 레이스부터 자리에 자동 배정됩니다", "次のレースから自動で席に割り当てられます") : Status, 15, GameUi.Muted, true, TextAnchor.MiddleCenter);
             }
-            GameUi.Text(new Rect(36, 678, 882, 22), LobbyRules + GameLoc.T("  ·  소리는 각 PC 스피커로", "  ·  音声は各PCスピーカーから"), 12, GameUi.Muted, true);
+            if (localSlot >= 0) GameUi.Text(new Rect(36, 678, 882, 22), LobbyRules, 12, GameUi.Muted, true);
 
             // Right column: Join code, Phone QR Boarding Pass, Host Controls (100% safe inside stitched parchment!)
             float qx = 938, qw = 306;
@@ -906,31 +903,24 @@ namespace KartUnity.Online
                 if (GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("코드 복사", "コードコピー"), GameUi.Mint, GameUi.Ink, 14, true, 14f)) CopyLobbyJoinInfo();
                 if (lobbyFocus == LobbyCopyFocus) GameUi.Outline(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameUi.Cocoa, 2.6f, 10f);
             }
-            else
+            else if (IsHost)
             {
                 if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(coIn.x, coIn.y - 1, 22, 22), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
                 GameUi.Text(new Rect(coIn.x + 28, coIn.y, coIn.width - 28, 20), GameLoc.T("같은 와이파이 IP로 참가", "同じWi-Fi IPで参加"), 12, GameUi.Muted, true);
-                string ip = IsHost ? $"{Course03PhonePad.LanAddress()}:{lanPort}" : "LAN";
+                string ip = $"{Course03PhonePad.LanAddress()}:{lanPort}";
                 GameUi.Text(new Rect(coIn.x, coIn.y + 24, coIn.width, 36), ip, 24, GameUi.Ink, true);
-                if (IsHost && GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("IP 복사", "IPコピー"), GameUi.Card, GameUi.Ink, 13, true, 14f)) CopyLobbyJoinInfo();
-                if (IsHost && lobbyFocus == LobbyCopyFocus) GameUi.Outline(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameUi.Cocoa, 2.6f, 10f);
+                if (GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("IP 복사", "IPコピー"), GameUi.Card, GameUi.Ink, 13, true, 14f)) CopyLobbyJoinInfo();
+                if (lobbyFocus == LobbyCopyFocus) GameUi.Outline(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameUi.Cocoa, 2.6f, 10f);
+            }
+            else
+            {
+                GameUi.Chip(new Rect(coIn.x, coIn.y, coIn.width, 26), GameLoc.T("LAN 연결됨", "LAN 接続済み"), GameUi.MintSoft, GameUi.Ink, 14);
+                GameUi.Text(new Rect(coIn.x, coIn.y + 31, coIn.width, 34), GameLoc.T("방장  ", "ホスト  ") + slots[0].name, 17, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                int humans = slots.Count(slot => slot.owner != NoOwner);
+                GameUi.BodyText(new Rect(coIn.x, coIn.yMax - 30, coIn.width, 26), GameLoc.T($"참가자  {humans} / {Seats}", $"参加者  {humans} / {Seats}"), 14, GameUi.Muted, true, TextAnchor.MiddleCenter);
             }
 
-            var qrCard = new Rect(qx, 246, qw, 218);
-            GameUi.CardBox(qrCard, null, 22f, null, 6f);
-            var oqIn = GameUi.CardContentRect(qrCard, 4f);
-            if (phone && phone.Qr)
-            {
-                GameUi.Fill(new Rect(oqIn.x, oqIn.y, 114, 114), Color.white, 12f);
-                GameUi.Outline(new Rect(oqIn.x, oqIn.y, 114, 114), GameUi.Cocoa, 1.6f, 12f);
-                GUI.DrawTexture(new Rect(oqIn.x + 4, oqIn.y + 4, 106, 106), phone.Qr);
-            }
-            if (GameUi.IconPhone) GUI.DrawTexture(new Rect(oqIn.x + 122, oqIn.y, 24, 24), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(oqIn.x + 150, oqIn.y + 1, oqIn.width - 150, 22), GameLoc.T("휴대폰 핸들", "スマホハンドル"), 13, GameUi.Ink, true);
-            GameUi.WrappedText(new Rect(oqIn.x + 122, oqIn.y + 30, oqIn.width - 122, 84), GameLoc.T("대기방에서는 6키 리액션 패드,\n레이스에서는 핸들\n방장 PC의 폰만 운전석 배정", "待機室では6キーリアクション、\nレースではハンドル\nホストPCのスマホだけ運転席に着席"), 12, GameUi.Muted, true);
-            GameUi.Text(new Rect(oqIn.x, oqIn.y + 120, oqIn.width, 20), phone && phone.Running && phone.LoopbackOnly ? GameLoc.T("폰 주소 연결 불가 (127.0.0.1) · 같은 와이파이 확인", "接続不可のアドレス (127.0.0.1) · 同じWi-Fiを確認") : phone && phone.Running ? phone.Address : phone && phone.PortBusy ? GameLoc.T("폰 서버 포트 사용 중 · 재시도 중", "ポート使用中 · 再試行中") : phone && !string.IsNullOrEmpty(phone.Error) ? GameLoc.T($"폰 서버 오류: {phone.Error} (재시도 중)", $"スマホサーバーエラー: {phone.Error}（再試行中）") : GameLoc.T("휴대폰 서버 꺼짐", "スマホサーバー停止中"), 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
-            bool phoneUp = phone && phone.ConnectedCount > 0;
-            GameUi.Chip(new Rect(oqIn.x, oqIn.yMax - 24, oqIn.width, 24), phoneUp ? GameLoc.T("✓ 휴대폰 연결됨", "✓ スマホ接続済み") : GameLoc.T("같은 와이파이에서 QR 스캔", "同じWi-FiでQRスキャン"), phoneUp ? GameUi.MintSoft : GameUi.Card, phoneUp ? GameUi.Ink : GameUi.Muted, 11);
+            DrawPhoneCard(new Rect(qx, 246, qw, 218), false);
 
             if (IsHost)
             {
@@ -949,19 +939,34 @@ namespace KartUnity.Online
                     fillWithCpu ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 14, true, 12f, focused: lobbyFocus == 4))
                 { ToggleCpuFill(); }
 
-                if (GameUi.ButtonEx(new Rect(qx, 564, qw, 54), GameLoc.T("레이스 시작   ›", "レース開始   ›"), GameUi.Sun, GameUi.Ink, 20, true, 16f, focused: !showLobbySound && lobbyFocus == 0))
+                int humans = 0, readyCount = 0;
+                for (int i = 0; i < Seats; i++)
+                {
+                    if (slots[i].owner == NoOwner) continue;
+                    humans++;
+                    if (i == 0 || IsSeatReady(i)) readyCount++;
+                }
+                bool allReady = readyCount == humans;
+                string progress = allReady ? GameLoc.T($"준비 완료  {readyCount} / {humans}", $"準備完了  {readyCount} / {humans}")
+                    : GameLoc.T($"준비 중인 참가자  {humans - readyCount}명", $"準備中  {humans - readyCount}人");
+                GameUi.Chip(new Rect(qx, 562, qw, 34), progress, allReady ? GameUi.MintSoft : GameUi.SunSoft, GameUi.Ink, 15);
+                string start = allReady ? GameLoc.T("레이스 시작   ›", "レース開始   ›") : GameLoc.T("지금 시작   ›", "今すぐ開始   ›");
+                if (GameUi.ButtonEx(new Rect(qx, 604, qw, 54), start, GameUi.Sun, GameUi.Ink, 20, true, 16f, focused: !showLobbySound && lobbyFocus == 0))
                 { KartAudio.PlayUiStart(); StartRace(); }
             }
-            else
+            else if (localSlot >= 0)
             {
-                GameUi.CardBox(new Rect(qx, 474, qw, 144), GameUi.Cream, 18f, GameUi.CardBorder, 4f);
-                GameUi.Text(new Rect(qx + 18, 496, qw - 36, 30), GameLoc.T("방장이 시작할 때까지 대기 중", "ホストが開始するまで待機中"), 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                GameUi.Text(new Rect(qx + 18, 532, qw - 36, 54), localSlot >= 0
-                    ? GameLoc.T("왼쪽에서 캐릭터·탈것을 고르고\n준비 완료를 눌러 주세요!", "左からキャラ・マシンを選んで\n準備完了を押してください！")
-                    : GameLoc.T("자리가 나면 다음 레이스부터\n자동으로 배정됩니다. 잠시만 기다려 주세요!", "空き次第、次のレースから\n自動で割り当てられます。少々お待ちください！"), 13, GameUi.Muted, false, TextAnchor.MiddleCenter);
+                GameUi.CardBox(new Rect(qx, 474, qw, 122), GameUi.Cream, 18f, GameUi.CardBorder, 4f);
+                GameUi.Chip(new Rect(qx + 28, 496, qw - 56, 34), ready ? GameLoc.T("준비 완료", "準備完了") : GameLoc.T("준비 중", "準備中"),
+                    ready ? GameUi.Mint : GameUi.SunSoft, GameUi.Ink, 16);
+                GameUi.Text(new Rect(qx + 12, 536, qw - 24, 34), ready ? GameLoc.T("방장이 시작할 때까지 기다려 주세요", "ホストの開始をお待ちください")
+                    : GameLoc.T("카트를 고른 뒤 준비를 눌러 주세요", "カートを選んで準備完了を押してください"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                if (GameUi.ButtonEx(new Rect(qx, 604, qw, 54), ready ? GameLoc.T("준비 취소", "準備を取り消す") : GameLoc.T("준비", "準備完了"),
+                    ready ? GameUi.Cream : GameUi.Sun, GameUi.Ink, 19, true, 16f, focused: lobbyFocus == 0))
+                    ToggleOnlineReady();
             }
 
-            if (GameUi.ButtonEx(new Rect(qx, 628, qw, 42), GameLoc.T("대기방 나가기", "待機室を出る"), GameUi.Cream, GameUi.Ink, 15, true, 13f, focused: (IsHost || localSlot >= 0) && lobbyFocus == 1))
+            if (GameUi.ButtonEx(new Rect(qx, 666, qw, 38), GameLoc.T("대기방 나가기", "待機室を出る"), GameUi.Cream, GameUi.Ink, 15, true, 13f, focused: lobbyFocus == (IsHost || localSlot >= 0 ? 1 : 0)))
             { KartAudio.PlayUiBack(); Leave(); }
         }
     }
