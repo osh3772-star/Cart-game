@@ -5,6 +5,7 @@
   {"id":"S014-B","station":186,"lateral":14,"height":-0.32,"approach":12,"scale":1.23},
   {"id":"S012","station":224,"lateral":-17,"height":-0.41,"approach":18,"scale":1.45},
   {"id":"S005","station":320,"lateral":12,"height":-0.42,"approach":18,"scale":1.5},
+  {"id":"S010","station":370,"lateral":-17,"height":-0.32,"approach":17,"scale":1.22},
   {"id":"S002","station":420,"lateral":-12,"height":-0.38,"approach":18,"scale":1.36},
   {"id":"S016","station":510,"lateral":12,"height":-0.4,"approach":19,"scale":1.25}
 ]}
