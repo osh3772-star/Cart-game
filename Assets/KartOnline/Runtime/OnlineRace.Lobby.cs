@@ -170,12 +170,12 @@ namespace KartUnity.Online
             else if (Net && Net.IsConnectedClient) ToHost("em", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)key); });
         }
 
-        void HostEmote(int slot, int key, bool person)
+        bool HostEmote(int slot, int key, bool person)
         {
-            if (State != Phase.Lobby || slot < 0 || slot >= Seats || key < 0 || key >= LobbyEmotes.Keys) return;
+            if (State != Phase.Lobby || slot < 0 || slot >= Seats || key < 0 || key >= LobbyEmotes.Keys) return false;
             var seat = SeatOf(slot);
-            if (!seat.shown || (person && !seat.person)) return;
-            if (LocalNow - lastEmote[slot] < LobbyEmotes.Cooldown - .1) return;    // a little slack for the sender's own clock
+            if (!seat.shown || (person && !seat.person)) return false;
+            if (LocalNow - lastEmote[slot] < LobbyEmotes.Cooldown - .1) return false;    // a little slack for the sender's own clock
             lastEmote[slot] = LocalNow;
             if (person) lastHumanEmote = LocalNow;
             // First human wins, but a human press can always interrupt an ambient CPU voice so players never hear silence.
@@ -187,6 +187,7 @@ namespace KartUnity.Online
                 w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)driver); w.WriteValueSafe((byte)key); w.WriteValueSafe(voice); w.WriteValueSafe((byte)variant);
             });
             ShowEmote(slot, driver, key, voice, variant);
+            return true;
         }
 
         void ShowEmote(int slot, int driver, int key, bool voice, int variant)
@@ -225,15 +226,16 @@ namespace KartUnity.Online
                 ToHost("ch", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)localSlot); w.WriteValueSafe((byte)driver); w.WriteValueSafe((byte)vehicle); w.WriteValueSafe(paint); });
         }
 
-        void HostApplyKartChoice(int slot, int driver, int vehicle, int paint)
+        bool HostApplyKartChoice(int slot, int driver, int vehicle, int paint)
         {
-            if (State != Phase.Lobby || slot < 0 || slot >= maxSlots || slots[slot].owner == NoOwner) return;
+            if (State != Phase.Lobby || slot < 0 || slot >= maxSlots || slots[slot].owner == NoOwner) return false;
             slots[slot].driver = Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1);
             slots[slot].vehicle = Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1);
             slots[slot].paint = paint;
             choices[slots[slot].owner] = (slots[slot].driver, slots[slot].vehicle, paint);
             RollCpuSeats();
             BroadcastRoster();
+            return true;
         }
 
         void ToggleOnlineReady()
@@ -246,12 +248,13 @@ namespace KartUnity.Online
             KartAudio.PlayUiSelect();
         }
 
-        void HostSetReady(int slot, bool ready)
+        bool HostSetReady(int slot, bool ready)
         {
-            if (slot < 0 || slot >= 8) return;
+            if (State != Phase.Lobby || slot < 0 || slot >= 8) return false;   // ready is lobby-only: a mid-race rd must not mutate the mask
             if (ready) readyMask |= (byte)(1 << slot); else readyMask &= (byte)~(1 << slot);
             byte mask = readyMask;
             ToClients("lr", (ref FastBufferWriter w) => w.WriteValueSafe(mask));
+            return true;
         }
 
         void RegisterLobbyHandlers(CustomMessagingManager m)
@@ -259,8 +262,8 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("em", (sender, r) =>
             {
                 if (!AcceptClientMessage("em", sender)) return;
-                Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte key);
-                if (Owns(sender, slot)) HostEmote(slot, key, true);
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte key);
+                if (Owns(sender, slot) && HostEmote(slot, key, true)) Heard(sender);   // liveness only when the emote was accepted (lobby state + cooldown)
             });
             m.RegisterNamedMessageHandler("ems", (sender, r) =>
             {
@@ -272,15 +275,15 @@ namespace KartUnity.Online
             {
                 if (!AcceptClientMessage("ch", sender)) return;
                 if (!RebroadcastOk("ch", sender, .25)) return;   // each ch rebroadcasts the roster reliably
-                Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
-                if (Owns(sender, slot)) HostApplyKartChoice(slot, driver, vehicle, paint);
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out byte driver); r.ReadValueSafe(out byte vehicle); r.ReadValueSafe(out int paint);
+                if (Owns(sender, slot) && HostApplyKartChoice(slot, driver, vehicle, paint)) Heard(sender);
             });
             m.RegisterNamedMessageHandler("rd", (sender, r) =>
             {
                 if (!AcceptClientMessage("rd", sender)) return;
                 if (!RebroadcastOk("rd", sender, .25)) return;   // each rd rebroadcasts the ready mask reliably
-                Heard(sender); r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool ready);
-                if (Owns(sender, slot)) HostSetReady(slot, ready);
+                r.ReadValueSafe(out byte slot); r.ReadValueSafe(out bool ready);
+                if (Owns(sender, slot) && HostSetReady(slot, ready)) Heard(sender);
             });
             m.RegisterNamedMessageHandler("lr", (sender, r) => { if (!AcceptHostMessage("lr", sender)) return; r.ReadValueSafe(out byte mask); readyMask = mask; });
         }

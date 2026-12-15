@@ -533,10 +533,10 @@ namespace KartUnity.Online
             {
                 if (!AcceptClientMessage("j", sender)) return;
                 if (!RebroadcastOk("j", sender, 1.0)) return;   // each j rebroadcasts the roster reliably
-                Heard(sender); r.ReadValueSafe(out string name);
+                r.ReadValueSafe(out string name);
                 byte d = 0, v = 0; int paint = 0xF08C78;
                 if (r.TryBeginRead(6)) { r.ReadValue(out d); r.ReadValue(out v); r.ReadValue(out paint); }
-                HostJoin(sender, name, d, v, paint);
+                if (HostJoin(sender, name, d, v, paint)) Heard(sender);   // only a fresh seat/waiting registration is liveness; a re-sent j while seated is not
             });
             m.RegisterNamedMessageHandler("p", (sender, r) =>
             {
@@ -558,8 +558,7 @@ namespace KartUnity.Online
             // Both: kart states (client -> host -> other clients). On a client only the host's relay counts.
             m.RegisterNamedMessageHandler("s", (sender, r) =>
             {
-                Heard(sender);
-                var state = ReadState(ref r);
+                var state = ReadState(ref r);   // Heard moves to ReceiveState's accepted path: rejected packets must not refresh liveness
                 if (!IsHost && sender != NetworkManager.ServerClientId) { Debug.LogWarning($"[Online] ignoring 's' for slot {state.slot} from client {sender}: states arrive via the host"); return; }
                 ReceiveState(sender, state);
             });
@@ -698,21 +697,25 @@ namespace KartUnity.Online
         // ------------------------------------------------------------------ roster
         readonly Dictionary<ulong, (int d, int v, int paint)> choices = new Dictionary<ulong, (int, int, int)>();
 
-        void HostJoin(ulong sender, string name, int driver = 0, int vehicle = 0, int paint = 0xF08C78)
+        // Returns true only for a fresh registration (new seat, or newly waiting): re-sent joins
+        // from an already seated/waiting peer change nothing and must not refresh liveness.
+        bool HostJoin(ulong sender, string name, int driver = 0, int vehicle = 0, int paint = 0xF08C78)
         {
             name = string.IsNullOrWhiteSpace(name) ? "Player" : name.Substring(0, Math.Min(name.Length, 16));
             if (choices.TryGetValue(sender, out var known) && driver == 0 && vehicle == 0 && paint == 0xF08C78) (driver, vehicle, paint) = known;
             choices[sender] = (Mathf.Clamp(driver, 0, KartRoster.DriverNames.Length - 1), Mathf.Clamp(vehicle, 0, KartRoster.VehicleNames.Length - 1), paint);
-            if (Array.Exists(slots, seat => seat.owner == sender)) { BroadcastRoster(); return; }
-            if (State != Phase.Lobby || preparing) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-1)); BroadcastRoster(); return; }
+            if (Array.Exists(slots, seat => seat.owner == sender)) { BroadcastRoster(); return false; }
+            bool freshWaiting = !waiting.ContainsKey(sender);
+            if (State != Phase.Lobby || preparing) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-1)); BroadcastRoster(); return freshWaiting; }
             int slot = Array.FindIndex(slots, s => !s.Active || (s.cpu && s.owner == NoOwner));
-            if (slot < 0) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return; }
+            if (slot < 0) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return freshWaiting; }
             slots[slot].owner = sender; slots[slot].cpu = false; slots[slot].name = name;
             (slots[slot].driver, slots[slot].vehicle, slots[slot].paint) = choices[sender];
             SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(slot));
             byte curReady = readyMask;
             SendTo("lr", sender, (ref FastBufferWriter w) => w.WriteValueSafe(curReady));
             BroadcastRoster();
+            return true;
         }
 
         void BroadcastRoster()
@@ -1505,6 +1508,7 @@ namespace KartUnity.Online
                     }
                 }
                 bool hadPrev = slot.hasState; var prevState = slot.last;
+                Heard(sender);   // accepted (validated, stored, relayed below): only now does this packet count as liveness
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 PruneConsumedGrants(s.slot, prevState, hadPrev, s);
                 if (slot.finishCredited && slot.crossAt < 0) slot.crossAt = HostNow;   // host-observed, never the claimed time
