@@ -1766,32 +1766,40 @@ namespace KartUnity.Online
             {
                 var s = slots[e.Item1];
                 bool isMe = e.Item1 == localSlot;
-                var row = new Rect(x, ry, w, rowH);
-                GameUi.Fill(row, isMe ? GameUi.MintSoft : GameUi.Card, 15f);
-                GameUi.Outline(row, isMe ? GameUi.Cocoa : GameUi.CardBorder, isMe ? 2.2f : 1.3f, 15f);
+                bool champ = pos == 1 && e.Item2;
+                float thisH = rowH + (champ ? 16f : 0f);
+                var row = new Rect(x, ry, w, thisH);
+                GameUi.Fill(row, champ ? GameUi.Gold : isMe ? GameUi.MintSoft : GameUi.Card, 15f);
+                GameUi.Outline(row, champ || isMe ? GameUi.Cocoa : GameUi.CardBorder, champ ? 2.6f : isMe ? 2.2f : 1.3f, 15f);
 
-                Color medal = pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.LavenderSoft;
-                var mR = new Rect(row.x + 10, row.y + (rowH - 34f) * 0.5f, 34, 34);
-                GameUi.Fill(mR, medal, 17f);
-                GameUi.Outline(mR, GameUi.Cocoa, 1.8f, 17f);
-                GameUi.Text(mR, pos.ToString(), 18, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                if (pos == 1 && GameUi.CrownGold)
-                    GameUi.DrawRotated(GameUi.CrownGold, new Rect(mR.center.x - 9, mR.y - 6, 18, 14), -8f);
+                Color medal = champ ? GameUi.Cream : pos == 1 ? GameUi.Gold : pos == 2 ? GameUi.Silver : pos == 3 ? GameUi.Bronze : GameUi.LavenderSoft;
+                float medalSize = champ ? 44f : 34f;
+                var mR = new Rect(row.x + 10, row.y + (thisH - medalSize) * 0.5f, medalSize, medalSize);
+                GameUi.Fill(mR, medal, medalSize * 0.5f);
+                GameUi.Outline(mR, GameUi.Cocoa, champ ? 2.4f : 1.8f, medalSize * 0.5f);
+                GameUi.Text(mR, pos.ToString(), champ ? 22 : 18, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                if (champ && GameUi.CrownGold)
+                    GameUi.DrawRotated(GameUi.CrownGold, new Rect(mR.center.x - 14, mR.y - 8, 28, 20), -8f);
 
-                // Character Face Portrait Medallion on every Results row!
-                GameUi.DrawDriverPortrait(new Rect(row.x + 52, row.center.y - 19, 38, 38), s.driver, KartRoster.SlotColors[e.Item1 % 4], false);
-                GameUi.Text(new Rect(row.x + 100, row.y + 4, 340, 22), s.name + (isMe ? GameLoc.T("  (나)", "  (自分)") : ""), 15, GameUi.Ink, true);
-                GameUi.BodyText(new Rect(row.x + 100, row.y + 25, 340, 18), KartLabel(s), 12, GameUi.Muted, true);
+                // Character Face Portrait Medallion on every Results row (champion portrait is larger)!
+                float portraitSize = champ ? 52f : 38f;
+                float portraitX = champ ? row.x + 62 : row.x + 52;
+                GameUi.DrawDriverPortrait(new Rect(portraitX, row.center.y - portraitSize * 0.5f, portraitSize, portraitSize), s.driver, champ ? GameUi.Cocoa : KartRoster.SlotColors[e.Item1 % 4], false);
+                float nameX = champ ? row.x + 122 : row.x + 100;
+                GameUi.Text(new Rect(nameX, row.y + (champ ? 7f : 4f), champ ? 330f : 340f, 22), s.name + (isMe ? GameLoc.T("  (나)", "  (自分)") : ""), champ ? 19 : 15, GameUi.Ink, true);
+                GameUi.BodyText(new Rect(nameX, row.y + (champ ? 33f : 25f), champ ? 330f : 340f, 18), KartLabel(s), 12, champ ? GameUi.Ink : GameUi.Muted, true);
 
                 if (e.Item2)
                 {
-                    GameUi.Text(new Rect(row.xMax - 190, row.y + 4, 174, 24), GameUi.Time(e.Item3), 18, GameUi.Ink, true, TextAnchor.MiddleRight);
-                    string gapTxt = pos == 1 ? "★ WINNER" : firstTime > 0f ? $"+{Mathf.Max(0f, e.Item3 - firstTime):0.00}{GameLoc.T("초", "秒")}" : "";
-                    GameUi.Text(new Rect(row.xMax - 190, row.y + 26, 174, 18), gapTxt, 11, pos == 1 ? GameUi.SunDeep : GameUi.Muted, true, TextAnchor.MiddleRight);
+                    if (champ && GameUi.TrophyGold)
+                        GUI.DrawTexture(new Rect(row.xMax - 238, row.center.y - 22, 44, 44), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
+                    GameUi.Text(new Rect(row.xMax - 190, row.y + (champ ? 6f : 4f), 174, 24), GameUi.Time(e.Item3), champ ? 21 : 18, GameUi.Ink, true, TextAnchor.MiddleRight);
+                    string gapTxt = champ ? GameLoc.T("★ 우승", "★ 優勝") : firstTime > 0f ? $"+{Mathf.Max(0f, e.Item3 - firstTime):0.00}{GameLoc.T("초", "秒")}" : "";
+                    GameUi.Text(new Rect(row.xMax - 190, row.y + (champ ? 36f : 26f), 174, 18), gapTxt, champ ? 13 : 11, champ ? GameUi.Ink : GameUi.Muted, true, TextAnchor.MiddleRight);
                 }
-                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, rowH), GameLoc.T("완주 못함", "リタイア"), 16, GameUi.Muted, true, TextAnchor.MiddleRight);
+                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, thisH), GameLoc.T("완주 못함", "リタイア"), 16, GameUi.Muted, true, TextAnchor.MiddleRight);
 
-                ry += rowStep; pos++;
+                ry += rowStep + (champ ? 16f : 0f); pos++;
             }
 
             var mine = localSlot >= 0 ? slots[localSlot].kart : null;
