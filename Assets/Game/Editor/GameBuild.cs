@@ -15,8 +15,12 @@ public static class GameBuild
         var scenes = KartCoreSetup.ScenePaths;
         string previousName = PlayerSettings.productName; bool previousBackground = PlayerSettings.runInBackground;
         PlayerSettings.productName = "ちいカート"; PlayerSettings.runInBackground = true;   // online peers keep running when the window loses focus
+        var previousMode = PlayerSettings.fullScreenMode;
+        bool previousNative = PlayerSettings.defaultIsNativeResolution;
         try
         {
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
             // -kart-build-out <path.exe>: a test build somewhere else, leaving Builds/CartGame (the release source) alone.
             var args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, "-kart-build-out");
@@ -25,7 +29,14 @@ public static class GameBuild
             if (report.summary.result != BuildResult.Succeeded) throw new Exception("Build failed: " + report.summary.result);
             Debug.Log($"GAME_BUILD_OK {path} {report.summary.totalSize / (1024f * 1024f):0.0} MB");
         }
-        finally { PlayerSettings.productName = previousName; PlayerSettings.runInBackground = previousBackground; AssetDatabase.SaveAssets(); }
+        finally
+        {
+            PlayerSettings.fullScreenMode = previousMode;
+            PlayerSettings.defaultIsNativeResolution = previousNative;
+            PlayerSettings.productName = previousName;
+            PlayerSettings.runInBackground = previousBackground;
+            AssetDatabase.SaveAssets();
+        }
     }
 
     // Batch entry: rebuild every scene, then build the player.

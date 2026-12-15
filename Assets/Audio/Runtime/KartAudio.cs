@@ -459,6 +459,16 @@ namespace KartUnity.Audio
 
             int d = Mathf.Clamp(driver, 0, 4) + 1;
             string prefix = d == 5 ? "shisa" : $"original{d}";
+            if (eventKey == "guideCry")
+            {
+                eventKey = "start";
+                if (d == 1 && IsJapanese)
+                {
+                    var cry = LoadLocalVoice("original1_lobby_cry");
+                    if (cry) PlayVoiceClip(cry, priority);
+                    return;
+                }
+            }
             var variants = new List<AudioClip>(2);
             var c1 = LoadLocalVoice($"{prefix}_{eventKey}_01") ?? (d == 5 ? LoadLocalVoice($"original5_{eventKey}_01") : null);
             if (c1) variants.Add(c1);
@@ -467,13 +477,18 @@ namespace KartUnity.Audio
             if (variants.Count == 0) return;
 
             var pick = variants[UnityEngine.Random.Range(0, variants.Count)];
+            PlayVoiceClip(pick, priority);
+        }
+
+        void PlayVoiceClip(AudioClip pick, int priority)
+        {
             voiceSource.Stop();
             voiceSource.clip = pick;
             voiceSource.pitch = UnityEngine.Random.Range(0.98f, 1.03f);
             voiceSource.volume = VoiceGain * 0.95f;
             voiceSource.Play();
 
-            lastRaceVoiceAt = now;
+            lastRaceVoiceAt = Time.unscaledTime;
             lastVoicePriority = priority;
             DuckBgm(Mathf.Min(pick.length + 0.15f, 3.0f), -6.5f);
         }
@@ -482,6 +497,13 @@ namespace KartUnity.Audio
         public static string ResolveVoicePath(string clipName)
         {
             string root = Path.Combine(Application.streamingAssetsPath, "lobby-voice");
+            // Also cover older voice packs installed separately from the game.
+            if (IsJapanese)
+            {
+                if (clipName == "original1_start_01") clipName = "original1_boost_02";
+                else if (clipName == "original1_idle_01" || clipName == "original1_lobby_greet")
+                    clipName = "original1_lobby_joy";
+            }
             string file = clipName + ".wav";
             string primary = Path.Combine(root, VoiceLang, file);
             if (File.Exists(primary)) return primary;

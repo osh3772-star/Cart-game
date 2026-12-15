@@ -274,14 +274,14 @@ namespace KartUnity.Audio
             KartAudio.PlayDriverVoice(GameSession.Driver, "boost", 2, 0f);
         }
 
-        const string FullscreenKey = "kart.display.fullscreen";
+        const string FullscreenKey = "kart.display.fullscreen.v2";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void RestoreDisplay()
         {
-            if (Application.isEditor || Application.isBatchMode || !PlayerPrefs.HasKey(FullscreenKey)) return;
+            if (Application.isEditor || Application.isBatchMode) return;
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-screen-fullscreen") >= 0) return;
-            bool full = PlayerPrefs.GetInt(FullscreenKey) != 0;
+            bool full = PlayerPrefs.GetInt(FullscreenKey, 1) != 0;
             if (Screen.fullScreen != full) SetDisplay(full);
         }
 

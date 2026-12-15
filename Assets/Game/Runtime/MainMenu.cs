@@ -142,7 +142,7 @@ namespace KartUnity.Game
             "星屑をまきながら滑るように浮かぶ不思議なホバーUFOです。\n素早い加速と軽快なコーナリングでどんなコースも華麗に駆け抜けます。",
         };
         static string[] VehicleBios => GameLoc.IsJa ? VehicleBiosJa : VehicleBiosKo;
-        static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "start", "item" };
+        static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "guideCry", "item" };
         static string CpuName(int i) => i == 0 ? GameLoc.T("쉬움", "かんたん") : i == 1 ? GameLoc.T("보통", "ふつう") : GameLoc.T("어려움", "むずかしい");
         static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join", "-kart-online-menu" };
 
@@ -438,7 +438,6 @@ namespace KartUnity.Game
             hubPad = titlePad && !titleMouse;
             GameSession.TitleDismissed = true;
             KartAudio.PlayUiStart();
-            KartAudio.PlayDriverVoice(GameSession.Driver, "start", 1, 0.2f);
             GameTransition.QuickFade(() =>
             {
                 shellState = ShellState.Hub;
