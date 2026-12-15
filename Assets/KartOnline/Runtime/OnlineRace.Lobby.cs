@@ -765,7 +765,7 @@ namespace KartUnity.Online
             {
                 if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(coIn.x, coIn.y - 1, 22, 22), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
                 GameUi.Text(new Rect(coIn.x + 28, coIn.y, coIn.width - 28, 20), GameLoc.T("같은 와이파이 IP로 참가", "同じWi-Fi IPで参加"), 12, GameUi.Muted, true);
-                string ip = IsHost ? Course03PhonePad.LanAddress() : "LAN";
+                string ip = IsHost ? $"{Course03PhonePad.LanAddress()}:{lanPort}" : "LAN";
                 GameUi.Text(new Rect(coIn.x, coIn.y + 24, coIn.width, 36), ip, 24, GameUi.Ink, true);
                 if (IsHost && GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("IP 복사", "IPコピー"), GameUi.Card, GameUi.Ink, 13, true, 14f))
                 {

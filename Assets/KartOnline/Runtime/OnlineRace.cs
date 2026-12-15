@@ -93,6 +93,11 @@ namespace KartUnity.Online
         string playerName = "Player";
         bool handlersRegistered;
         int connectGeneration;   // bumped by Leave()/each connect attempt: stale async completions must not enter the lobby
+        bool lanScanning, roomCallbacksBound;
+        int lanScanAttempts;
+        string lanJoinAddress;
+        ushort lanScanFirst, lanScanPort, lanScanLast;
+        double lanScanDeadline;
 
         // Host statistics for tests and the results file.
         int claims, grants, honeySpawned, honeyHits, takeovers, balloonsThrown, balloonHits, clouds;
@@ -201,9 +206,36 @@ namespace KartUnity.Online
         public void JoinLan(string address)
         {
             EnsureNetwork();
-            transport.SetConnectionData(address.Trim(), lanPort);
-            State = Phase.Connecting; Status = GameLoc.T($"{address}:{lanPort} 에 연결 중...", $"{address}:{lanPort} に接続中...");
-            if (Net.StartClient()) OnStarted(); else Fail(GameLoc.T("클라이언트를 시작하지 못했습니다", "クライアントを開始できませんでした"));
+            address = (address ?? "").Trim();
+            // The host falls back to lanPort+1..+9 when its first port is taken, so scan the same
+            // range instead of only the base port. An explicit "ip:port" starts the scan there.
+            ushort basePort = lanPort;
+            int colon = address.LastIndexOf(':');
+            if (colon > 0 && ushort.TryParse(address.Substring(colon + 1), out ushort p) && p > 0) { basePort = p; address = address.Substring(0, colon); }
+            lanJoinAddress = address; lanScanFirst = lanScanPort = basePort;
+            lanScanLast = (ushort)Mathf.Min(65535, basePort + 9);
+            State = Phase.Connecting; Status = GameLoc.T($"{address}:{basePort} 에 연결 중...", $"{address}:{basePort} に接続中...");
+            lanScanAttempts = 0;
+            if (TryStartLanClient()) { lanScanning = true; lanScanDeadline = LocalNow + 3.0; }
+            else { lanScanning = true; lanScanAttempts = 1; lanScanDeadline = LocalNow + .3; }   // shutdown lag: the scan retries this port
+            OnStarted();
+        }
+
+        bool TryStartLanClient()
+        {
+            Net.OnClientConnectedCallback -= OnClientConnected;
+            Net.OnClientDisconnectCallback -= OnClientDisconnected;
+            Net.OnTransportFailure -= OnTransportFailure;
+            try { if (Net.IsListening) Net.Shutdown(); } catch { }
+            transport.SetConnectionData(lanJoinAddress, lanScanPort);
+            lanPort = lanScanPort;
+            bool started = false;
+            try { started = Net.StartClient(); } catch { }
+            Net.OnClientConnectedCallback += OnClientConnected;
+            Net.OnClientDisconnectCallback += OnClientDisconnected;
+            Net.OnTransportFailure += OnTransportFailure;
+            roomCallbacksBound = true;
+            return started;
         }
 
         public async void HostOnline()
@@ -281,6 +313,8 @@ namespace KartUnity.Online
         void BindRoom()
         {
             RegisterHandlers();
+            if (roomCallbacksBound) return;
+            roomCallbacksBound = true;
             Net.OnClientConnectedCallback += OnClientConnected;
             Net.OnClientDisconnectCallback += OnClientDisconnected;
             Net.OnTransportFailure += OnTransportFailure;
@@ -315,6 +349,7 @@ namespace KartUnity.Online
                 Net.OnClientConnectedCallback -= OnClientConnected;
                 Net.OnClientDisconnectCallback -= OnClientDisconnected;
                 Net.OnTransportFailure -= OnTransportFailure;
+                roomCallbacksBound = false; lanScanning = false;
                 if (Net.IsListening) Net.Shutdown();
             }
             preparing = loadRequested = localLoaded = false;
@@ -337,7 +372,7 @@ namespace KartUnity.Online
 
         void Fail(string message) { Status = message; Debug.LogWarning("[Online] " + message); if (State == Phase.Connecting) State = Phase.Menu; }
 
-        void OnTransportFailure() { Fail(GameLoc.T("네트워크 연결이 끊겼습니다", "ネットワーク接続が切れました")); Leave(); }
+        void OnTransportFailure() { if (lanScanning) return; Fail(GameLoc.T("네트워크 연결이 끊겼습니다", "ネットワーク接続が切れました")); Leave(); }
 
         void OnClientConnected(ulong id)
         {
@@ -354,7 +389,8 @@ namespace KartUnity.Online
         void OnClientDisconnected(ulong id)
         {
             // Host shutdown can run after the track has been unloaded. Never spawn a replacement on exit.
-            if (!this || !course || !Net || (IsHost && Net.ShutdownInProgress)) return;
+            // While a LAN scan is between ports, stale shutdown events must not abort the scan.
+            if (!this || !course || !Net || lanScanning || (IsHost && Net.ShutdownInProgress)) return;
             Debug.Log($"[Online] disconnect id={id} local={Net.LocalClientId} host={IsHost} state={State} t={HostNow - startHostTime:0.00} reason='{Net.DisconnectReason}'");
             if (!IsHost)
             {
@@ -776,6 +812,30 @@ namespace KartUnity.Online
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
                 if (preparing) TickCourseLoad();
                 return;
+            }
+            if (lanScanning && State == Phase.Connecting && Net)
+            {
+                if (Net.IsConnectedClient) { lanScanning = false; lanScanAttempts = 0; }
+                else if (LocalNow >= lanScanDeadline)
+                {
+                    // Deadline with no live start attempt means this port timed out: advance.
+                    // A failed StartClient (shutdown lag) retries the same port a few times first.
+                    if (lanScanAttempts == 0)
+                    {
+                        if (lanScanPort < lanScanLast)
+                        {
+                            lanScanPort++;
+                            Status = GameLoc.T($"{lanJoinAddress}:{lanScanPort} 에 연결 중...", $"{lanJoinAddress}:{lanScanPort} に接続中...");
+                        }
+                        else { lanScanning = false; Fail(GameLoc.T($"호스트에 연결하지 못했습니다. 주소와 포트({lanScanFirst}-{lanScanLast})를 확인하세요.", $"ホストに接続できませんでした。アドレスとポート({lanScanFirst}-{lanScanLast})を確認してください。")); }
+                    }
+                    if (lanScanning)
+                    {
+                        if (TryStartLanClient()) { lanScanAttempts = 0; lanScanDeadline = LocalNow + 3.0; }
+                        else if (++lanScanAttempts >= 4) { lanScanAttempts = 0; lanScanDeadline = LocalNow; }
+                        else lanScanDeadline = LocalNow + .3;
+                    }
+                }
             }
             if (trace && (State == Phase.Racing) && LocalNow - lastTrace > 5.0)
             {
