@@ -192,7 +192,7 @@ namespace KartUnity.Courses
         {
             accents.Show(transform, Impact);
             reactions?.Step(new KartReactions.Frame {
-                motion = Posture, speed = Speed, steer = steer, boosting = Boosting, drifting = Drifting,
+                motion = Posture, speed = Speed, steer = steer, boosting = Boosting, drifting = Drifting, driftTier = DriftTier,
                 gliding = Gliding, wet = Submerged, trick = TrickKind != 0, landing = landPlay >= 0, impact = Impact
             }, dt);
         }

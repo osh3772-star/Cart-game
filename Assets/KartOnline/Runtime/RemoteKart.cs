@@ -219,7 +219,7 @@ namespace KartUnity.Online
                 rig.Tick((motion & KartReactions.Motion.Stalled) != 0 ? 6 : s.speed, s.steer / 100f, dt);
                 reactions.Step(new KartReactions.Frame {
                     motion = motion, speed = s.speed, steer = s.steer / 100f, boosting = s.Has(KartNetState.Boosting),
-                    drifting = s.Has(KartNetState.Drifting), gliding = s.HasFx(KartNetState.FxGlide),
+                    drifting = s.Has(KartNetState.Drifting), driftTier = s.DriftTier, gliding = s.HasFx(KartNetState.FxGlide),
                     wet = s.HasFx(KartNetState.FxDive), trick = s.HasFx(KartNetState.FxTrick),
                     landing = !s.HasFx(KartNetState.FxTrick) && s.posePhase != 0, impact = impact
                 }, dt);
