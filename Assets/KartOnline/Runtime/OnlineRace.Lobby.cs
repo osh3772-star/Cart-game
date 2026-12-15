@@ -560,13 +560,13 @@ namespace KartUnity.Online
                     if (lobbyFocus == LocalSeatFocus(i, false))
                     {
                         localDriver[i] = ((localDriver[i] + step) % nd + nd) % nd;
-                        if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); }
+                        if (i == 0) GameSession.Driver = localDriver[i]; else GameSession.LocalSeatDriver[i] = localDriver[i]; GameSession.Save();
                         KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f);
                     }
                     else if (lobbyFocus == LocalSeatFocus(i, true))
                     {
                         localVehicle[i] = (localVehicle[i] + step + nv) % nv;
-                        if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); }
+                        if (i == 0) GameSession.Vehicle = localVehicle[i]; else GameSession.LocalSeatVehicle[i] = localVehicle[i]; GameSession.Save();
                         KartAudio.PlayUiSelect();
                     }
                     else if (lobbyFocus == LocalSeatFocus(i, 2))
@@ -577,7 +577,7 @@ namespace KartUnity.Online
                         for (int p = 0; p < presets.Length; p++) if (PaintInt(presets[p]) == curP) { cur = p; break; }
                         var c = presets[(cur + step + presets.Length) % presets.Length];
                         localPaint[i] = PaintInt(c);
-                        if (i == 0) { GameSession.Paint = c; GameSession.Save(); }
+                        if (i == 0) GameSession.Paint = c; else GameSession.LocalSeatPaint[i] = localPaint[i]; GameSession.Save();
                         KartAudio.PlayUiClick();
                     }
                 }
@@ -645,9 +645,9 @@ namespace KartUnity.Online
                 }
                 int nd = KartRoster.DriverNames.Length;
                 if (Stepper(new Rect(cx, y, cw, 32), KartRoster.DriverNames[localDriver[i]], out int dd))
-                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
+                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; if (i == 0) GameSession.Driver = localDriver[i]; else GameSession.LocalSeatDriver[i] = localDriver[i]; GameSession.Save(); KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
                 if (Stepper(new Rect(cx, y + 37, cw, 32), KartRoster.VehicleNames[localVehicle[i]], out int dv))
-                { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); }
+                { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; if (i == 0) GameSession.Vehicle = localVehicle[i]; else GameSession.LocalSeatVehicle[i] = localVehicle[i]; GameSession.Save(); KartAudio.PlayUiSelect(); }
                 if (lobbyFocus == LocalSeatFocus(i, false)) GameUi.Outline(new Rect(cx, y, cw, 32), GameUi.Cocoa, 2.6f, 10f);
                 if (lobbyFocus == LocalSeatFocus(i, true)) GameUi.Outline(new Rect(cx, y + 37, cw, 32), GameUi.Cocoa, 2.6f, 10f);
                 if (localVehicle[i] == 0)
@@ -664,7 +664,7 @@ namespace KartUnity.Online
                         if (GUI.Button(pr, GUIContent.none, GUIStyle.none))
                         {
                             localPaint[i] = rgb;
-                            if (i == 0) { GameSession.Paint = KartRoster.PaintPresets[p]; GameSession.Save(); }
+                            if (i == 0) GameSession.Paint = KartRoster.PaintPresets[p]; else GameSession.LocalSeatPaint[i] = localPaint[i]; GameSession.Save();
                             KartAudio.PlayUiClick();
                         }
                     }
