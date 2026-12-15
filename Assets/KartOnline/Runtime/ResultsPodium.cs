@@ -18,6 +18,8 @@ namespace KartUnity.Online
         readonly List<Entry> entries = new List<Entry>();
         bool visuals;
 
+        public bool HasPicture => visuals && picture != null;
+
         class Entry
         {
             public int rank; // 1, 2, 3
@@ -204,7 +206,6 @@ namespace KartUnity.Online
 
         public void Draw(Rect r, Texture2D scenery)
         {
-            if (!visuals || !picture) return;
             // Framed sunlit storybook window behind the 3D podium
             if (scenery)
                 GUI.DrawTexture(r, scenery, ScaleMode.ScaleAndCrop, false, 0, Color.white, Vector4.zero, new Vector4(18, 18, 14, 14));
@@ -220,6 +221,12 @@ namespace KartUnity.Online
             // Natural Catenary Curved Festival Bunting swags across podium ceremony sky!
             GameUi.DrawCatenaryBunting(new Vector2(r.x - 10f, r.y + 4f), new Vector2(r.center.x - 36f, r.y - 4f), 26f, 8, 16f, Time.unscaledTime, 0.92f);
             GameUi.DrawCatenaryBunting(new Vector2(r.center.x + 36f, r.y - 4f), new Vector2(r.xMax + 10f, r.y + 4f), 26f, 8, 16f, Time.unscaledTime + 1.1f, 0.92f);
+
+            if (!visuals || !picture)
+            {
+                GameUi.Outline(r, GameUi.Cocoa, 2.2f, 18f);
+                return;
+            }
 
             GUI.DrawTexture(r, picture, ScaleMode.ScaleToFit, true);
 

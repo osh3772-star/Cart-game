@@ -21,9 +21,14 @@ namespace KartUnity.Game
             set { PlayerPrefs.SetInt("kart.forestMist",value?1:0); PlayerPrefs.Save(); }
         }
         public static int Laps = 3;
+        public static bool FillWithCpu = true;   // online lobby: fill empty seats with CPU
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
         public static float ShakeStrength = 1f; // accessibility: 0..1 screen shake intensity
         public static bool ReduceFlash;         // accessibility: soften bright screen flashes
+        public static bool Keyboard2P;          // local lobby: arrow-key second player joined
+        public static readonly int[] LocalSeatDriver = { -1, -1, -1, -1 };   // local lobby seats (index 0 unused); -1 = unset
+        public static readonly int[] LocalSeatVehicle = { -1, -1, -1, -1 };
+        public static readonly int[] LocalSeatPaint = { -1, -1, -1, -1 };   // rgb int; -1 = unset
         const string Key = "kart.session.";
 
         public static void Load()
@@ -36,9 +41,19 @@ namespace KartUnity.Game
             Course = PlayerPrefs.GetString(Key + "course", "course01");
             if (CourseCatalog.Find(Course) == null) Course = CourseCatalog.Courses[0].id;
             Laps = Mathf.Clamp(PlayerPrefs.GetInt(Key + "laps", 3), 1, 9);
+            FillWithCpu = PlayerPrefs.GetInt(Key + "fillCpu", 1) != 0;
             CpuLevel = Mathf.Clamp(PlayerPrefs.GetInt(Key + "cpu", 1), 0, 2);
             ShakeStrength = Mathf.Clamp01(PlayerPrefs.GetFloat(Key + "shake", 1f));
             ReduceFlash = PlayerPrefs.GetInt(Key + "reduceFlash", 0) != 0;
+            Keyboard2P = PlayerPrefs.GetInt(Key + "kbd2p", 0) != 0;
+            for (int i = 0; i < 4; i++)
+            {
+                int d = PlayerPrefs.GetInt(Key + "seatDriver" + i, -1);
+                LocalSeatDriver[i] = d < 0 ? -1 : Mathf.Clamp(d, 0, KartRoster.DriverNames.Length - 1);
+                int v = PlayerPrefs.GetInt(Key + "seatVehicle" + i, -1);
+                LocalSeatVehicle[i] = v < 0 ? -1 : Mathf.Clamp(v, 0, KartRoster.VehicleNames.Length - 1);
+                LocalSeatPaint[i] = PlayerPrefs.GetInt(Key + "seatPaint" + i, -1);
+            }
         }
 
         public static void Save()
@@ -49,9 +64,17 @@ namespace KartUnity.Game
             PlayerPrefs.SetInt(Key + "paint", Paint.r << 16 | Paint.g << 8 | Paint.b);
             PlayerPrefs.SetString(Key + "course", Course);
             PlayerPrefs.SetInt(Key + "laps", Laps);
+            PlayerPrefs.SetInt(Key + "fillCpu", FillWithCpu ? 1 : 0);
             PlayerPrefs.SetInt(Key + "cpu", CpuLevel);
             PlayerPrefs.SetFloat(Key + "shake", ShakeStrength);
             PlayerPrefs.SetInt(Key + "reduceFlash", ReduceFlash ? 1 : 0);
+            PlayerPrefs.SetInt(Key + "kbd2p", Keyboard2P ? 1 : 0);
+            for (int i = 0; i < 4; i++)
+            {
+                PlayerPrefs.SetInt(Key + "seatDriver" + i, LocalSeatDriver[i]);
+                PlayerPrefs.SetInt(Key + "seatVehicle" + i, LocalSeatVehicle[i]);
+                PlayerPrefs.SetInt(Key + "seatPaint" + i, LocalSeatPaint[i]);
+            }
             PlayerPrefs.Save();
         }
 

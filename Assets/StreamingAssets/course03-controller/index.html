@@ -97,9 +97,11 @@ function buzz(pattern) {
   try { navigator.vibrate(pattern); } catch { /* Optional on mobile browsers. */ }
 }
 const $ = id => document.getElementById(id);
-const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false };
+const held = { accel: false, brake: false, drift: false, item: false, lookback: false, left: false, right: false, center: false };
 let tiltAngle = 0, tiltZero = 0, tiltOk = false, invert = localStorage.getItem('c03.invert') === '1';
-let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', reserveName = '', itemCharges = 0, status = [false, 'connecting'];
+let drag = null, dragSteer = 0, ws = null, slot = 0, seq = 0, itemReady = false, itemName = '', reserveName = '', itemCharges = 0, status = [false, 'connecting'], resetPulse = false;
+let seatToken = '';
+try { seatToken = localStorage.getItem('c03.seat') || ''; } catch (e) { seatToken = ''; }
 $('invert').classList.toggle('on', invert);
 
 function bindHold(id, key, onPress) {
@@ -124,7 +126,7 @@ function bindHold(id, key, onPress) {
 const releases = [];
 bindHold('accel', 'accel'); bindHold('brake', 'brake'); bindHold('drift', 'drift');
 bindHold('item', 'item'); bindHold('lookback', 'lookback'); bindHold('left', 'left'); bindHold('right', 'right');
-bindHold('center', 'center', () => { tiltZero = tiltAngle; dragSteer = 0; });
+bindHold('center', 'center', () => { tiltZero = tiltAngle; dragSteer = 0; resetPulse = true; });   // the centre button also sends the one-shot respawn ("reset") input
 $('invert').addEventListener('click', () => { invert = !invert; localStorage.setItem('c03.invert', invert ? '1' : '0'); $('invert').classList.toggle('on', invert); });
 
 // Tilt: the wheel angle is the roll of the screen about its own normal, from the gravity direction.
@@ -255,11 +257,11 @@ function steer() {
 
 function connect() {
   setStatus(false, 'connecting');
-  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-  ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'controller', ui: 'course03-v2' }));
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' + (seatToken ? '?seat=' + encodeURIComponent(seatToken) : ''));
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'controller', ui: 'course03-v2', seat: seatToken }));
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'welcome') { slot = m.slot; setStatus(true, 'connected', slot); sendInput(); }
+    if (m.type === 'welcome') { slot = m.slot; if (m.seat) { seatToken = m.seat; try { localStorage.setItem('c03.seat', m.seat); } catch (e) { } } setStatus(true, 'connected', slot); resetPulse = false; /* drop taps made while disconnected */ sendInput(); }
     if (m.type === 'pulse') {
       const ms = Math.min(75, Math.max(0, m.ms | 0));
       if (ms && !suspended && !document.hidden) buzz(m.echo ? [ms, 32, Math.ceil(ms * .62)] : ms);
@@ -286,7 +288,7 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { slot = 0; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
+  ws.onclose = () => { slot = 0; resetPulse = false; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
   ws.onerror = () => ws.close();
 }
 function setStatus(on, key, n) { status = [on, key, n]; $('dot').classList.toggle('on', on); $('status').textContent = Pad.t(key, n); }
@@ -315,9 +317,10 @@ function sendInput(s = steer(), cancel = false) {
   if ((!cancel && (suspended || document.hidden)) || !ws || ws.readyState !== 1 || !slot || releasing) return;
   ws.send(JSON.stringify({ type: 'input', cancel, steer: +s.toFixed(3), digital: held.left !== held.right,
     throttle: held.brake ? -1 : held.accel ? 1 : 0,
-    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback,
+    accel: held.accel, brake: held.brake, drift: held.drift, item: held.item, lookback: held.lookback, reset: resetPulse,
     shk: shake.id, shkG: +shake.peak.toFixed(2), shkX: +shake.x.toFixed(2), shkY: +shake.y.toFixed(2), flick: flicks, flickX: +flickX.toFixed(2),
     seq: ++seq }));
+  resetPulse = false;   // respawn is an edge (like the keyboard R key), not a held level
 }
 
 let releasing = false;

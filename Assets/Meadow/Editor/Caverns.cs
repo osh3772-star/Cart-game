@@ -9,8 +9,10 @@ namespace KartUnity.Meadow
     static class MineralSeam
     {
         internal static readonly int[] Lifts={36,61,369,476};
-        internal static readonly int[] Sites={-19,43,-59,78,-90,-117,-141,154,184,-197,
-            224,-232,251,-270,-307,324,346,364,-378,412,-434,451,-470,504};
+        internal static readonly int[] Sites={-19,-31,43,-59,78,-90,103,-117,129,-141,
+            154,-169,184,-197,-211,224,-232,251,-270,288,
+            -307,324,346,364,-378,-395,412,-434,451,-470,
+            -487,504};
         internal static bool Amethyst(int station)=>Abs(station)%5<2;
     }
 

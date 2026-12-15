@@ -13,7 +13,7 @@ namespace KartUnity.Courses
         void ResetHandling()
         {
             ResetFeedback();
-            keyAge = keyDirection = reverseDelay = spinAngle = spinDurationHit = 0;
+            keyAge = keyDirection = reverseDelay = spinAngle = spinDurationHit = spinFrom = spinTarget = 0;
             waitingToUse = driftWasHeld = itemWasHeld = false;
         }
 
@@ -49,7 +49,9 @@ namespace KartUnity.Courses
         // button cannot consume more charges, nor carry over to the next box.
         void AdvanceItem(bool pressed, float dt)
         {
-            if (frozen) waitingToUse = false;
+            // A stall (respawn/start) eats the press like a freeze: consuming Dash/Rocket here would
+            // kick Speed through the stall and void its penalty.
+            if (frozen || Stalled) waitingToUse = false;
             else if (pressed)
             {
                 if (!Rolling) UseItem();
@@ -103,6 +105,7 @@ namespace KartUnity.Courses
             if (Boosting && (!Clouded || Rocket)) { target = cap; accel = 16f; }
             if (Clouded && Speed > cap) accel = Max(accel, 14f);
             if (Spinning) { target = 0; accel = 14f; }
+            if (Stalled) { target = 0; accel = Mathf.Max(accel, 14f); }   // a boost already active must not override the stall target either
             Speed = MoveTowards(Speed, target, accel * dt);
             return Speed;
         }
@@ -112,7 +115,16 @@ namespace KartUnity.Courses
         void StepSpin(float dt)
         {
             spinRemaining = Max(0f, spinRemaining - dt);
-            if (spinRemaining < .00001f) { spinRemaining = spinAngle = 0; return; }
+            if (spinRemaining < .00001f) { spinRemaining = spinAngle = spinDurationHit = spinFrom = spinTarget = 0; return; }
+            if (spinDurationHit <= .00001f)
+            {
+                // Adopted spin (takeover sets only spinRemaining): aim at the next whole turns
+                // from the displayed angle so the finish still lands on an integral rotation.
+                spinDurationHit = spinRemaining;
+                spinFrom = spinAngle;
+                spinTarget = Round((spinFrom + 720f * spinRemaining) / 360f) * 360f;
+                if (spinTarget <= spinFrom) spinTarget += 360f;
+            }
             float t = 1 - spinRemaining / spinDurationHit;
             spinAngle = Lerp(spinFrom, spinTarget, t * (1 + t * (1 - t)));
         }

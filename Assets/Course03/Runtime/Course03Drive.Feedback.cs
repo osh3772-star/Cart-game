@@ -16,6 +16,8 @@ namespace KartUnity.Courses
         int activePad;
         bool runningMotor;
         bool roughLast, brakingLast;
+        float throttleNow;
+        bool prevAirborne, prevWet;
         float wallUntil, roughUntil, contactAt, brakeUntil, debris;
         float bumpRoll, bumpLift;
         KartImpact lastImpact;
@@ -42,6 +44,8 @@ namespace KartUnity.Courses
             accents.Hide();
             wallUntil = roughUntil = brakeUntil = debris = bumpRoll = bumpLift = 0;
             roughLast = brakingLast = false;
+            throttleNow = 0;
+            prevAirborne = prevWet = false;
             Posture = default;
             lastImpact = default;
             VisualYaw = 0;
@@ -54,6 +58,7 @@ namespace KartUnity.Courses
 
         void SelectDevice(KartSlotInput input)
         {
+            throttleNow = input.throttle;
             if (!FeedbackEnabled) { StopRumble(); activePad = 0; return; }
             if (!input.Active || activePad == input.gamepad) return;
             StopRumble();
@@ -69,6 +74,7 @@ namespace KartUnity.Courses
 
         void UpdateRumble()
         {
+            ApplyTrickPoseToBody();
             if (!FeedbackEnabled) { StopRumble(); return; }
             var amplitude = haptics.Sample(Time.unscaledDeltaTime);
             if (activePad == 0 || (!runningMotor && amplitude == Vector2.zero)) return;
@@ -160,11 +166,33 @@ namespace KartUnity.Courses
             KartImpactFx.Tyres(transform, gravel ? new Color(.87f,.75f,.52f) : new Color(.85f,.88f,.92f), 1, stepVelocity);
         }
 
+        // Per-step entry from DrawTravel (ApplyVisuals runs every Drive step): the
+        // fence clamp in Drive has already applied, so a kart pinned at the lateral
+        // limit while still moving outward is the rail contact Rail() expects. Its
+        // own approach/wall/airborne guards filter the rest.
+        void StepFeedback(float steer, float dt)
+        {
+            if (!course) return;
+            float maxOffset = course.HasLedges ? course.HalfWidth(Distance) - .85f
+                : course.Fenced(Distance) ? FencedLimit : OffRoadLimit;
+            if (Abs(Lateral) >= maxOffset - .0001f)
+            {
+                Vector3 right = Vector3.Cross(Vector3.up, course.Forward(Distance)).normalized;
+                if (Vector3.Dot(stepVelocity, right) * Sign(Lateral) > 0f) Rail(Lateral, right);
+            }
+            float asphalt = course.HasFork ? course.HalfWidth(Distance) - .6f : 5.4f;
+            float throttle = frozen || Spinning || stallRemaining > 0f ? 0f : throttleNow;
+            DriveFeedback(throttle, Abs(Lateral) > asphalt, prevAirborne, prevWet, dt);
+            prevAirborne = Airborne;
+            prevWet = Submerged;
+            React(steer, dt);
+        }
+
         void React(float steer, float dt)
         {
             accents.Show(transform, Impact);
             reactions?.Step(new KartReactions.Frame {
-                motion = Posture, speed = Speed, steer = steer, boosting = Boosting, drifting = Drifting,
+                motion = Posture, speed = Speed, steer = steer, boosting = Boosting, drifting = Drifting, driftTier = DriftTier,
                 gliding = Gliding, wet = Submerged, trick = TrickKind != 0, landing = landPlay >= 0, impact = Impact
             }, dt);
         }

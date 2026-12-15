@@ -10,7 +10,7 @@ namespace KartUnity.Game
 {
     // Studio-Grade Pastel Watercolor Front-End Shell (3-Tier Console Architecture):
     //  1) Full-Bleed Living Title Diorama: Catenary curved pastel bunting, Nano Banana title logo emblem,
-    //     4-kart live 3D parade with alternating hops, circular toy utility icons, and pulsing butter-gold jelly CTA.
+    //     Christmas illustration cast (no 3D parade meshes), circular toy utility icons, and pulsing butter-gold jelly CTA.
     //  2) Console-Style Mode Select Hub: Sunlit crossfading course world + 3 Monumental Pastel Mode Bento Cards
     //     (싱글 레이스 / 로컬 멀티 / 온라인 멀티) + 3 aligned Secondary Dock Cards (★ 종합 도감 / 조작법 / 사운드·설정)
     //     + live Player Loadout & Record Pill, with full Mouse, Keyboard & Gamepad navigation.
@@ -59,9 +59,15 @@ namespace KartUnity.Game
         // Title & Hub scenery crossfade & floating motes
         float titleEnteredAt, hubEnteredAt;
         int hubFocus; // 0=싱글, 1=로컬 멀티, 2=온라인, 3=종합 도감, 4=조작법, 5=사운드·설정
+        float hubStickX, hubStickY;   // previous gamepad stick axes, for edge-triggered menu moves
+        bool hubStickHold, hubModalWasOpen;   // after a modal closes, ignore stick edges until the stick recenters
         int titleSceneIdx, titlePrevIdx = -1;
         float titleSceneTimer;
         Texture2D titleBgCur, titleBgPrev;
+        Texture2D titleXmas;
+        bool titleXmasAttempted;
+        Texture2D titleXmasFull;
+        bool titleXmasFullAttempted;
         readonly float[] moteSeed = new float[24];
 
         // Garage tabs, modals, Encyclopedia 4-tab state, hover comparison & cached course thumbnails
@@ -70,6 +76,7 @@ namespace KartUnity.Game
         int guideTab; // 0 = 아이템, 1 = 캐릭터, 2 = 탈것, 3 = 코스 맵
         int guideDriver, guideVehicle, guideCourse;
         int activeEmoteIdx = -1;
+        int guideEmote;   // keyboard-selected emote preview in the encyclopedia driver tab
         float activeEmoteAt = -99f;
         string toastText;
         float toastUntil = -99f;
@@ -91,29 +98,51 @@ namespace KartUnity.Game
         static readonly string[] DriverRecommendedVehiclesKo = { "기본 카트 · 베리 멜로", "시트러스 코멧 · 기본 카트", "달빛 글라이더 · 볼트 핀", "허니 번 · 푸딩 왜건", "캐럿 픽업 · 푸딩 왜건" };
         static readonly string[] DriverRecommendedVehiclesJa = { "ベーシックカート · ベリーメロウ", "シトラスコメット · ベーシックカート", "ムーンライトグライダー · ボルトフィン", "ハニーバン · プリンワゴン", "キャロットピックアップ · プリンワゴン" };
         static string[] DriverRecommendedVehicles => GameLoc.IsJa ? DriverRecommendedVehiclesJa : DriverRecommendedVehiclesKo;
-        static readonly string[] DriverBios =
+        static readonly string[] DriverBiosKo =
         {
-            GameLoc.T("부드럽고 안정적인 주행 감각을 지닌 밸런스 드라이버예요.\n처음 달리는 코스에서도 실수가 적고, 어떤 탈것과도 잘 어울려요.", "滑らかで安定した走りを持つバランスドライバーです。\n初めてのコースでもミスが少なく、どのマシンとも相性抜群です。"),
-            GameLoc.T("균형 잡힌 조향 감각에 더 빠른 최고 속도를 더한 올라운더예요.\n직선 추월과 안정적인 코너링을 동시에 노리는 분께 추천해요.", "バランスの取れたハンドリングに高い最高速を備えたオールラウンダーです。\n直線での追い抜きと安定したコーナリングを両立したい方におすすめです。"),
-            GameLoc.T("폭발적인 최고 속도와 과감한 주행이 매력적인 스피드형이에요.\n드리프트 제어가 까다로운 대신 숙달하면 최속 기록을 낼 수 있어요.", "爆発的な最高速とアグレッシブな走りが魅力のスピードタイプです。\nドリフト制御はシビアですが、極めれば最速タイムを狙えます。"),
-            GameLoc.T("압도적인 가속력과 예리한 코너링을 자랑하는 테크니션이에요.\n아이템에 맞아도 빠르게 회복하고 급커브 코스에서 특히 강해요.", "圧倒的な加速力と鋭いコーナリングを誇るテクニシャンです。\nアイテムを受けても素早く復帰でき、急カーブのコースで特に強いです。"),
-            GameLoc.T("든든한 무게감과 최상급 드리프트 그립을 갖춘 파워형 드라이버예요.\n몸싸움에 강하고 거친 코너에서도 흔들림 없이 안정적으로 달려요.", "頼もしい重さとトップクラスのドリフトグリップを備えたパワータイプです。\nぶつかり合いに強く、荒れたコーナーでも安定して走れます。")
+            "부드럽고 안정적인 주행 감각을 지닌 밸런스 드라이버예요.\n처음 달리는 코스에서도 실수가 적고, 어떤 탈것과도 잘 어울려요.",
+            "균형 잡힌 조향 감각에 더 빠른 최고 속도를 더한 올라운더예요.\n직선 추월과 안정적인 코너링을 동시에 노리는 분께 추천해요.",
+            "폭발적인 최고 속도와 과감한 주행이 매력적인 스피드형이에요.\n드리프트 제어가 까다로운 대신 숙달하면 최속 기록을 낼 수 있어요.",
+            "압도적인 가속력과 예리한 코너링을 자랑하는 테크니션이에요.\n아이템에 맞아도 빠르게 회복하고 급커브 코스에서 특히 강해요.",
+            "든든한 무게감과 최상급 드리프트 그립을 갖춘 파워형 드라이버예요.\n몸싸움에 강하고 거친 코너에서도 흔들림 없이 안정적으로 달려요.",
         };
+        static readonly string[] DriverBiosJa =
+        {
+            "滑らかで安定した走りを持つバランスドライバーです。\n初めてのコースでもミスが少なく、どのマシンとも相性抜群です。",
+            "バランスの取れたハンドリングに高い最高速を備えたオールラウンダーです。\n直線での追い抜きと安定したコーナリングを両立したい方におすすめです。",
+            "爆発的な最高速とアグレッシブな走りが魅力のスピードタイプです。\nドリフト制御はシビアですが、極めれば最速タイムを狙えます。",
+            "圧倒的な加速力と鋭いコーナリングを誇るテクニシャンです。\nアイテムを受けても素早く復帰でき、急カーブのコースで特に強いです。",
+            "頼もしい重さとトップクラスのドリフトグリップを備えたパワータイプです。\nぶつかり合いに強く、荒れたコーナーでも安定して走れます。",
+        };
+        static string[] DriverBios => GameLoc.IsJa ? DriverBiosJa : DriverBiosKo;
         static readonly string[] VehicleTagsKo = { "색상 8종", "최고속+", "가속 · 그립", "예리한 조향", "초반 가속+", "충돌 강함", "최고속 특화", "안정 드리프트", "호버 주행" };
         static readonly string[] VehicleTagsJa = { "カラー8種", "最高速+", "加速 · グリップ", "鋭い操舵", "初速+", "接触に強い", "最高速特化", "安定ドリフト", "ホバー走行" };
         static string[] VehicleTags => GameLoc.IsJa ? VehicleTagsJa : VehicleTagsKo;
-        static readonly string[] VehicleBios =
+        static readonly string[] VehicleBiosKo =
         {
-            GameLoc.T("군더더기 없이 균형 잡힌 스탠다드 카트예요.\n8가지 파스텔 차체 색상을 자유롭게 칠해 나만의 카트로 꾸며요.", "無駄のないバランスの取れたスタンダードカートです。\n8種類のパステルカラーで自由にペイントできます。"),
-            GameLoc.T("유선형 노즈로 바람을 가르는 고속 카트예요.\n초반 가속은 살짝 느긋하지만 긴 직선 주로에서 시원하게 뻗어요.", "流線型のノーズで風を切る高速カートです。\n初速はやや穏やかですが、長い直線で爽快に伸びます。"),
-            GameLoc.T("탄력 있는 가속과 안정적인 드리프트 그립이 조화로운 카트예요.\n코너 탈출이 매끄러워 누구나 편안하게 다룰 수 있어요.", "弾むような加速と安定したドリフトグリップが調和したカートです。\nコーナー脱出が滑らかで誰でも扱いやすいです。"),
-            GameLoc.T("날렵하게 코너 안쪽을 파고드는 경량 스포츠 바이크예요.\n몸싸움에는 주의해야 하지만 민첩한 핸들링이 일품이에요.", "鋭くインコースを攻める軽量スポーツバイクです。\n接触には注意が必要ですが、軽快なハンドリングが魅力です。"),
-            GameLoc.T("귀여운 외형에 놀라운 초반 가속력을 숨긴 초경량 스쿠터예요.\n정지나 감속 후에도 순식간에 최고 속도로 복귀해요.", "可愛い見た目と驚きの初速を秘めた超軽量スクーターです。\n減速後でも一瞬で最高速まで復帰します。"),
-            GameLoc.T("묵직한 차체로 카트 충돌에서 밀리지 않는 튼튼한 픽업트럭이에요.\n드리프트 그립이 높아 거친 구간에서도 든든하게 달려요.", "重厚なボディで接触に負けないタフなピックアップトラックです。\nドリフトグリップが高く、悪路でも力強く走れます。"),
-            GameLoc.T("모든 탈것 중 가장 높은 최고 속도를 자랑하는 롱노즈 카트예요.\n직선 주로와 활공 구간이 긴 코스에서 진가를 발휘해요.", "全マシン中トップの最高速を誇るロングノーズカートです。\n直線や滑空区間が長いコースで真価を発揮します。"),
-            GameLoc.T("포근한 주행감과 묵직한 안정감, 부드러운 드리프트 그립을\n고루 갖춘 왜건이에요. 기복 없는 안정 주행에 딱 맞아요.", "心地よい乗り心地と安定感、滑らかなドリフトグリップを\n兼ね備えたワゴンです。安定した走りにぴったりです。"),
-            GameLoc.T("별빛을 흩뿌리며 지면 위를 미끄러지듯 떠다니는 신비로운 호버 UFO예요.\n빠른 가속과 경쾌한 코너링으로 어떤 코스든 화려하게 누벼요.", "星屑をまきながら滑るように浮かぶ不思議なホバーUFOです。\n素早い加速と軽快なコーナリングでどんなコースも華麗に駆け抜けます。")
+            "군더더기 없이 균형 잡힌 스탠다드 카트예요.\n8가지 파스텔 차체 색상을 자유롭게 칠해 나만의 카트로 꾸며요.",
+            "유선형 노즈로 바람을 가르는 고속 카트예요.\n초반 가속은 살짝 느긋하지만 긴 직선 주로에서 시원하게 뻗어요.",
+            "탄력 있는 가속과 안정적인 드리프트 그립이 조화로운 카트예요.\n코너 탈출이 매끄러워 누구나 편안하게 다룰 수 있어요.",
+            "날렵하게 코너 안쪽을 파고드는 경량 스포츠 바이크예요.\n몸싸움에는 주의해야 하지만 민첩한 핸들링이 일품이에요.",
+            "귀여운 외형에 놀라운 초반 가속력을 숨긴 초경량 스쿠터예요.\n정지나 감속 후에도 순식간에 최고 속도로 복귀해요.",
+            "묵직한 차체로 카트 충돌에서 밀리지 않는 튼튼한 픽업트럭이에요.\n드리프트 그립이 높아 거친 구간에서도 든든하게 달려요.",
+            "모든 탈것 중 가장 높은 최고 속도를 자랑하는 롱노즈 카트예요.\n직선 주로와 활공 구간이 긴 코스에서 진가를 발휘해요.",
+            "포근한 주행감과 묵직한 안정감, 부드러운 드리프트 그립을\n고루 갖춘 왜건이에요. 기복 없는 안정 주행에 딱 맞아요.",
+            "별빛을 흩뿌리며 지면 위를 미끄러지듯 떠다니는 신비로운 호버 UFO예요.\n빠른 가속과 경쾌한 코너링으로 어떤 코스든 화려하게 누벼요.",
         };
+        static readonly string[] VehicleBiosJa =
+        {
+            "無駄のないバランスの取れたスタンダードカートです。\n8種類のパステルカラーで自由にペイントできます。",
+            "流線型のノーズで風を切る高速カートです。\n初速はやや穏やかですが、長い直線で爽快に伸びます。",
+            "弾むような加速と安定したドリフトグリップが調和したカートです。\nコーナー脱出が滑らかで誰でも扱いやすいです。",
+            "鋭くインコースを攻める軽量スポーツバイクです。\n接触には注意が必要ですが、軽快なハンドリングが魅力です。",
+            "可愛い見た目と驚きの初速を秘めた超軽量スクーターです。\n減速後でも一瞬で最高速まで復帰します。",
+            "重厚なボディで接触に負けないタフなピックアップトラックです。\nドリフトグリップが高く、悪路でも力強く走れます。",
+            "全マシン中トップの最高速を誇るロングノーズカートです。\n直線や滑空区間が長いコースで真価を発揮します。",
+            "心地よい乗り心地と安定感、滑らかなドリフトグリップを\n兼ね備えたワゴンです。安定した走りにぴったりです。",
+            "星屑をまきながら滑るように浮かぶ不思議なホバーUFOです。\n素早い加速と軽快なコーナリングでどんなコースも華麗に駆け抜けます。",
+        };
+        static string[] VehicleBios => GameLoc.IsJa ? VehicleBiosJa : VehicleBiosKo;
         static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "start", "item" };
         static string CpuName(int i) => i == 0 ? GameLoc.T("쉬움", "かんたん") : i == 1 ? GameLoc.T("보통", "ふつう") : GameLoc.T("어려움", "むずかしい");
         static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join", "-kart-online-menu" };
@@ -278,7 +307,9 @@ namespace KartUnity.Game
                 }
             shadow.Apply();
 
-            BuildTitleParade();
+            // Title parade meshes are no longer built or drawn (user correction 2026-12-15):
+            // the Christmas illustration is the title background now. BuildTitleParade() is kept
+            // unused; the garage preview rig (Spawn/stage/studio) is unaffected.
             Spawn();
             SyncTargetBarsImmediate();
             LoadTitleBackdrop(0);
@@ -311,6 +342,14 @@ namespace KartUnity.Game
                 if (!rig) continue;
                 rig.transform.localPosition = new Vector3(xs[i], 0f, zs[i]);
                 rig.transform.localRotation = Quaternion.Euler(0f, yaws[i], 0f);
+                if (i == 0)
+                {
+                    // D1-VARIANT hero: lead kart close-up in the lower-left foreground,
+                    // ~2.3x scale (plus camera proximity) with a -14deg diagonal drift lean.
+                    rig.transform.localScale = Vector3.one * 2.3f;
+                    rig.transform.localPosition = new Vector3(-2.85f, -0.60f, 1.25f);
+                    rig.transform.localRotation = Quaternion.Euler(0f, 36f, -14f);
+                }
                 rig.SetBodyColor(ParadePaints[i]);
                 paradeRigs[i] = rig;
                 paradeRestPos[i] = rig.transform.localPosition;
@@ -468,13 +507,90 @@ namespace KartUnity.Game
             {
                 if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { guideTab = (guideTab + 3) % 4; KartAudio.PlayUiClick(); return true; }
                 if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) { guideTab = (guideTab + 1) % 4; KartAudio.PlayUiClick(); return true; }
-                int step = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) ? 1 : 0)
-                         - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) ? 1 : 0);
+                int step = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.JoystickButton14) ? 1 : 0)
+                         - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.JoystickButton13) ? 1 : 0);
                 if (step != 0)
                 {
                     if (guideTab == 1) { int dc = KartRoster.DriverNames.Length; guideDriver = (guideDriver + step + dc) % dc; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(guideDriver, "idle", 1, 0.35f); }
                     else if (guideTab == 2) { guideVehicle = (guideVehicle + step + KartRoster.VehicleNames.Length) % KartRoster.VehicleNames.Length; KartAudio.PlayUiSelect(); }
                     else if (guideTab == 3) { guideCourse = (guideCourse + step + CourseCatalog.Courses.Length) % CourseCatalog.Courses.Length; KartAudio.PlayUiSelect(); }
+                    return true;
+                }
+                // Forest mist (course10 only, drawn on the course dossier): F or pad Start toggles it.
+                if (guideTab == 3 && guideCourse >= 0 && guideCourse < CourseCatalog.Courses.Length && CourseCatalog.Courses[guideCourse].id == "course10"
+                    && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
+                { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); return true; }
+                // Keyboard/gamepad actions for the mouse-only buttons: Enter/JB0 runs the primary
+                // button (equip / go to garage / run now), Space/JB3 the secondary (emote voice preview,
+                // paint cycle, select course), up/down picks the emote to preview, V/JB2 the win voice.
+                bool primary = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0);
+                bool secondary = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton3);
+                if (guideTab == 1 && (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)))
+                {
+                    int es = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) ? -1 : 1;
+                    guideEmote = (guideEmote + es + LobbyEmotes.Keys) % LobbyEmotes.Keys;
+                    KartAudio.PlayUiSelect();
+                    return true;
+                }
+                if (primary)
+                {
+                    if (guideTab == 1)
+                    {
+                        int d = Mathf.Clamp(guideDriver, 0, KartRoster.DriverNames.Length - 1);
+                        if (GameSession.Driver == d) EnterGarageWithMode(GameSession.Mode, 0);
+                        else { Choose(d, GameSession.Vehicle); ShowToast(GameLoc.T($"★  {KartRoster.DriverNames[d]} 선택 완료!", $"★  {KartRoster.DriverNames[d]} を選択しました！")); }
+                    }
+                    else if (guideTab == 2)
+                    {
+                        int v = Mathf.Clamp(guideVehicle, 0, KartRoster.VehicleNames.Length - 1);
+                        if (GameSession.Vehicle == v) EnterGarageWithMode(GameSession.Mode, 0);
+                        else { Choose(GameSession.Driver, v); ShowToast(GameLoc.T($"★  {KartRoster.VehicleNames[v]} 장착 완료!", $"★  {KartRoster.VehicleNames[v]} を装備しました！")); }
+                    }
+                    else if (guideTab == 3)
+                    {
+                        var course = CourseCatalog.Courses[Mathf.Clamp(guideCourse, 0, CourseCatalog.Courses.Length - 1)];
+                        GameSession.Course = course.id; GameSession.Save(); StartRace();
+                    }
+                    return true;
+                }
+                if (guideTab == 1 && (Input.GetKeyDown(KeyCode.V) || Input.GetKeyDown(KeyCode.JoystickButton2)))
+                {
+                    int d = Mathf.Clamp(guideDriver, 0, KartRoster.DriverNames.Length - 1);
+                    KartAudio.PlayDriverVoice(d, "win", 1, 0.2f); KartAudio.PlayUiClick();
+                    return true;
+                }
+                if (secondary)
+                {
+                    if (guideTab == 1)
+                    {
+                        int d = Mathf.Clamp(guideDriver, 0, KartRoster.DriverNames.Length - 1);
+                        guideEmote = Mathf.Clamp(guideEmote, 0, LobbyEmotes.Keys - 1);
+                        activeEmoteIdx = guideEmote; activeEmoteAt = Time.unscaledTime;
+                        KartAudio.PlayUiClick();
+                        KartAudio.PlayDriverVoice(d, EmoteVoiceTags[guideEmote % EmoteVoiceTags.Length], 1, 0.25f);
+                    }
+                    else if (guideTab == 2)
+                    {
+                        int v = Mathf.Clamp(guideVehicle, 0, KartRoster.VehicleNames.Length - 1);
+                        if (v == 0)
+                        {
+                            var presets = KartRoster.PaintPresets;
+                            int cur = 0;
+                            for (int i = 0; i < presets.Length; i++)
+                                if (presets[i].r == GameSession.Paint.r && presets[i].g == GameSession.Paint.g && presets[i].b == GameSession.Paint.b) { cur = i; break; }
+                            var c = presets[(cur + 1) % presets.Length];
+                            GameSession.Paint = c; GameSession.Save();
+                            if (preview) preview.SetBodyColor(c);
+                            KartAudio.PlayUiClick();
+                        }
+                    }
+                    else if (guideTab == 3)
+                    {
+                        var course = CourseCatalog.Courses[Mathf.Clamp(guideCourse, 0, CourseCatalog.Courses.Length - 1)];
+                        GameSession.Course = course.id; coursePopAt = Time.unscaledTime; GameSession.Save();
+                        KartAudio.PlayUiSelect();
+                        ShowToast(GameLoc.T($"★  {course.DisplayName} 코스 선택 완료!", $"★  {course.DisplayName} を選択しました！"));
+                    }
                     return true;
                 }
             }
@@ -530,9 +646,38 @@ namespace KartUnity.Game
             {
                 bool anyConfirm = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
                     || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7);
-                if (anyConfirm || (Input.anyKeyDown && !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1) && !Input.GetMouseButtonDown(2)))
+                // The hint promises any key OR click: a click advances too, except on the
+                // title screen's own buttons (course pill, tray icons, start CTA), which keep theirs.
+                bool clickAdvance = Input.GetMouseButtonDown(0) && TitleClickAdvance();
+                if (anyConfirm || clickAdvance || (Input.anyKeyDown && !Input.GetMouseButtonDown(0) && !Input.GetMouseButtonDown(1) && !Input.GetMouseButtonDown(2)))
                     EnterHub();
             }
+        }
+
+        // True when this frame's left click landed outside every clickable rect on the title
+        // screen (mouse position converted into the 1280x720 GUI space the buttons are drawn in).
+        bool TitleClickAdvance()
+        {
+            float scale = Mathf.Min(Screen.width / W, Screen.height / H);
+            if (scale <= 0f) return false;
+            float gx = (Input.mousePosition.x - (Screen.width - W * scale) * .5f) / scale;
+            float gy = H - (Input.mousePosition.y - (Screen.height - H * scale) * .5f) / scale;
+            var p = new Vector2(gx, gy);
+            Rect[] ownButtons =
+            {
+                new Rect(22, 42, 248, 42),
+                new Rect(W - 282, 34, 52, 52), new Rect(W - 214, 34, 52, 52),
+                new Rect(W - 146, 34, 52, 52), new Rect(W - 78, 34, 52, 52),
+                new Rect(W * .5f - 180, H - 155, 360, 76)
+            };
+            foreach (var r in ownButtons) if (r.Contains(p)) return false;
+            return true;
+        }
+
+        void PrimeHubStick()
+        {
+            hubStickX = Input.GetAxisRaw("Horizontal");
+            hubStickY = Input.GetAxisRaw("Vertical");
         }
 
         void UpdateHub(float dt)
@@ -540,16 +685,29 @@ namespace KartUnity.Game
             titleSceneTimer += dt;
             if (titleSceneTimer >= 7.5f) LoadTitleBackdrop(titleSceneIdx + 1);
 
-            if (HandleCommonModalKeys()) return;
-            if (ModalOpen) return;
+            if (HandleCommonModalKeys()) { hubStickHold = true; PrimeHubStick(); hubModalWasOpen = ModalOpen; return; }
+            if (ModalOpen) { PrimeHubStick(); hubModalWasOpen = true; return; }
+            if (hubModalWasOpen) { hubStickHold = true; hubModalWasOpen = false; }
 
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) { ReturnToTitle(); return; }
 
             int row = hubFocus / 3, col = hubFocus % 3;
+            // Gamepad: dpad buttons 13/14 (left/right) and 11/12 (up/down) under the legacy input
+            // manager, plus left-stick flicks (edge-triggered against the previous frame's axes).
+            // A modal that closed while the stick was tilted primes the previous axes and holds
+            // stick edges off until the stick recenters, so the held tilt cannot jump hub focus.
+            float stickX = Input.GetAxisRaw("Horizontal"), stickY = Input.GetAxisRaw("Vertical");
+            if (hubStickHold && Mathf.Abs(stickX) <= .6f && Mathf.Abs(stickY) <= .6f) hubStickHold = false;
+            bool stickLive = !hubStickHold;
+            bool padLeft = Input.GetKeyDown(KeyCode.JoystickButton13) || (stickLive && stickX < -.6f && hubStickX >= -.6f);
+            bool padRight = Input.GetKeyDown(KeyCode.JoystickButton14) || (stickLive && stickX > .6f && hubStickX <= .6f);
+            bool padVertical = Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)
+                || (stickLive && Mathf.Abs(stickY) > .6f && Mathf.Abs(hubStickY) <= .6f);
+            hubStickX = stickX; hubStickY = stickY;
             bool moved = false;
-            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) { col = (col + 2) % 3; moved = true; }
-            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) { col = (col + 1) % 3; moved = true; }
-            if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
+            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) || padLeft) { col = (col + 2) % 3; moved = true; }
+            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) || padRight) { col = (col + 1) % 3; moved = true; }
+            if (padVertical || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S))
             { row = 1 - row; moved = true; }
             if (moved) { hubFocus = row * 3 + col; KartAudio.PlayUiClick(); }
 
@@ -573,28 +731,84 @@ namespace KartUnity.Game
             }
         }
 
+        void CycleCourse(int step)
+        {
+            var entries = CourseCatalog.Courses;
+            int current = System.Array.FindIndex(entries, c => c.id == GameSession.Course);
+            GameSession.Course = entries[(current + step + entries.Length) % entries.Length].id;
+            coursePopAt = Time.unscaledTime;
+            GameSession.Save();
+            KartAudio.PlayUiSelect();
+        }
+
         void UpdateGarage(float dt)
         {
             if (HandleCommonModalKeys()) return;
 
             if (!ModalOpen)
             {
-                if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) { garageTab = 0; Choose(GameSession.Driver - 1, GameSession.Vehicle); }
-                if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) { garageTab = 0; Choose(GameSession.Driver + 1, GameSession.Vehicle); }
-                for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) { garageTab = 0; Choose(GameSession.Driver, i); }
-                if (Input.GetKeyDown(KeyCode.LeftArrow)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
-                if (Input.GetKeyDown(KeyCode.RightArrow)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
-                if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
-                if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
+                // Drawer tabs by keyboard/gamepad alone: Tab or LT (JoystickButton6) toggles
+                // 꾸미기/코스·규칙; Shift+Tab keeps the old Tab mode cycle.
+                if (Input.GetKeyDown(KeyCode.Tab))
                 {
-                    var entries = CourseCatalog.Courses;
-                    int current = System.Array.FindIndex(entries, c => c.id == GameSession.Course);
-                    int step = Input.GetKeyDown(KeyCode.Z) ? -1 : 1;
-                    GameSession.Course = entries[(current + step + entries.Length) % entries.Length].id;
-                    coursePopAt = Time.unscaledTime;
-                    GameSession.Save();
-                    KartAudio.PlayUiSelect();
+                    if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                    { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
+                    else { garageTab = 1 - garageTab; KartAudio.PlayUiClick(); }
                 }
+                if (Input.GetKeyDown(KeyCode.JoystickButton6)) { garageTab = 1 - garageTab; KartAudio.PlayUiClick(); }
+                if (garageTab == 0)
+                {
+                    if (Input.GetKeyDown(KeyCode.Q) || Input.GetKeyDown(KeyCode.JoystickButton4)) Choose(GameSession.Driver - 1, GameSession.Vehicle);
+                    if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.JoystickButton5)) Choose(GameSession.Driver + 1, GameSession.Vehicle);
+                    for (int i = 0; i < KartRoster.VehicleNames.Length; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) Choose(GameSession.Driver, i);
+                    if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13)) Choose(GameSession.Driver, GameSession.Vehicle - 1);
+                    if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14)) Choose(GameSession.Driver, GameSession.Vehicle + 1);
+                }
+                else
+                {
+                    // Course tab: arrows/dpad left-right and LB/RB change the course (Z/X below works on either tab).
+                    int courseStep = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14) || Input.GetKeyDown(KeyCode.JoystickButton5) ? 1 : 0)
+                                   - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13) || Input.GetKeyDown(KeyCode.JoystickButton4) ? 1 : 0);
+                    if (courseStep != 0) CycleCourse(courseStep);
+                }
+                // Paint swatches (basic kart only, drawn on the kart tab): up/down arrows and dpad cycle presets.
+                if (garageTab == 0 && GameSession.Vehicle == 0
+                    && (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)))
+                {
+                    int paintStep = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) ? -1 : 1;
+                    var presets = KartRoster.PaintPresets;
+                    int cur = 0;
+                    for (int i = 0; i < presets.Length; i++)
+                        if (presets[i].r == GameSession.Paint.r && presets[i].g == GameSession.Paint.g && presets[i].b == GameSession.Paint.b) { cur = i; break; }
+                    var c = presets[(cur + paintStep + presets.Length) % presets.Length];
+                    GameSession.Paint = c; GameSession.Save();
+                    if (preview) preview.SetBodyColor(c);
+                    KartAudio.PlayUiClick();
+                }
+                // Laps (dpad up/down) and CPU level (pad west/north): drawn on the course tab outside Online, like the buttons.
+                if (garageTab == 1 && GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)))
+                {
+                    int[] lapChoices = { 1, 3, 5 };
+                    int li = System.Array.IndexOf(lapChoices, GameSession.Laps);
+                    if (li < 0) li = 0;
+                    li = (li + (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.UpArrow) ? -1 : 1) + lapChoices.Length) % lapChoices.Length;
+                    GameSession.Laps = lapChoices[li]; GameSession.Save(); KartAudio.PlayUiClick();
+                }
+                if (garageTab == 1 && GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton2) || Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Comma) || Input.GetKeyDown(KeyCode.Period)))
+                {
+                    int step = Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Period) ? 1 : -1;
+                    int count = GameSession.Mode == GameMode.Local ? 3 : 4;   // Local has no TimeAttack button
+                    int cur = GameSession.Mode == GameMode.TimeAttack ? 3 : Mathf.Clamp(GameSession.CpuLevel, 0, 2);
+                    int next = ((cur + step) % count + count) % count;
+                    if (next == 3) GameSession.Mode = GameMode.TimeAttack;
+                    else { GameSession.CpuLevel = next; if (GameSession.Mode == GameMode.TimeAttack) GameSession.Mode = GameMode.Solo; }
+                    GameSession.Save(); KartAudio.PlayUiClick();
+                }
+                if (Input.GetKeyDown(KeyCode.Z)) CycleCourse(-1);
+                if (Input.GetKeyDown(KeyCode.X)) CycleCourse(1);
+                // Forest mist (course10 only, drawn on the course tab hero): F or pad Start toggles it.
+                if (garageTab == 1 && GameSession.Course == "course10" && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
+                { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7)) StartRace();
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ReturnToHub();
             }
@@ -739,50 +953,61 @@ namespace KartUnity.Game
         {
             float now = Time.unscaledTime;
             float enter = UiEase.OutCubic(Mathf.Clamp01((now - titleEnteredAt) / 0.55f));
-            DrawPanoramicBackdrop(now, 0.78f);
+
+            // Christmas illustration background layer (title only, user correction 3, 2026-12-15):
+            // the COMPLETE finished illustration (2048x1226, fully opaque, its own background
+            // scene with gingerbread houses, Christmas tree and snow) IS the full-screen
+            // background, drawn cover-fit over the entire 1280x720 frame (scale 0.625,
+            // drawn 1280x766.25, rect x=0 y=-23.125, alpha 1.0, no wash/vignette/tint over it,
+            // no DrawBackdrop/DrawPanoramicBackdrop behind it). Fallback when the full art is
+            // missing: previous behavior unchanged (old cutout band over the sky base if
+            // title_xmas is present, else the panoramic backdrop).
+            if (!titleXmasFullAttempted)
+            {
+                titleXmasFullAttempted = true;
+                titleXmasFull = Resources.Load<Texture2D>("UiArt/title_xmas_full");
+            }
+            if (titleXmasFull && titleXmasFull.width > 0 && titleXmasFull.height > 0)
+            {
+                float coverScale = Mathf.Max(W / titleXmasFull.width, H / titleXmasFull.height);
+                float fullW = titleXmasFull.width * coverScale;
+                float fullH = titleXmasFull.height * coverScale;
+                var fullRect = new Rect((W - fullW) * 0.5f, (H - fullH) * 0.5f, fullW, fullH);
+                GUI.color = Color.white;
+                GUI.DrawTexture(fullRect, titleXmasFull, ScaleMode.ScaleToFit, false);
+                GUI.color = Color.white;
+            }
+            else
+            {
+                if (!titleXmasAttempted)
+                {
+                    titleXmasAttempted = true;
+                    titleXmas = Resources.Load<Texture2D>("UiArt/title_xmas");
+                }
+                if (titleXmas && titleXmas.width > 0 && titleXmas.height > 0)
+                {
+                    GameUi.DrawBackdrop(W, H);
+                    const float faceTopV = 0.36f, faceBottomV = 0.86f;
+                    const float bandTop = 334f, bandBottom = 598f;
+                    float xmasScale = (bandBottom - bandTop) / ((faceBottomV - faceTopV) * titleXmas.height);
+                    float xmasW = titleXmas.width * xmasScale;
+                    float xmasH = titleXmas.height * xmasScale;
+                    var xmasRect = new Rect((W - xmasW) * 0.5f - 20f, bandTop - faceTopV * titleXmas.height * xmasScale, xmasW, xmasH);
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(xmasRect, titleXmas, ScaleMode.ScaleToFit, true);
+                    GUI.color = Color.white;
+                }
+                else DrawPanoramicBackdrop(now, 0.78f);
+            }
 
             // Graceful natural Catenary Curved Bunting Swags from both top corners (leaving open sunlit sky behind logo!)
             GameUi.DrawCatenaryBunting(new Vector2(-40f, 6f), new Vector2(440f, -6f), 44f, 11, 24f, now, 0.94f);
             GameUi.DrawCatenaryBunting(new Vector2(W - 440f, -6f), new Vector2(W + 40f, 6f), 44f, 11, 24f, now + 1.2f, 0.94f);
 
-            // Live 3D 4-kart parade stage across lower-center of the frame (clickable to greet!)
-            float paradeY = 232f + (1f - enter) * 26f;
-            float[] sx = { 256f, 496f, 752f, 998f };
-            float[] sy = { 566f, 578f, 578f, 566f };
-            if (shadow)
-            {
-                for (int i = 0; i < 4; i++) GUI.DrawTexture(new Rect(sx[i] - 96f, sy[i] - 18f, 192f, 36f), shadow);
-            }
-            if (titleView) GUI.DrawTexture(new Rect(0f, paradeY, W, 456f), titleView, ScaleMode.ScaleToFit, true);
-
-            Color[] moteColors = { GameUi.Cream, GameUi.Sun, GameUi.Berry, GameUi.Mint, GameUi.SkyTop };
-            if (!ModalOpen)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    var hit = new Rect(sx[i] - 96f, sy[i] - 190f, 192f, 196f);
-                    if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
-                    {
-                        paradeClickHopAt[i] = now;
-                        KartAudio.PlayDriverVoice(i, "idle", 1, 0.25f);
-                        KartAudio.PlayUiClick();
-                    }
-                    float cAge = now - paradeClickHopAt[i];
-                    if (cAge >= 0f && cAge < 0.56f)
-                    {
-                        float u = cAge / 0.56f;
-                        for (int s = 0; s < 6; s++)
-                        {
-                            float ang = (s * 60f + u * 45f) * Mathf.Deg2Rad;
-                            float rad = 34f + 56f * UiEase.OutCubic(u);
-                            Vector2 sp = new Vector2(sx[i], sy[i] - 110f) + new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad * 0.75f);
-                            float sz = Mathf.Lerp(18f, 7f, u);
-                            GameUi.OutlinedText(new Rect(sp.x - sz, sp.y - sz, sz * 2f, sz * 2f), "★", Mathf.RoundToInt(sz),
-                                GameUi.WithAlpha(moteColors[s % moteColors.Length], 1f - u), GameUi.WithAlpha(GameUi.Cocoa, (1f - u) * 0.85f), TextAnchor.MiddleCenter, 1.4f);
-                        }
-                    }
-                }
-            }
+            // (No 3D parade on the title screen: the Christmas illustration above replaces the
+            // hero kart and the other parade karts/characters -- user correction 2026-12-15.
+            // The parade render texture, its shadows and its click-to-greet hit areas are gone;
+            // hub, garage and race presentation are untouched.)
 
             // Interactive World-Tour Postcard Pill in top-left
             var curCourse = CourseCatalog.Courses[titleSceneIdx];
@@ -795,7 +1020,8 @@ namespace KartUnity.Game
                 GameUi.Fill(cr, GameUi.Cream, 8f);
                 GUI.DrawTexture(new Rect(cr.x + 2, cr.y + 2, 28, 28), symbols[titleSceneIdx], ScaleMode.ScaleToFit);
             }
-            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.DisplayName, 14, GameUi.Ink, true);
+            // JA course01 name (はじまりの草原サーキット) measures 179.8px > 170px rect at 14; 13 fits (166.9px). KO stays 14 (TITLE_AUDIT.md).
+            GameUi.Text(new Rect(previewPill.x + 46, previewPill.y, previewPill.width - 78, previewPill.height), curCourse.DisplayName, GameLoc.IsJa ? 13 : 14, GameUi.Ink, true);
             GameUi.Text(new Rect(previewPill.xMax - 32, previewPill.y, 24, previewPill.height), "›", 18, GameUi.Muted, true, TextAnchor.MiddleCenter);
             if (!ModalOpen && GUI.Button(previewPill, GUIContent.none, GUIStyle.none))
             { LoadTitleBackdrop(titleSceneIdx + 1); KartAudio.PlayUiClick(); }
@@ -822,7 +1048,34 @@ namespace KartUnity.Game
             }
             else GameUi.OutlinedText(new Rect(0, logoY + 42f, W, 96f), "ちいカート", 78, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
-            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), 13);
+            // JA ribbon text measures 435.5px > 354.2px inner rect at 13 (371.6px at 11, 337.8px at 10); KO stays 13 (TITLE_AUDIT.md).
+            GameUi.DrawRibbon(new Rect(W * 0.5f - 246f, logoY + 236f, 492f, 52f), GameLoc.T("★  11개 동화 코스 · 4인 로컬 · 온라인 & 휴대폰 핸들  ★", "★  11の絵本コース · 4人ローカル · オンライン＆スマホハンドル  ★"), GameLoc.IsJa ? 10 : 13);
+
+            // Bottom info strip flanking the CTA on its row: courses / racers | modes + version badge.
+            // Row (y 602..670 at 720p) sits above the hint line (676),
+            // with 14px+ horizontal gaps to the pulsing CTA (x 466..814), so nothing overlaps.
+            float infoY = H - 118f;
+            var infoL = new Rect(24f, infoY, 428f, 68f);
+            var infoR = new Rect(W - 452f, infoY, 428f, 68f);
+            GameUi.HudBox(infoL, 20f);
+            GameUi.HudBox(infoR, 20f);
+            // Left segment 1: course count with checkered flag
+            if (GameUi.FlagCheckered)
+                GUI.DrawTexture(new Rect(infoL.x + 14f, infoL.y + 17f, 36f, 34f), GameUi.FlagCheckered, ScaleMode.ScaleToFit, true);
+            GameUi.Text(new Rect(infoL.x + 58f, infoL.y + 6f, 140f, 32f), CourseCatalog.Courses.Length.ToString(), 26, GameUi.Ink, true);
+            GameUi.Text(new Rect(infoL.x + 58f, infoL.y + 38f, 150f, 22f), GameLoc.T("동화 코스", "絵本コース"), 13, GameUi.Muted, true);
+            GameUi.Fill(new Rect(infoL.x + 214f, infoL.y + 12f, 2f, 44f), GameUi.WithAlpha(GameUi.Cocoa, 0.35f), 1f);
+            // Left segment 2: racer count with driver portraits
+            for (int i = 0; i < 4; i++)
+                GameUi.DrawDriverPortrait(new Rect(infoL.x + 230f + i * 28f, infoL.y + 9f, 24f, 24f), i, GameUi.Cocoa, false);
+            GameUi.Text(new Rect(infoL.x + 224f, infoL.y + 38f, 196f, 22f), GameLoc.T("최대 4인 레이서", "最大4人レーサー"), 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            // Right panel: mode chips + version badge
+            GameUi.Text(new Rect(infoR.x + 16f, infoR.y + 5f, 160f, 18f), GameLoc.T("플레이 모드", "モード"), 12, GameUi.Muted, true);
+            GameUi.Chip(new Rect(infoR.xMax - 94f, infoR.y + 5f, 80f, 20f), $"Ver {Application.version}", GameUi.Sun, GameUi.Ink, 11);
+            string[] infoModes = { GameLoc.T("싱글", "シングル"), GameLoc.T("로컬 멀티", "ローカル"), GameLoc.T("온라인 멀티", "オンライン"), GameLoc.T("타임 어택", "タイムアタック") };
+            Color[] infoModeCols = { GameUi.Sun, GameUi.Mint, GameUi.Lavender, GameUi.Berry };
+            for (int i = 0; i < infoModes.Length; i++)
+                GameUi.Chip(new Rect(infoR.x + 14f + i * 102f, infoR.y + 32f, 94f, 28f), infoModes[i], infoModeCols[i], GameUi.Ink, 11);
 
             float pulse = 0.5f + 0.5f * Mathf.Sin(now * (Mathf.PI * 2f / 1.6f));
             float ctaScale = 1f + 0.035f * pulse;
@@ -851,17 +1104,34 @@ namespace KartUnity.Game
             if (GameUi.IconButton(new Rect(22, 16, 48, 48), GameUi.IconBack)) ReturnToTitle();
             if (GameUi.TitleLogo) GUI.DrawTexture(new Rect(78, 10, 152, 60), GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
 
-            // Center Player Loadout & World Progress Pill (clickable shortcut directly into Garage!)
+            // Center Player Loadout Driver Card (clickable shortcut into Garage character select!):
+            // 44px portrait medallion + name plate with trait chip + vehicle line, divider,
+            // live 속도/가속/드리프트 bars for the current driver+vehicle combo, and a compact
+            // cleared-course chip. Gold inner rim frames it as the current selection (MK8DX-style).
             int cleared = CountClearedCourses();
-            var profilePill = new Rect(262, 18, 474, 44);
-            GameUi.HudBox(profilePill, 22f);
-            GameUi.DrawDriverPortrait(new Rect(profilePill.x + 8, profilePill.y + 6, 32, 32), GameSession.Driver, GameUi.Cocoa, false);
-            GameUi.Text(new Rect(profilePill.x + 48, profilePill.y, 268, 44),
-                $"{KartRoster.DriverNames[GameSession.Driver]}  ·  {KartRoster.VehicleNames[GameSession.Vehicle]}", 15, GameUi.Ink, true);
-            var progR = new Rect(profilePill.xMax - 152, profilePill.y + 9, 138, 26);
-            GameUi.Fill(progR, GameUi.SunSoft, 13f);
-            GameUi.Outline(progR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 13f);
-            GameUi.Text(progR, GameLoc.T($"★ 완주 코스 {cleared}/11", $"★ 走破コース {cleared}/11"), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            var profilePill = new Rect(262, 14, 474, 58);
+            GameUi.HudBox(profilePill, 22f, GameUi.Sun);
+            GameUi.Outline(new Rect(profilePill.x + 3f, profilePill.y + 3f, profilePill.width - 6f, profilePill.height - 6f),
+                GameUi.WithAlpha(GameUi.SunDeep, 0.55f), 1.4f, 16f);
+            GameUi.DrawDriverPortrait(new Rect(profilePill.x + 7, profilePill.y + 7, 44, 44), GameSession.Driver, GameUi.Cocoa, false);
+            int traitIdx = Mathf.Clamp(GameSession.Driver, 0, DriverShortTraits.Length - 1);
+            GameUi.Text(new Rect(profilePill.x + 60, profilePill.y + 4, 102, 24), KartRoster.DriverNames[GameSession.Driver], 16, GameUi.Ink, true);
+            GameUi.Chip(new Rect(profilePill.x + 166, profilePill.y + 6, 66, 20), DriverShortTraits[traitIdx],
+                Color.Lerp(GameUi.DriverPastels[traitIdx % GameUi.DriverPastels.Length], Color.white, 0.35f), GameUi.Ink, 10);
+            GameUi.Text(new Rect(profilePill.x + 60, profilePill.y + 31, 172, 18), KartRoster.VehicleNames[GameSession.Vehicle], 11, GameUi.Muted, true);
+            GameUi.Fill(new Rect(profilePill.x + 246, profilePill.y + 8, 2, 42), GameUi.WithAlpha(GameUi.Cocoa, 0.35f), 1f);
+            var loadout = KartRoster.For(GameSession.Driver, GameSession.Vehicle);
+            string[] barLabels = { GameLoc.T("속도", "速度"), GameLoc.T("가속", "加速"), GameLoc.T("드리프트", "ドリフト") };
+            float[] barVals = { KartRoster.SpeedBar(loadout), KartRoster.AccelBar(loadout), KartRoster.DriftBar(loadout) };
+            Color[] barCols = { GameUi.Coral, GameUi.Sun, GameUi.SkyTop };
+            for (int b = 0; b < 3; b++)
+            {
+                float barY = profilePill.y + 10f + b * 16f;
+                GameUi.Text(new Rect(profilePill.x + 254, barY - 2f, 38, 12), barLabels[b], 10, GameUi.Muted, true, TextAnchor.MiddleLeft);
+                GameUi.Bar(new Rect(profilePill.x + 296, barY, 106, 8), barVals[b], barCols[b]);
+            }
+            var progR = new Rect(profilePill.xMax - 64, profilePill.y + 11, 54, 36);
+            GameUi.Chip(progR, GameLoc.T($"★ 완주\n{cleared}/11", $"★ 走破\n{cleared}/11"), GameUi.SunSoft, GameUi.Ink, 10);
             if (!ModalOpen && GUI.Button(profilePill, GUIContent.none, GUIStyle.none))
                 EnterGarageWithMode(GameSession.Mode, 0);
 
@@ -896,8 +1166,8 @@ namespace KartUnity.Game
             for (int i = 0; i < 3; i++)
             {
                 var baseR = new Rect(startX + i * (colW + colGap), heroY, colW, heroH);
-                bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
-                if (hov) hubFocus = i;
+                // Hover never moves hubFocus: keyboard/gamepad selection owns it, so a resting
+                // mouse cannot overwrite pad moves or redirect Enter to the hovered card.
                 bool focused = !ModalOpen && hubFocus == i;
                 var r = ScaleCentered(baseR, focused ? 1.028f : 1f);
 
@@ -966,8 +1236,6 @@ namespace KartUnity.Game
             {
                 int focusId = 3 + d;
                 var baseR = new Rect(startX + d * (colW + colGap), dockY, colW, dockH);
-                bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
-                if (hov) hubFocus = focusId;
                 bool focused = !ModalOpen && hubFocus == focusId;
                 var r = ScaleCentered(baseR, focused ? 1.025f : 1f);
 
@@ -1189,10 +1457,12 @@ namespace KartUnity.Game
             float dPop = Mathf.Clamp01((Time.unscaledTime - driverPopAt) / 0.24f);
             int dc = KartRoster.DriverNames.Length;
             float cwD = (pw - (dc - 1) * 6f) / dc;
+            // Enlarged MK-style portrait cards (150h): 78px portrait, overlapping name plate,
+            // trait pill and per-driver speed + accel bars; selected card gets a gold inner frame + check badge.
             for (int i = 0; i < dc; i++)
             {
                 bool on = GameSession.Driver == i;
-                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 102);
+                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 150);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverDriver = i;
                 float sc = (on && dPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(dPop)) : hov ? 1.03f : 1f;
@@ -1200,18 +1470,33 @@ namespace KartUnity.Game
                 Color cardCol = on ? Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.54f) : hov ? GameUi.SunSoft : GameUi.Card;
                 if (on || hov) GameUi.Fill(new Rect(r.x + 2, r.y + 4, r.width - 2, r.height), GameUi.WithAlpha(GameUi.Cocoa, .18f), 16f);
                 GameUi.Fill(r, cardCol, 16f);
-                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 2.6f : 1.4f, 16f);
-                GameUi.DrawDriverPortrait(new Rect(r.center.x - 24f, r.y + 6f, 48f, 48f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
-                GameUi.Text(new Rect(r.x + 2, r.y + 57f, r.width - 4, 19), KartRoster.DriverNames[i], 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                float pillW = Mathf.Min(r.width - 10f, 68f);
-                var pill = new Rect(r.center.x - pillW * 0.5f, r.yMax - 23f, pillW, 18f);
-                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.58f), 9f);
-                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 9f);
+                GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 3.2f : 1.4f, 16f);
+                if (on) GameUi.Outline(new Rect(r.x + 4f, r.y + 4f, r.width - 8f, r.height - 8f), GameUi.SunDeep, 2f, 12f);
+                GameUi.DrawDriverPortrait(new Rect(r.center.x - 39f, r.y + 4f, 78f, 78f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
+                var plate = new Rect(r.x + 8f, r.y + 74f, r.width - 16f, 23f);
+                GameUi.Fill(plate, on ? GameUi.SunSoft : GameUi.Cream, 11f);
+                GameUi.Outline(plate, on ? GameUi.Cocoa : GameUi.WithAlpha(GameUi.Cocoa, 0.55f), on ? 1.8f : 1.1f, 11f);
+                GameUi.Text(plate, KartRoster.DriverNames[i], 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                float pillW = Mathf.Min(r.width - 16f, 84f);
+                var pill = new Rect(r.center.x - pillW * 0.5f, r.y + 99f, pillW, 17f);
+                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.58f), 8f);
+                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 8f);
                 GameUi.Text(pill, DriverShortTraits[i], 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(r.x + 6f, r.y + 118f, 24f, 13f), GameLoc.T("속도", "速度"), 10, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Bar(new Rect(r.x + 32f, r.y + 119f, r.width - 40f, 10f), KartRoster.SpeedBar(KartRoster.For(i, 0)), GameUi.Coral);
+                GameUi.Text(new Rect(r.x + 6f, r.y + 131f, 24f, 13f), GameLoc.T("가속", "加速"), 10, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Bar(new Rect(r.x + 32f, r.y + 132f, r.width - 40f, 10f), KartRoster.AccelBar(KartRoster.For(i, 0)), GameUi.Sun);
+                if (on)
+                {
+                    var badge = new Rect(r.xMax - 26f, r.y + 6f, 20f, 20f);
+                    GameUi.Fill(badge, GameUi.Sun, 10f);
+                    GameUi.Outline(badge, GameUi.Cocoa, 1.6f, 10f);
+                    GameUi.Text(badge, "✓", 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                }
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
 
-            float yv = y0 + 134;
+            float yv = y0 + 182;
             int vc = KartRoster.VehicleNames.Length;
             GameUi.Text(new Rect(px, yv, 200, 22), GameLoc.T("탈것 선택", "マシン選択"), 16, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), $"1 - {vc} · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
@@ -1220,7 +1505,7 @@ namespace KartUnity.Game
             for (int i = 0; i < vc; i++)
             {
                 bool on = GameSession.Vehicle == i;
-                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 24 + (i / 3) * 57, cw3, 52);
+                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 22 + (i / 3) * 45, cw3, 42);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverVehicle = i;
                 float sc = (on && vPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(vPop)) : hov ? 1.03f : 1f;
@@ -1234,7 +1519,7 @@ namespace KartUnity.Game
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }
 
-            float yc = yv + 196;
+            float yc = yv + 160;
             if (GameSession.Vehicle == 0)
             {
                 GameUi.Text(new Rect(px, yc, 74, 24), GameLoc.T("차체 색", "ボディカラー"), 14, GameUi.Ink, true);
@@ -1249,11 +1534,12 @@ namespace KartUnity.Game
                     GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.WithAlpha(GameUi.Cocoa, .55f), on ? 2.2f : 1.2f, 10f);
                     if (!ModalOpen && GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); KartAudio.PlayUiClick(); }
                 }
+                GameUi.Text(new Rect(px + 78f + KartRoster.PaintPresets.Length * 40f + 8f, yc + 2f, 150, 22), GameLoc.T("↑ ↓ 색상 변경", "↑ ↓ カラー変更"), 11, GameUi.Muted, true);
             }
             else GameUi.BodyText(new Rect(px, yc + 1, pw, 22), GameLoc.T("※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", "※ ボディカラーは1番 [ベーシックカート] 選択時に自由に変更できます"), 12, GameUi.Muted, true);
 
             float ys = yc + 30;
-            var statR = new Rect(px, ys, pw, 98);
+            var statR = new Rect(px, ys, pw, 86);
             GameUi.Fill(statR, GameUi.Card, 16f);
             GameUi.Outline(statR, GameUi.CardBorder, 1.5f, 16f);
 
@@ -1271,11 +1557,11 @@ namespace KartUnity.Game
                 int col = i < 3 ? 0 : 1;
                 int row = i < 3 ? i : i - 3;
                 float bx = statR.x + 14f + col * (halfCol + 14f);
-                float by = statR.y + 11f + row * 27f;
+                float by = statR.y + 11f + row * 24f;
                 GameUi.Text(new Rect(bx, by, 64f, 22f), labels[i], 13, GameUi.Ink, true);
                 GameUi.ComparisonBar(new Rect(bx + 68f, by + 4f, halfCol - 74f, 14f), shownBars[i], comparing ? cmpBars[i] : shownBars[i], barCols[i]);
             }
-            var ratingR = new Rect(statR.x + 14f + (halfCol + 14f), statR.y + 65f, halfCol - 6f, 24f);
+            var ratingR = new Rect(statR.x + 14f + (halfCol + 14f), statR.y + 57f, halfCol - 6f, 24f);
             if (comparing)
             {
                 GameUi.Fill(ratingR, GameUi.SunSoft, 12f);
@@ -1291,6 +1577,7 @@ namespace KartUnity.Game
                 GameUi.Text(ratingR, GameLoc.T($"★  종합 주행 레이팅   {score}점", $"★  総合走行レーティング   {score}点"), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
             }
 
+            GameUi.BodyText(new Rect(px, statR.yMax + 10f, pw, 22), GameLoc.T("Tab / LT : 코스 · 규칙 탭 전환", "Tab / LT : コース · ルールタブ切替"), 12, GameUi.Muted, true);
             float yBtn = dIn.yMax - 52f;
             if (GameUi.Button(new Rect(px, yBtn, 198, 50), GameLoc.T("코스 · 규칙 고르기 ›", "コース · ルール選択 ›"), GameUi.MintSoft, GameUi.Ink, 15, true, 24f))
             { garageTab = 1; KartAudio.PlayUiClick(); }
@@ -1396,6 +1683,9 @@ namespace KartUnity.Game
             }
             else GameUi.BodyText(new Rect(px, yo + 4, pw, 26), GameLoc.T("다음 화면에서 온라인 방을 만들거나 참가 코드로 합류합니다", "次の画面でオンラインルームを作成するか、参加コードで合流します"), 13, GameUi.Muted, true);
 
+            string courseHint = GameLoc.T("◀ ▶ / Z X : 코스 선택 · Tab / LT : 탭 전환 · Enter : 출발하기", "◀ ▶ / Z X : コース選択 · Tab / LT : タブ切替 · Enter : スタート");
+            if (GameSession.Course == "course10") courseHint += GameSession.ForestMist ? GameLoc.T(" · F : 안개 끄기", " · F : 霧 OFF") : GameLoc.T(" · F : 안개 켜기", " · F : 霧 ON");
+            GameUi.BodyText(new Rect(px, yo + 40f, pw, 22), courseHint, 12, GameUi.Muted, true);
             float yBtn = dIn.yMax - 52f;
             if (GameUi.Button(new Rect(px, yBtn, 168, 50), GameLoc.T("‹ 카트 꾸미기", "‹ カスタマイズ"), GameUi.Cream, GameUi.Ink, 15, true, 24f))
             { garageTab = 0; KartAudio.PlayUiClick(); }
@@ -1419,7 +1709,7 @@ namespace KartUnity.Game
 
             GameUi.DrawRibbon(new Rect(r.center.x - 224, r.y - 16, 448, 54), GameLoc.T("★  동화 레이싱 종합 도감  ★", "★  絵本レーシング総合図鑑  ★"), 21);
 
-            GameUi.BodyText(new Rect(cIn.x + 6f, cIn.y + 4, 220, 24), GameLoc.T("Q / E 탭 전환  ·  ◀ ▶ 항목 이동", "Q / E タブ切替  ·  ◀ ▶ 項目移動"), 12, GameUi.Muted, true);
+            GameUi.BodyText(new Rect(cIn.x + 6f, cIn.y + 4, 430, 24), GameLoc.T("Q / E 탭 전환  ·  ◀ ▶ 항목 이동  ·  Enter 결정  ·  Space 미리듣기", "Q / E タブ切替  ·  ◀ ▶ 項目移動  ·  Enter 決定  ·  Space 試聴"), 12, GameUi.Muted, true);
             if (GameUi.Button(new Rect(cIn.xMax - 236, cIn.y - 2, 134, 34), GameLoc.T("조작법 안내 ›", "操作方法案内 ›"), GameUi.MintSoft, GameUi.Ink, 13, true, 17f))
             { showItemGuide = false; showControls = true; KartAudio.PlayUiClick(); }
             if (GameUi.Button(new Rect(cIn.xMax - 92, cIn.y - 2, 92, 34), GameLoc.T("닫기", "閉じる"), GameUi.Sun, GameUi.Ink, 15, true, 17f))
@@ -1496,7 +1786,7 @@ namespace KartUnity.Game
             // Left: 2x3 Character Portrait Grid
             int dc = KartRoster.DriverNames.Length;
             GameUi.Text(new Rect(body.x, body.y, 240, 22), GameLoc.T($"드라이버 목록 ({dc}명)", $"ドライバー一覧 ({dc}人)"), 15, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(body.x + leftW - 170, body.y, 170, 22), GameLoc.T("클릭 시 목소리 미리듣기", "クリックでボイス試聴"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.BodyText(new Rect(body.x + leftW - 170, body.y, 170, 22), GameLoc.T("Space 목소리 · Enter 선택", "Space ボイス · Enter 選択"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
 
             float cw = (leftW - 12f) * 0.5f, ch = 138f;
             for (int i = 0; i < dc; i++)
@@ -1604,8 +1894,9 @@ namespace KartUnity.Game
                 var er = new Rect(emBox.x + 14f + col * (ew + 8f), emBox.y + 36f + row * (eh + 8f), ew, eh);
                 bool activeEm = activeEmoteIdx == k && Time.unscaledTime - activeEmoteAt < 1.1f;
                 bool hov = er.Contains(Event.current.mousePosition);
-                GameUi.Fill(er, activeEm ? GameUi.Sun : hov ? GameUi.Cream : GameUi.WithAlpha(GameUi.Cream, 0.92f), 12f);
-                GameUi.Outline(er, activeEm ? GameUi.Cocoa : GameUi.CardBorder, activeEm ? 2.2f : 1.3f, 12f);
+                bool kbSel = guideEmote == k;
+                GameUi.Fill(er, activeEm ? GameUi.Sun : kbSel ? GameUi.SunSoft : hov ? GameUi.Cream : GameUi.WithAlpha(GameUi.Cream, 0.92f), 12f);
+                GameUi.Outline(er, activeEm || kbSel ? GameUi.Cocoa : GameUi.CardBorder, activeEm || kbSel ? 2.2f : 1.3f, 12f);
                 GameUi.Text(new Rect(er.x + 8f, er.y + 6f, er.width - 30f, 22f), $"{k + 1}. {em.label}", 14, GameUi.Ink, true);
                 GameUi.Text(new Rect(er.xMax - 22f, er.y + 6f, 16f, 20f), "♪", 12, activeEm ? GameUi.Ink : GameUi.Muted, true, TextAnchor.MiddleRight);
                 GameUi.BodyText(new Rect(er.x + 8f, er.y + 31f, er.width - 16f, 22f), $"\"{em.ActiveLine}\"", 12, GameUi.Muted, true);
@@ -1888,6 +2179,8 @@ namespace KartUnity.Game
                 GameUi.Button(new Rect(photo.xMax - 114f, photo.yMax - 36f, 102f, 26f),
                     GameSession.ForestMist ? GameLoc.T("안개 켜짐", "霧 ON") : GameLoc.T("안개 꺼짐", "霧 OFF"), GameSession.ForestMist ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 11, true, 12f))
             { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
+            if (course.id == "course10")
+                GameUi.Text(new Rect(photo.xMax - 262f, photo.yMax - 32f, 140f, 20f), GameLoc.T("F : 안개 켜기/끄기", "F : 霧 ON/OFF"), 11, GameUi.Cream, true, TextAnchor.MiddleRight);
 
             // Strategy & Gimmick Guide Box
             var tipBox = new Rect(ix, photo.yMax + 10f, iw, 100f);

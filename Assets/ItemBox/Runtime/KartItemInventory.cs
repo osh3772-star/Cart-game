@@ -98,6 +98,7 @@ namespace KartUnity.ItemBoxes
         private float _subElapsed;
         private ItemData _pendingMain;
         private ItemData _pendingSub;
+        private ItemData _lastGrantedItem;
         private bool _itemKeyWasHeld;
         private bool _poolInitialized;
 
@@ -163,7 +164,7 @@ namespace KartUnity.ItemBoxes
             {
                 _subRolling = true;
                 _subElapsed = 0f;
-                _pendingSub = RollWeightedItem();
+                _pendingSub = RollWeightedItem(_pendingMain);
                 startedSub = true;
             }
 
@@ -262,6 +263,7 @@ namespace KartUnity.ItemBoxes
             _subElapsed = 0f;
             _pendingMain = null;
             _pendingSub = null;
+            _lastGrantedItem = null;
             MainSlot = null;
             SubSlot = null;
             OnSlotsChanged?.Invoke(null, null);
@@ -320,36 +322,92 @@ namespace KartUnity.ItemBoxes
             OnSlotsChanged?.Invoke(MainSlot, SubSlot);
         }
 
-        private ItemData RollWeightedItem()
+        private float CandidateWeight(ItemData candidate)
+        {
+            if (candidate == null) return 0f;
+            if (_drive != null && candidate.mappedCourseItem != Course03Item.None)
+                return Mathf.Max(0f, Course03Items.Weight(candidate.mappedCourseItem, Course03Items.BandIndex(_drive.LeaderGapPercent)));
+            return Mathf.Max(0f, candidate.weight);
+        }
+
+        private ItemData RollWeightedItem(ItemData exclude = null)
         {
             EnsureItemPool();
-            if (itemPool.Count == 0) return null;
+            if (itemPool.Count == 0) { _lastGrantedItem = null; return null; }
 
+            ItemData effectiveExclude = exclude ?? _lastGrantedItem;
             float totalWeight = 0f;
             for (int i = 0; i < itemPool.Count; i++)
             {
-                if (itemPool[i] != null)
+                if (itemPool[i] != null && itemPool[i] != effectiveExclude)
                 {
-                    totalWeight += Mathf.Max(0f, itemPool[i].weight);
+                    totalWeight += CandidateWeight(itemPool[i]);
                 }
             }
 
             if (totalWeight <= 0f)
             {
-                return itemPool[UnityEngine.Random.Range(0, itemPool.Count)];
+                effectiveExclude = null;
+                for (int i = 0; i < itemPool.Count; i++)
+                {
+                    if (itemPool[i] != null)
+                    {
+                        totalWeight += CandidateWeight(itemPool[i]);
+                    }
+                }
             }
 
-            float roll = UnityEngine.Random.value * totalWeight;
-            for (int i = 0; i < itemPool.Count; i++)
+            ItemData result;
+            if (totalWeight <= 0f)
             {
-                var candidate = itemPool[i];
-                if (candidate == null) continue;
-                float w = Mathf.Max(0f, candidate.weight);
-                if (roll <= w) return candidate;
-                roll -= w;
+                result = itemPool[UnityEngine.Random.Range(0, itemPool.Count)];
+            }
+            else
+            {
+                float roll = UnityEngine.Random.value * totalWeight;
+                result = null;
+                for (int i = 0; i < itemPool.Count; i++)
+                {
+                    var candidate = itemPool[i];
+                    if (candidate == null || candidate == effectiveExclude) continue;
+                    float w = CandidateWeight(candidate);
+                    if (roll <= w) { result = candidate; break; }
+                    roll -= w;
+                }
+
+                if (result == null)
+                {
+                    for (int i = 0; i < itemPool.Count; i++)
+                    {
+                        if (itemPool[i] != null && itemPool[i] != effectiveExclude) { result = itemPool[i]; break; }
+                    }
+                    if (result == null) result = itemPool[itemPool.Count - 1];
+                }
             }
 
-            return itemPool[itemPool.Count - 1];
+            if (result != null && result.mappedCourseItem == Course03Item.Rocket && Course03Items.RocketFielded())
+            {
+                bool dashExcluded = effectiveExclude != null && effectiveExclude.mappedCourseItem == Course03Item.Dash;
+                if (!dashExcluded)
+                {
+                    for (int i = 0; i < itemPool.Count; i++)
+                    {
+                        if (itemPool[i] != null && itemPool[i] != effectiveExclude && itemPool[i].mappedCourseItem == Course03Item.Dash) { result = itemPool[i]; break; }
+                    }
+                }
+                else
+                {
+                    // Dash is the excluded previous grant: use the same first-non-excluded
+                    // fallback as above, skipping Rocket while one is fielded.
+                    for (int i = 0; i < itemPool.Count; i++)
+                    {
+                        if (itemPool[i] != null && itemPool[i] != effectiveExclude && itemPool[i].mappedCourseItem != Course03Item.Rocket) { result = itemPool[i]; break; }
+                    }
+                }
+            }
+
+            _lastGrantedItem = result;
+            return result;
         }
 
         private void ExecuteItemEffect(ItemData used)

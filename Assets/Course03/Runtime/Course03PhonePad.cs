@@ -25,7 +25,7 @@ namespace KartUnity.Courses
     //
     // Protocol (JSON text frames, phone -> game, 30 Hz):
     //   {"type":"hello", "role":"controller"}                 -> {"type":"welcome","slot":1,"course":"course03"}
-    //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "seq":n}
+    //   {"type":"input", "steer":-1..1, "throttle":-1..1, "drift":bool, "item":bool, "lookback":bool, "reset":bool, "seq":n}
     //   "accel"/"brake" booleans are accepted instead of "throttle", and 0/1 instead of booleans.
     //   Jump-trick gestures ride along: "shk" shake id, "shkG" its peak so far (G, gravity removed), "shkX"/"shkY" the
     //   direction it started in (screen axes), "flick" swipe-up count, "flickX" the last swipe's sideways lean.
@@ -59,6 +59,8 @@ namespace KartUnity.Courses
             public int itemPresses;
             public bool driftTap;
             public bool itemHeld;
+            public int resetPresses;
+            public bool resetHeld;
             // Jump-trick gestures: the phone's shake id with its peak (G) and start direction, and its swipe-up count.
             public int shakeId, shakeTaken, flicks, flicksPending;
             public bool flicksSeen;
@@ -68,6 +70,7 @@ namespace KartUnity.Courses
             public int pulsePriority;
             public long pulseAt;
             public string state = "";
+            public string seatId = "";   // reconnect identity: s<slot>-<random>, echoed in welcome and stored by the phone
             public int messages;
             public readonly Queue<int> emotes = new Queue<int>();
         }
@@ -78,6 +81,7 @@ namespace KartUnity.Courses
         Thread acceptThread;
         string root;
         volatile bool stopping;
+        float nextRetryAt;
         static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
         void Awake()
@@ -113,8 +117,16 @@ namespace KartUnity.Courses
             catch (Exception e)
             {
                 Error = e.Message; listener = null;
+                nextRetryAt = Time.unscaledTime + 4f;
                 Debug.LogWarning("Phone controller server unavailable: " + e.Message);
             }
+        }
+
+        void Update()
+        {
+            // A failed start (e.g. every candidate port taken by another copy) retries on its
+            // own, so freeing a port brings the phone server back without restarting the game.
+            if (listener == null && !stopping && Time.unscaledTime >= nextRetryAt) StartServer();
         }
 
         public void StopServer()
@@ -203,10 +215,12 @@ namespace KartUnity.Courses
                 var s = slots[slot];
                 bool live = s.taken && Seconds(s.lastSeenTicks) < Timeout;
                 input = live ? s.input : default;
+                if (live && s.resetPresses > 0) input.reset = true;
                 driftEdge = live && s.driftTap;
                 itemEdge = live && s.itemPresses > 0;
                 s.driftTap = false;
                 s.itemPresses = 0;
+                s.resetPresses = 0;
                 return live;
             }
         }
@@ -214,6 +228,12 @@ namespace KartUnity.Courses
         public bool ConsumeDriftTap(int slot)
         {
             lock (gate) { bool tap = slots[slot].driftTap; slots[slot].driftTap = false; return tap; }
+        }
+
+        // Reset taps since the last call (a sub-frame tap is latched on its rising edge, like item presses).
+        public bool ConsumeResetTap(int slot)
+        {
+            lock (gate) { bool tap = slots[slot].resetPresses > 0; slots[slot].resetPresses = 0; return tap; }
         }
 
         // Item presses since the last call (taps shorter than a frame are not lost).
@@ -362,8 +382,29 @@ namespace KartUnity.Courses
                 }
                 if (headers.TryGetValue("Upgrade", out var up) && up.IndexOf("websocket", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    slot = Claim(out connection);
-                    if (slot == 0) { WriteHttp(stream, "503 Service Unavailable", "text/plain", Encoding.UTF8.GetBytes("All four slots are taken")); return; }
+                    string seatToken = null;
+                    if (first.Length > 1)
+                    {
+                        int q = first[1].IndexOf('?');
+                        if (q >= 0) foreach (var pair in first[1].Substring(q + 1).Split('&'))
+                        {
+                            var kv = pair.Split(new[] { '=' }, 2);
+                            if (kv.Length == 2 && kv[0] == "seat") seatToken = Uri.UnescapeDataString(kv[1]);
+                        }
+                    }
+                    slot = Claim(out connection, seatToken);
+                    if (slot == 0)
+                    {
+                        // Localized full-slot page with a retry path (auto-refresh keeps the seat
+                        // token, so a freed slot is claimed without rescanning the QR code).
+                        string retry = seatToken != null ? "/?seat=" + Uri.EscapeDataString(seatToken) : "/";
+                        string title = KartUnity.Game.GameLoc.T("자리가 가득 찼습니다", "席が満席です");
+                        string body = KartUnity.Game.GameLoc.T("네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.", "コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。");
+                        string retryLabel = KartUnity.Game.GameLoc.T("다시 시도", "再試行");
+                        string html = "<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5;url=" + retry + "\"><title>" + title + "</title></head><body style=\"font-family:sans-serif;text-align:center;padding:3rem 1rem\"><h1>" + title + "</h1><p>" + body + "</p><p><a href=\"" + retry + "\">" + retryLabel + "</a></p></body></html>";
+                        WriteHttp(stream, "503 Service Unavailable", "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
+                        return;
+                    }
                     headers.TryGetValue("User-Agent", out var agent);
                     Debug.Log($"[Phone] P{slot} connected from {client.Client.RemoteEndPoint} ({agent})");
                     Handshake(stream, headers["Sec-WebSocket-Key"]);
@@ -379,7 +420,7 @@ namespace KartUnity.Courses
                 {
                     lock (gate)
                     {
-                        if (slots[slot] == connection) slots[slot] = new Slot();
+                        if (slots[slot] == connection) slots[slot] = new Slot { seatId = connection.seatId };
                     }
                     Debug.Log($"[Phone] P{slot} disconnected");
                 }
@@ -387,20 +428,48 @@ namespace KartUnity.Courses
             }
         }
 
-        int Claim(out Slot connection)
+        int Claim(out Slot connection, string seatToken = null)
         {
             connection = null;
+            if (!ValidSeatToken(seatToken)) seatToken = null;
             lock (gate)
             {
+                int preferred = 0;
+                if (seatToken != null)
+                {
+                    for (int i = 1; i <= MaxSlots; i++) if (slots[i].seatId == seatToken) { preferred = i; break; }
+                    // After a server restart the stored ids are gone; the token's s<slot> prefix still names the seat.
+                    if (preferred == 0 && int.TryParse(seatToken.Substring(1, seatToken.IndexOf('-') - 1), out int parsed) && parsed >= 1 && parsed <= MaxSlots) preferred = parsed;
+                    if (preferred != 0)
+                    {
+                        var held = slots[preferred];
+                        bool mine = held.seatId == seatToken;
+                        bool free = !held.taken || Seconds(held.lastSeenTicks) >= Timeout;
+                        if (mine || free)
+                        {
+                            slots[preferred] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = seatToken };
+                            return preferred;
+                        }
+                    }
+                }
                 for (int i = 1; i <= MaxSlots; i++)
                 {
                     var s = slots[i];
                     if (s.taken && Seconds(s.lastSeenTicks) < Timeout) continue;
-                    slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks };
+                    slots[i] = connection = new Slot { taken = true, lastSeenTicks = clock.ElapsedTicks, seatId = MintSeat(i) };
                     return i;
                 }
             }
             return 0;
+        }
+
+        static string MintSeat(int slot) => "s" + slot + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+
+        static bool ValidSeatToken(string token)
+        {
+            if (string.IsNullOrEmpty(token) || token[0] != 's' || token.IndexOf('-') < 2) return false;
+            foreach (char c in token) if (!(char.IsLetterOrDigit(c) || c == '-')) return false;
+            return true;
         }
 
         static string ReadHeaders(Stream stream)
@@ -445,6 +514,9 @@ namespace KartUnity.Courses
                 if (opcode == 8) { SendFrame(stream, 8, payload.Length >= 2 ? new[] { payload[0], payload[1] } : new byte[0]); return; }   // echo the close code
                 if (opcode == 9) { SendFrame(stream, 10, payload); continue; }
                 if (opcode == 10) continue;
+                // Cap the reassembled message too: the per-frame cap above does not stop a client
+                // streaming FIN-less fragments until the host runs out of memory.
+                if (message.Count + payload.Length > 65536) return;
                 message.AddRange(payload);
                 if (!fin) continue;
                 string text = Encoding.UTF8.GetString(message.ToArray()); message.Clear();
@@ -493,7 +565,11 @@ namespace KartUnity.Courses
             {
                 var s = slots[slot];
                 s.lastSeenTicks = clock.ElapsedTicks; s.messages++;
-                if (type == "hello" || type == "join") return $"{{\"type\":\"welcome\",\"slot\":{slot},\"course\":\"course03\"}}";
+                if (type == "hello" || type == "join")
+                {
+                    if (f.TryGetValue("seat", out var presented) && ValidSeatToken(presented) && string.IsNullOrEmpty(s.seatId)) s.seatId = presented;
+                    return $"{{\"type\":\"welcome\",\"slot\":{slot},\"course\":\"course03\",\"seat\":\"{s.seatId}\"}}";
+                }
                 if (type == "emote")
                 {
                     if (f.TryGetValue("key", out var k) && s.emotes.Count < 4) s.emotes.Enqueue(Mathf.Clamp(Mathf.RoundToInt(Num(k)), 0, 5));
@@ -504,7 +580,8 @@ namespace KartUnity.Courses
                 {
                     s.input = default;
                     s.itemHeld = s.driftTap = s.flicksSeen = false;
-                    s.itemPresses = s.flicksPending = 0;
+                    s.resetHeld = false;
+                    s.itemPresses = s.flicksPending = s.resetPresses = 0;
                     s.shakeTaken = s.shakeId;
                     s.shakePeak = 0;
                     s.pulse = null;
@@ -528,6 +605,13 @@ namespace KartUnity.Courses
                     input.drift = held;
                 }
                 if (f.TryGetValue("lookback", out v) || f.TryGetValue("lookBack", out v) || f.TryGetValue("look_back", out v)) input.lookback = Num(v) > .5f;
+                if (f.TryGetValue("reset", out v))
+                {
+                    bool heldReset = Num(v) > .5f;
+                    if (heldReset && !s.resetHeld) s.resetPresses++;
+                    s.resetHeld = heldReset;
+                    input.reset = heldReset;
+                }
                 if (f.TryGetValue("shk", out v))
                 {
                     int id = Mathf.RoundToInt(Num(v));

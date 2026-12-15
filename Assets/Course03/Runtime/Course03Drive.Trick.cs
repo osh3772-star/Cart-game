@@ -48,7 +48,7 @@ namespace KartUnity.Courses
         public float BoostTime => boostRemaining;
 
         bool trick;
-        float trickInputAt = -99f, takeoffAt = -99f, trickPlay = -1f, landPlay = -1f;
+        float trickInputAt = -99f, takeoffAt = -99f, trickPlay = -1f, landPlay = -1f, trickPoseSimTime = -99f;
         Vector2 trickInputDir;
         int trickKind, trickSign = 1;
         static readonly Color[] Pastel =
@@ -136,6 +136,7 @@ namespace KartUnity.Courses
         void LandTrick()
         {
             CleanLandings++;
+            trickPlay = -1f;   // the spin never survives wheel contact; only the squash plays from here
             Boost(LandingBoostSeconds, topSpeed * .2f, 4f);
             fovKick = Mathf.Max(fovKick, 6f);
             landPlay = 0f;
@@ -167,6 +168,21 @@ namespace KartUnity.Courses
             }
             TrickTurn = turn;
             TrickScale = scale;
+        }
+
+        // Applies the trick pose to `body` after the driving step posed it (called from UpdateRumble, the
+        // last step of Update). Idle (no spin or squash playing) leaves the body exactly as posed.
+        void ApplyTrickPoseToBody()
+        {
+            if (!body || (trickPlay < 0f && landPlay < 0f)) return;
+            if (SimTime == trickPoseSimTime) return;   // no Drive step since the last application (paused)
+            trickPoseSimTime = SimTime;
+            float shake = wobble * Mathf.Exp(-wobbleTime * 6f) * Mathf.Sin(wobbleTime * 38f);
+            VisualYaw = slide + spinAngle + shake;   // keep the sent yaw equal to the yaw just applied
+            body.localRotation = TrickTurn * Quaternion.Euler(0f, slide + spinAngle + shake, 0f) * bodyRest;
+            Vector3 at = body.localPosition;
+            body.localPosition = at + KartTrickPose.PivotOffset(TrickTurn, at);
+            body.localScale = Vector3.Scale(body.localScale, TrickScale);
         }
     }
 

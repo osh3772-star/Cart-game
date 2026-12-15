@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: KartAudioCatalog
   m_EditorClassIdentifier: Assembly-CSharp::KartUnity.Audio.KartAudioCatalog
   bgmMenu: {fileID: 8300000, guid: ef8ffa0be7a3a4a4799adcf0b968908e, type: 3}
+  bgmTitleXmas: {fileID: 8300000, guid: ed1c13be2126591e18cfb7860eab0d36, type: 3}
   bgmLobby: {fileID: 8300000, guid: 26d3ea622947d48458a1d617824bffad, type: 3}
   bgmResults: {fileID: 8300000, guid: a4d54761784b67149877f5011ba1bc13, type: 3}
   bgmCourses:
@@ -26,6 +27,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: cc05f5afaa5b10842960e5e64a93598d, type: 3}
   - {fileID: 8300000, guid: 8d087c1ef4faa8547bc08f8ce3645e30, type: 3}
   - {fileID: 8300000, guid: bec9739ca6f9324468c979ebe037a9bd, type: 3}
+  - {fileID: 0}
   uiClick: {fileID: 8300000, guid: a4bc535cbc03a624baca7d8688467f0b, type: 3}
   uiSelect: {fileID: 8300000, guid: 0ef97870a546de4488d892d24423c555, type: 3}
   uiStart: {fileID: 8300000, guid: 472ad4628a7153043a04dbfb7c2a5096, type: 3}

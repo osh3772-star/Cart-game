@@ -52,6 +52,7 @@ namespace KartUnity.Courses
             public Motion motion;
             public float speed, steer;
             public bool boosting, drifting, gliding, wet, trick, landing;
+            public int driftTier;
             public KartImpact impact;
             public bool Has(Motion mask) => (motion & mask) != 0;
         }
@@ -128,6 +129,9 @@ namespace KartUnity.Courses
         {
             if (dt <= 0) return;
             bool air = f.Has(Motion.Air);
+            // The hover rig reads its boost/drift/wet/air state here, so both the local
+            // simulation (StepFeedback, before GarageRig.Tick) and remote karts feed it.
+            if (Hover) Hover.SetState(f.boosting, f.drifting, f.driftTier, f.wet, air || f.Has(Motion.Hop) || f.gliding || f.trick);
             if (f.boosting && !wasBoosting) boost = 1;
             if (!air && wasAir) rebound = 1;
             if (f.wet != wasWet) splash = f.wet ? 1 : -1;

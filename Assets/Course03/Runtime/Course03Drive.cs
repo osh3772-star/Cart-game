@@ -53,6 +53,7 @@ namespace KartUnity.Courses
         public int CompletedLaps { get; private set; }
         public float LastLap { get; private set; }
         public bool LapStarted { get; private set; }
+        public bool BehindStart => behindStart;
         public int NextCheckpoint { get; private set; }
         public float Timer { get; private set; }
         public int BoostCount { get; private set; }          // boost pads taken
@@ -72,13 +73,21 @@ namespace KartUnity.Courses
         public bool Drifting { get; private set; }
         public int DriftTier => !Drifting ? 0 : driftCharge >= 2.6f ? 3 : driftCharge >= 1.6f ? 2 : driftCharge >= .8f ? 1 : 0;
         public float DriftCharge => driftCharge;
+        public int DriftDirection => driftDir;
         public bool LookingBack { get; private set; }
         public bool Spinning => spinRemaining > 0f;
         public bool Stalled => stallRemaining > 0f;
         public float ShieldTime => shieldRemaining;
         public bool Rocket => rocketRemaining > 0f;
         public float RocketTime => rocketRemaining;
+        public float BoostCap => boostCap;
+        public float SpinTime => spinRemaining;
+        public float CloudTime => cloudRemaining;
+        public float StallTime => stallRemaining;
         public bool Clouded => cloudRemaining > 0f;
+        public bool HitInvulnerable => SimTime < hitInvulnUntil;
+        public float HitInvulnTime => Mathf.Max(0f, hitInvulnUntil - SimTime);
+        public float RamGuardTime => Mathf.Max(0f, ramGuardUntil - SimTime);
         public bool Drafting { get; private set; }
         public float SlipCharge => slipCharge;
         public int DashCharges => dashCharges;
@@ -86,6 +95,10 @@ namespace KartUnity.Courses
         public Course03Item ReserveItem { get; private set; }
         public bool Rolling => rollRemaining > 0f;
         public bool ReserveRolling => reserveRollRemaining > 0f;
+        public Course03Item PendingItem => pendingItem;                 // granted item still rolling into Slot 1
+        public Course03Item PendingReserveItem => pendingReserveItem;   // granted item still rolling into Slot 2
+        public float RollRemainingTime => rollRemaining;
+        public float ReserveRollRemainingTime => reserveRollRemaining;
         public bool AnyRolling => Rolling || ReserveRolling;
         public bool PhoneDriving { get; private set; }
         public float SimTime { get; private set; }
@@ -99,7 +112,17 @@ namespace KartUnity.Courses
         public Vector3 Position => transform.position;
         public Vector3 Velocity => stepVelocity;
         float IKartBody.Weight => weight;
-        public float Progress => !course ? 0f : LapStarted ? CompletedLaps * course.Length + Distance : Distance - course.Length;
+        public float Progress => !course ? 0f : LapStarted ? CompletedLaps * course.Length + Distance - (behindStart ? course.Length : 0f) : Distance - course.Length;
+        public float LeaderGapPercent
+        {
+            get
+            {
+                if (!course || course.Length <= 0f) return 0f;
+                float leader = Progress;
+                foreach (var k in KartField.All) if (k != null && k.Progress > leader) leader = k.Progress;
+                return Mathf.Max(0f, (leader - Progress) / course.Length * 100f);
+            }
+        }
         float IKartBody.Station => Distance;
         float IKartBody.Side => Lateral;
 
@@ -115,11 +138,12 @@ namespace KartUnity.Courses
         public bool CanTakeItem => (CurrentItem == Course03Item.None && !Rolling) || (ReserveItem == Course03Item.None && !ReserveRolling);
         public int ItemsGranted { get; private set; }
         Course03Item pendingItem, pendingReserveItem;
+        Course03Item lastGrantedItem = Course03Item.None;
         const float RollDuration = 1.15f;
         float reserveRollRemaining;
         float pickupPopTime = -99f, usePopTime = -99f, slot1LockTime = -99f, slot2LockTime = -99f, slotPromoteTime = -99f;
         float slot1PickupTime = -99f, slot2PickupTime = -99f, rankPopTime = -99f, lapBannerTime = -99f;
-        float diegeticLockTime = -99f, wrongWaySeconds;
+        float diegeticLockTime = -99f, wrongWaySeconds, wrongWayGrace;
         Course03Item diegeticItem;
         public bool WrongWay => wrongWaySeconds > 0.9f && !frozen && !Spinning;
         int prevHudRank = -1, prevHudLap = 0, prevEmitDriftTier;
@@ -151,16 +175,17 @@ namespace KartUnity.Courses
         int segment;
         float heading, roll, steeringVisual, boostRemaining, boostCap = 30f;
         float driftCharge, slide, hop, spinRemaining, spinAngle, shieldRemaining, rollRemaining;
-        float rocketRemaining, cloudRemaining, stallRemaining, slipCharge, slipCooldown, wobble, wobbleTime, ramGuardUntil;
+        float rocketRemaining, cloudRemaining, stallRemaining, slipCharge, slipCooldown, wobble, wobbleTime, ramGuardUntil, hitInvulnUntil;
         int driftDir, lastPad = -1, dashCharges;
         bool driftWasHeld, itemWasHeld;
         Vector3 bumpVelocity, stepVelocity;
         readonly Dictionary<IKartBody, float> contactUntil = new Dictionary<IKartBody, float>();
         bool startArmed, startGas; float startGasSince;
+        bool behindStart;   // reversed across the start line: station wrapped to the lap end, Progress stays behind it
         Quaternion[] wheelRest, steeringRest;
         Quaternion helmRest, bodyRest;
         Vector3 bodyRestPos;
-        System.Random dice = new System.Random(3);
+        System.Random dice = new System.Random(System.Guid.NewGuid().GetHashCode());
         float stateSent;
         Transform rocketProp, cloudProp;
 
@@ -212,19 +237,20 @@ namespace KartUnity.Courses
             CompletedLaps = BoostCount = MiniBoostCount = ItemsUsed = HoneyHits = ShieldBlocks = PodRolls = 0; BestLap = 0f;
             Bumps = BalloonHits = CloudHits = RocketRams = StartBoosts = StartStalls = SlipBoosts = 0;
             boostRemaining = driftCharge = slide = hop = spinRemaining = spinAngle = shieldRemaining = rollRemaining = 0f;
-            rocketRemaining = cloudRemaining = stallRemaining = slipCharge = slipCooldown = wobble = trauma = fovKick = ramGuardUntil = 0f;
+            rocketRemaining = cloudRemaining = stallRemaining = slipCharge = slipCooldown = wobble = trauma = fovKick = ramGuardUntil = hitInvulnUntil = 0f;
             bumpVelocity = stepVelocity = Vector3.zero; contactUntil.Clear(); ramUntil.Clear(); Drafting = false;
             startArmed = startGas = false;
             Drifting = false; driftWasHeld = itemWasHeld = false; lastPad = -1;
             CurrentItem = Course03Item.None; ReserveItem = Course03Item.None;
             pendingItem = Course03Item.None; pendingReserveItem = Course03Item.None;
-            rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(3);
+            rollRemaining = reserveRollRemaining = 0f; dashCharges = 0; dice = new System.Random(System.Guid.NewGuid().GetHashCode());
             pickupPopTime = usePopTime = slot1LockTime = slot2LockTime = slotPromoteTime = -99f;
             slot1PickupTime = slot2PickupTime = rankPopTime = lapBannerTime = diegeticLockTime = -99f;
-            diegeticItem = Course03Item.None; wrongWaySeconds = 0f;
+            diegeticItem = Course03Item.None; wrongWaySeconds = wrongWayGrace = 0f;
             prevHudRank = -1; prevHudLap = 0; prevEmitDriftTier = 0; lapBannerText = null; rouletteSparkDebt = dustDebt = 0f;
             if (body) body.localScale = bodyRestScale;
             LapStarted = false;
+            behindStart = false;
             NextCheckpoint = 1;
             flashUntil = hitUntil = 0f;
             Lateral = Vector3.Dot(transform.position - course.Sample(Distance), Vector3.Cross(Vector3.up, forward).normalized);
@@ -494,19 +520,34 @@ namespace KartUnity.Courses
                     Course03Fx.Burst(position + Vector3.up * 0.35f, StarColor, 14, 5.2f, .40f, .40f, 1.6f, 4f);
                 if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.90f, 1f, 0.04f); KartAudio.PlayDriverVoice(driverIndex, "boost", 0, 2.8f); }
                 else KartAudio.PlaySfxWorld(KartAudio.Clips?.boostPad, position, 0.55f);
+                lastPad = pad;
             }
-            lastPad = pad;
+            else if (pad < 0) lastPad = -1;
 
             // Wrong-way detector (tracks sustained driving opposite to track tangent)
             bool facingWrong = !frozen && !Spinning && Speed > 1.8f && Vector3.Dot(direction, tangent) < -0.35f;
             wrongWaySeconds = facingWrong ? wrongWaySeconds + dt : Mathf.Max(0f, wrongWaySeconds - dt * 3f);
+            if (Vector3.Dot(direction, tangent) > 0.35f && Speed > 1.8f) wrongWayGrace = 0f;
+            else if (wrongWaySeconds > 0.9f || wrongWayGrace > 0f) wrongWayGrace += dt;
+            if (wrongWayGrace >= 5f)
+            {
+                heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+                Speed = 0f; wrongWayGrace = 0f; wrongWaySeconds = 0f;
+                Drifting = false; driftCharge = 0f;
+                transform.SetPositionAndRotation(transform.position, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0, heading, 0) * Vector3.forward, normal), normal));
+            }
 
             if (items && !Airborne)
             {
-                if (items.net != null) { foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
-                else if (items.Collect(Distance, Lateral, itemNow) > 0 && CanTakeItem)
+                if (items.net != null) { if (CanTakeItem) foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
+                else if (CanTakeItem)
                 {
-                    StartItemRoll(Course03Item.None);
+                    // Offline grants per pod contacted, like the online per-pod ClaimPod path:
+                    // Collect hides every touched pod, so hide at most one per free slot —
+                    // a pod with no slot to roll into must stay visible, never vanish itemless.
+                    int freeSlots = (CurrentItem == Course03Item.None && !Rolling ? 1 : 0) + (ReserveItem == Course03Item.None && !ReserveRolling ? 1 : 0);
+                    int touched = items.Collect(Distance, Lateral, itemNow, freeSlots);
+                    for (int i = 0; i < touched; i++) StartItemRoll(Course03Item.None);
                 }
                 int puddle = items.HitHoneyId(Distance, Lateral, itemNow);
                 if (puddle >= 0)
@@ -721,6 +762,10 @@ namespace KartUnity.Courses
                     else
                     {
                         int clouded = 0;
+                        bool alreadyClouded = false;
+                        foreach (var k in KartField.All.ToArray())
+                            if (k is Course03Drive d && d.Clouded) alreadyClouded = true;
+                        if (!alreadyClouded)
                         foreach (var k in KartField.All.ToArray())
                             if (k is Course03Drive d && d != this && d.Progress > Progress && d.TakeHit(Course03Hit.Cloud)) clouded++;
                         if (humanInput) Flash(clouded > 0 ? KartUnity.Game.GameLoc.T("먹구름 발사!", "雨雲発射！") : KartUnity.Game.GameLoc.T("먹구름: 앞에 아무도 없음", "雨雲：前方に誰もいません"), CloudColor);
@@ -798,7 +843,6 @@ namespace KartUnity.Courses
                 fovKick = Mathf.Max(fovKick, 2.2f);
                 AddTrauma(.10f);
                 KartAudio.PlaySfx(KartAudio.Clips?.itemPickup, 0.88f, targetSlot == 2 ? 1.12f : 1f, 0.04f);
-                KartAudio.PlayDriverVoice(driverIndex, "item", 0, 2.8f);
             }
             else KartAudio.PlaySfxWorld(KartAudio.Clips?.itemPickup, transform.position, 0.55f);
 
@@ -872,12 +916,14 @@ namespace KartUnity.Courses
         bool TakeHit(Course03Hit kind, float side)
         {
             if (Rocket) return false;
+            if (SimTime < hitInvulnUntil) return false;
             if (kind == Course03Hit.Rocket)
             {
                 if (SimTime < ramGuardUntil) return false;      // one ram per pass, so a popped bubble still saves you
                 ramGuardUntil = SimTime + 1.2f;
             }
             if (AbsorbWithBubble()) return false;
+            hitInvulnUntil = SimTime + 1.0f;
             Vector3 at = transform.position + Vector3.up * .7f;
             var c = KartAudio.Clips;
             switch (kind)
@@ -919,9 +965,14 @@ namespace KartUnity.Courses
 
         void Spin(float seconds, float keep)
         {
-            spinDurationHit = spinRemaining = Mathf.Max(spinRemaining, seconds);
+            // Continue from the currently displayed angle (a re-hit must not restart from zero)
+            // and target the nearest whole number of turns, so StepSpin ends exactly on a
+            // multiple of 360 degrees instead of snapping the remainder away.
             spinFrom = spinAngle;
-            spinTarget = (Mathf.Floor(spinFrom / 360f) + Mathf.Round(spinDurationHit * 2f)) * 360f;
+            spinDurationHit = Mathf.Max(spinRemaining, seconds);
+            spinRemaining = spinDurationHit;
+            spinTarget = Mathf.Round((spinFrom + 720f * seconds) / 360f) * 360f;
+            if (spinTarget <= spinFrom) spinTarget += 360f;
             Speed *= keep;
             Drifting = false; driftCharge = 0f;
         }
@@ -935,9 +986,8 @@ namespace KartUnity.Courses
 
         Course03Item OfflineRoll()
         {
-            int n = 0, ahead = 0;
-            foreach (var k in KartField.All) { n++; if (!ReferenceEquals(k, this) && k.Progress > Progress) ahead++; }
-            return Course03Items.Roll(n > 1 ? ahead / (n - 1f) : 0f, dice);
+            lastGrantedItem = Course03Items.Roll(LeaderGapPercent, dice, exclude: lastGrantedItem);
+            return lastGrantedItem;
         }
 
         // For tests and tutorials.
@@ -949,55 +999,68 @@ namespace KartUnity.Courses
         public void GrantItem(Course03Item item)
         {
             if (!CanTakeItem) return;
+            lastGrantedItem = item;
             ItemsGranted++;
             StartItemRoll(item);
         }
 
+        // Editor probes place a kart at a station with no buffs to carry over.
+        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint) =>
+            Adopt(position, headingDegrees, speed, distance, laps, lapStarted, nextCheckpoint,
+                0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, false, 0, Course03Item.None, Course03Item.None, 0);
+
         // Continue from another peer's kart state (a CPU takes over a slot whose player left).
-        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint)
+        // The saved buff/item/timer fields carry over: a takeover must not silently strip an active
+        // boost, rocket, bubble, spin, cloud, held items or the running lap time (B4).
+        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
+            float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
+            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false,
+            Course03Item pendingItemSaved = Course03Item.None, Course03Item pendingReserveItemSaved = Course03Item.None, float rollLeft = 0f, float reserveRollLeft = 0f,
+            float invulnLeft = 0f, float ramGuardLeft = 0f)
         {
-            ResetHandling();
             fallSpeed = 0f;
+            if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
+                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, course.Sample(distance).y + 3.015f - position.y));
             glideHeight = lift = 0;
             BeginCircuit();
             furthest=lapStarted?distance:0;
             passedGates=0;
             flight=launchHeight=0;
-            StopTrick();
+            trick=false;
             Lateral=Vector3.Dot(position-course.Sample(distance),Vector3.Cross(Vector3.up,course.Forward(distance)).normalized);
-            // Resume relative to the surface under these wheels. The forest's
-            // raised shortcut is above the centreline even while fully grounded.
-            float aboveRoad = position.y - course.SurfaceHeight(distance,Lateral) - .015f;
-            if (course.HasLedges && aboveRoad > .035f)
-                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, 3f - aboveRoad));
             var route = course.Tour ? course.Tour.Travel : default;
-            var jump = course.Tour ? course.Tour.Jump : default;
-            if (jump.Active && distance > jump.Lip && distance < jump.Lip + 40f)
-            {
-                float h = aboveRoad;
-                if (h > .01f)
-                {
-                    // Resume the ballistic arc from the packet's height; the kart may
-                    // have moved away from the ramp's lane during flight.
-                    float t = (distance - jump.Lip) / Mathf.Max(speed, 1);
-                    launchHeight = Mathf.Clamp(h - t * (jump.Kick - .5f * FallGravity * t), .24f, jump.Rise);
-                    float v = Mathf.Sqrt(Mathf.Max(0, jump.Kick * jump.Kick + 2f * FallGravity * (launchHeight - h)));
-                    flight = Mathf.Max(.0001f, (jump.Kick + (t < jump.Kick / FallGravity ? -v : v)) / FallGravity);
-                }
-            }
             if (route.InAirspace(distance))
             {
-                glideHeight = Mathf.Max(0, aboveRoad);
+                glideHeight = Mathf.Max(0, position.y - course.SurfaceHeight(distance,Lateral) - .015f);
                 if (glideHeight < .05f) glideHeight = 0;
                 lift = Mathf.Clamp(route.Kick - 3.55f*(distance-route.Lip)/Mathf.Max(speed,8),-6,route.Kick);
             }
+            var jump = course.Tour ? course.Tour.Jump : default;
+            if (jump.Active && distance > jump.Lip && speed > 0f)
+            {
+                float lipHeight = jump.Height(jump.Lip, Lateral);
+                float t = (distance - jump.Lip) / Mathf.Max(speed, 8f);
+                float h = lipHeight + t * (jump.Kick - .5f * FallGravity * t);
+                float excess = position.y - course.SurfaceHeight(distance, Lateral) - .015f;
+                if (lipHeight > .24f && h > 0f && excess > .05f) { launchHeight = lipHeight; flight = t; }
+            }
             waterDepth = route.Depth(distance,course.Sample(distance).y);
-            transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
+            transform.position = position; heading = headingDegrees; Speed = Mathf.Clamp(speed, -10f, topSpeed + 10f); Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
-            CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint);
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; bumpVelocity = Vector3.zero; startArmed = false;
+            // Adopted state may come from a peer's self-reported packet: clamp every field to its
+            // legal cap (the takeover caller additionally clamps items to the host grant record).
+            CompletedLaps = Mathf.Max(0, laps); LapStarted = lapStarted; NextCheckpoint = Mathf.Clamp(nextCheckpoint, 1, CheckpointCount); behindStart = behindStartSaved;
+            Drifting = drifting; driftCharge = drifting ? Mathf.Clamp(savedDriftCharge, 0f, 2.6f) : 0f; driftDir = drifting ? Mathf.Clamp(savedDriftDir, -1, 1) : 0;
+            boostRemaining = Mathf.Clamp(boostLeft, 0f, 4f); boostCap = boostLeft > 0f ? Mathf.Clamp(boostCapSaved, 0f, topSpeed + 10f) : 0f;
+            spinRemaining = Mathf.Clamp(spinLeft, 0f, 1.5f); spinDurationHit = spinFrom = spinTarget = spinAngle = 0f; shieldRemaining = Mathf.Clamp(shieldLeft, 0f, 8f); rocketRemaining = Mathf.Clamp(rocketLeft, 0f, 4f);
+            cloudRemaining = Mathf.Clamp(cloudLeft, 0f, 3f); stallRemaining = Mathf.Clamp(stallLeft, 0f, 2f);
+            CurrentItem = item; ReserveItem = reserveItem; dashCharges = item == Course03Item.TripleDash ? Mathf.Clamp(dash, 0, 3) : 0;
+            pendingItem = pendingItemSaved; pendingReserveItem = pendingReserveItemSaved;
+            rollRemaining = Mathf.Clamp(rollLeft, 0f, RollDuration); reserveRollRemaining = Mathf.Clamp(reserveRollLeft, 0f, RollDuration);
+            Timer = Mathf.Max(0f, lapTimer);
+            hitInvulnUntil = SimTime + Mathf.Clamp(invulnLeft, 0f, 1f); ramGuardUntil = SimTime + Mathf.Clamp(ramGuardLeft, 0f, 1.2f);
+            bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
-            ApplyVisuals(0f, 0f);
         }
 
         // ------------------------------------------------------------------ visuals
@@ -1155,13 +1218,30 @@ namespace KartUnity.Courses
         private void UpdateLap(float previous, float current, float dt)
         {
             if (LapStarted) Timer += dt;
-            if (previous > .85f * course.Length && current < .15f * course.Length)
+            // The start/lap line keeps its airborne guard (R7: a jump over the line must not
+            // farm laps), but a checkpoint marker crossed mid-air still counts: the kart's
+            // projected path crossed it, and landing beyond it must not strand NextCheckpoint.
+            if (!Airborne)
             {
-                if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
-                Timer = 0f; LapStarted = true; NextCheckpoint = 1;
-                return;
+                if (previous > .85f * course.Length && current < .15f * course.Length)
+                {
+                    behindStart = false;
+                    if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
+                    Timer = 0f; LapStarted = true; NextCheckpoint = 1;
+                    return;
+                }
+                // Reversing across the start line wraps the station to the end of the lap;
+                // that is not a pass of checkpoint 1, so Progress follows the kart behind
+                // the line until it crosses forward again (the branch above).
+                if (previous < .15f * course.Length && current > .85f * course.Length)
+                {
+                    behindStart = true;
+                    return;
+                }
             }
             if (!LapStarted || NextCheckpoint >= CheckpointCount || current < previous) return;
+            // A station wrap (reversed across the line, possibly mid-air) is not a marker pass.
+            if (previous < .15f * course.Length && current > .85f * course.Length) return;
             float marker = NextCheckpoint * course.Length / CheckpointCount;
             if (previous < marker && current >= marker) NextCheckpoint++;
         }

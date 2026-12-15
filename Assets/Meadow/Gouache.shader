@@ -140,16 +140,20 @@ Shader "KartUnity/Gouache"
                     col*=lerp(half3(.83,.78,1.08),half3(1,.92,1.05),lit);
                     if(tag==215)
                     {
-                        float t=wash(xz*.069)+.19*wash(xz*.41);
-                        half3 ribbon=lerp(half3(.21,.18,.45),half3(.28,.62,.77),t);
-                        ribbon+=half3(.13,.037,.11)*sin(.081*xz.x+.11*xz.y);
+                        float t=wash(xz*.069)+.42*wash(xz*.41);
+                        half3 ribbon=lerp(half3(.17,.15,.41),half3(.34,.68,.83),t);
+                        ribbon+=half3(.16,.045,.135)*sin(.081*xz.x+.11*xz.y);
                         col=lerp(col,ribbon,.82)*lerp(.69,1,shade);
+                        col+=(wash(xz*8.5)-.5)*.07*saturate(1-length(fwidth(xz))*3);
                         col+=.39*smoothstep(.984,.998,wash(xz*5))*saturate(1-length(fwidth(xz))*3);
                     }
                     if(tag==25)
                     {
+                        float puff=wash(xz*.21)*.62+wash(xz*.83)*.38;
                         half light=smoothstep(-.5,.72,n.y*.92+sun*.27);
                         col=lerp(half3(.51,.47,.84),i.paint.rgb,light);
+                        col*=.87+.26*puff;
+                        col+=half3(.05,.045,.075)*(puff-.5);
                         col+=half3(.13,.04,.08)*saturate(-sun);
                     }
                     if(tag==91) col=i.paint.rgb*1.18+.078;
@@ -228,11 +232,31 @@ Shader "KartUnity/Gouache"
                     }
                     if(_Course==7)
                     {
-                        // Lights reflected along silvery strips of polished tarmac.
-                        float bulb=pow(.5+.5*cos(lane.y*1.88),6);
+                        // Lantern light pools on the tarmac under the strings that
+                        // actually cross the road (start gantry plus stations
+                        // 42/166/330/450 of the 476.65 m lap) and along the
+                        // deck-edge lantern rows, instead of a uniform bulb
+                        // carpet. Streaks stretched along the station axis break
+                        // the pool up; the fresnel term keeps the sheen view-led.
+                        float wrap=min(lane.x,476.65-lane.x);
+                        float dc=min(min(wrap,abs(lane.x-42.)),min(abs(lane.x-166.),min(abs(lane.x-330.),abs(lane.x-450.))));
+                        float crossPool=exp(-dc*dc*.045);
+                        float deckN=smoothstep(50.,58.,lane.x)*(1.-smoothstep(136.,145.,lane.x));
+                        float deckS=smoothstep(355.,363.,lane.x)*(1.-smoothstep(441.,450.,lane.x));
+                        float lampN=pow(.5+.5*cos((lane.x-97.8)*.69813),3.);
+                        float lampS=pow(.5+.5*cos((lane.x-402.7)*.69813),3.);
+                        float deckEdge=smoothstep(1.2,6.1,abs(lane.y));
+                        float deckPool=deckEdge*max(lampN*deckN,lampS*deckS);
+                        float flicker=.94+.06*sin(TourSeconds()*3.2+lane.x*.7);
+                        float pool=clamp(crossPool+deckPool,0.,1.)*flicker;
+                        float streak=.55+.45*wash(lane*float2(.32,2.3));
+                        half3 honey=half3(1.,.543,.184);
+                        float bulb=pow(.5+.5*cos(lane.y*1.88),4);
                         float seq=.5+.5*cos(lane.x*.43+TourSeconds()*1.4);
                         col*=half3(.78,.81,.89);
-                        col+=lerp(half3(.44,.082,.039),half3(.48,.221,.051),seq)*bulb*(.12+.88*viewBlue)*(.53+dry);
+                        col+=honey*pool*(.30+.34*streak)*(.45+.55*dry);
+                        col+=honey*pool*viewBlue*.38*streak;
+                        col+=lerp(half3(.58,.12,.055),half3(.64,.30,.075),seq)*bulb*(.10+.90*pool)*(.30+.72*viewBlue)*(.58+dry)*.8;
                         col+=half3(.051,.017,.133)*dry;
                     }
                     if(_Course==8)

@@ -32,6 +32,7 @@ namespace KartUnity.Courses
         public Material material;
         public float respawnSeconds = 4f;
         public const float PodReach = 1.7f, HoneyRadius = 1.75f;
+        public const int MaxHoneyPuddles = 1;
         [System.NonSerialized] public float now;            // race clock
         [System.NonSerialized] public bool externalClock;   // online: the race sets `now` from the host clock
         public ICourse03ItemNet net;
@@ -73,34 +74,91 @@ namespace KartUnity.Courses
             return found;
         }
 
-        // Item odds by race position: f = 0 leader .. 1 last. Leaders get defence and traps, the back gets catch-up items.
+        // Item odds by progress gap to the leader (percent of course length):
+        // band A g<5, B 5<=g<12, C 12<=g<25, D g>=25. Each band column sums to 100.
         static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket };
-        static readonly float[,] Odds =
-        {   // leader, middle, last
-            { 20, 18, 10 },   // Dash
-            { 28, 12,  4 },   // Bubble
-            { 34, 14,  4 },   // Honey
-            { 18, 24, 16 },   // Balloon
-            {  0, 16, 22 },   // TripleDash
-            {  0,  8, 20 },   // Cloud
-            {  0,  8, 24 },   // Rocket
+        static readonly float[,] BandOdds =
+        {   // A, B, C, D
+            { 10, 25, 30, 20 },   // Dash
+            { 30, 20, 10,  5 },   // Bubble
+            { 35, 20, 10,  5 },   // Honey
+            { 20, 30, 35, 30 },   // Balloon
+            {  0,  0,  5, 20 },   // TripleDash
+            {  5,  5,  5,  5 },   // Cloud
+            {  0,  0,  5, 15 },   // Rocket
         };
 
-        public static float Weight(Course03Item item, float f)
+        public static int BandIndex(float gapPercent)
+        {
+            if (gapPercent < 5f) return 0;
+            if (gapPercent < 12f) return 1;
+            if (gapPercent < 25f) return 2;
+            return 3;
+        }
+
+        public static float Weight(Course03Item item, int band)
         {
             int i = System.Array.IndexOf(Pool, item);
             if (i < 0) return 0f;
-            f = Mathf.Clamp01(f);
-            return f < .5f ? Mathf.Lerp(Odds[i, 0], Odds[i, 1], f * 2f) : Mathf.Lerp(Odds[i, 1], Odds[i, 2], f * 2f - 1f);
+            band = Mathf.Clamp(band, 0, 3);
+            return BandOdds[i, band];
         }
 
-        public static Course03Item Roll(float f, System.Random dice)
+        // Host grant records (online): a Rocket the host granted but no relayed state has shown yet.
+        // Set by OnlineRace; null offline.
+        public static System.Func<bool> RocketGrantHeld;
+
+        // At most one Rocket (rainbow star-candy) may exist on the field, held or active.
+        public static bool RocketFielded()
         {
+            foreach (var body in KartField.All)
+            {
+                if (body == null) continue;
+                if (body.Rocket) return true;
+                if (body is Course03Drive drive && (drive.CurrentItem == Course03Item.Rocket || drive.ReserveItem == Course03Item.Rocket
+                    || drive.PendingItem == Course03Item.Rocket || drive.PendingReserveItem == Course03Item.Rocket)) return true;
+                // A remote kart is not simulated here: its held/rolling rocket is only in its latest net state.
+                if (body is KartUnity.Online.RemoteKart remote && remote.Received > 0
+                    && ((Course03Item)remote.Latest.item == Course03Item.Rocket || (Course03Item)remote.Latest.reserveItem == Course03Item.Rocket
+                        || (Course03Item)remote.Latest.pendingItem == Course03Item.Rocket || (Course03Item)remote.Latest.pendingReserveItem == Course03Item.Rocket)) return true;
+            }
+            // A just-granted remote Rocket is invisible above until the client's next state packet
+            // (~RTT + tick): the host grant record closes that window so no second Rocket is rolled.
+            if (RocketGrantHeld != null && RocketGrantHeld()) return true;
+            return false;
+        }
+
+        public static Course03Item Roll(float gapPercent, System.Random dice, Course03Item exclude = Course03Item.None)
+        {
+            int band = BandIndex(gapPercent);
             float total = 0f;
-            foreach (var item in Pool) total += Weight(item, f);
+            foreach (var item in Pool) total += item == exclude ? 0f : Weight(item, band);
+            if (total <= 0f)
+            {
+                exclude = Course03Item.None;
+                foreach (var item in Pool) total += Weight(item, band);
+            }
             double pick = dice.NextDouble() * total;
-            foreach (var item in Pool) { pick -= Weight(item, f); if (pick < 0) return item; }
-            return Course03Item.Dash;
+            Course03Item result = Course03Item.Dash;
+            bool picked = false;
+            foreach (var item in Pool)
+            {
+                pick -= item == exclude ? 0f : Weight(item, band);
+                if (pick < 0) { result = item; picked = true; break; }
+            }
+            if (!picked)
+            {
+                foreach (var item in Pool) if (item != exclude) { result = item; break; }
+            }
+            if (result == Course03Item.Rocket && RocketFielded())
+            {
+                if (exclude != Course03Item.Dash) return Course03Item.Dash;
+                // Dash is the excluded previous grant: use the same first-non-excluded
+                // fallback as the !picked path, skipping Rocket while one is fielded.
+                foreach (var item in Pool)
+                    if (item != exclude && item != Course03Item.Rocket) { result = item; break; }
+            }
+            return result;
         }
 
         static readonly Color[] PodBurstColors =
@@ -235,12 +293,15 @@ namespace KartUnity.Courses
             return hits;
         }
 
-        // Offline: a kart collects every visible pod within reach. Returns how many it touched.
-        public int Collect(float station, float lateral, float time)
+        // Offline: a kart collects visible pods within reach, at most maxPods of them.
+        // Returns how many it touched (and hid). Callers that roll one item per touched pod
+        // pass their free-slot count so a pod is never hidden without a roll.
+        public int Collect(float station, float lateral, float time, int maxPods = int.MaxValue)
         {
             int touched = 0;
             foreach (var pod in pods)
             {
+                if (touched >= maxPods) break;
                 if (time < pod.hiddenUntil) continue;
                 if (Gap(station, pod.station) < PodReach && Mathf.Abs(lateral - pod.lateral) < PodReach)
                 {
@@ -281,7 +342,7 @@ namespace KartUnity.Courses
             Vector3 p = course.Sample(station) + right * lateral; p.y = course.SurfaceHeight(station, lateral) + .005f;
             go.transform.SetPositionAndRotation(p, Quaternion.FromToRotation(Vector3.up, course.SurfaceNormal(station, lateral)) * Quaternion.Euler(0, station * 37f, 0));
             puddles.Add(new Puddle { id = id, visual = go.transform, station = station, lateral = lateral, armedAt = armedAt });
-            if (puddles.Count > 6) { Destroy(puddles[0].visual.gameObject); puddles.RemoveAt(0); }
+            if (puddles.Count > MaxHoneyPuddles) { Destroy(puddles[0].visual.gameObject); puddles.RemoveAt(0); }
         }
 
         public void RemoveHoney(int id)
@@ -392,6 +453,13 @@ namespace KartUnity.Courses
                 return b.id;
             }
             return -1;
+        }
+
+        // The live balloon with this id, or null (host-side hit plausibility checks).
+        public Balloon GetBalloon(int id)
+        {
+            foreach (var b in balloons) if (b.id == id) return b;
+            return null;
         }
 
         public void RemoveBalloon(int id)

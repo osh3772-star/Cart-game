@@ -16,7 +16,15 @@ namespace KartUnity.Online
         public byte posture, contact, contactPhase;       // KartReactions.Motion, KartImpact.Code and Phase
         public byte posePhase;                            // normalized spin (FxTrick) or suspension recovery
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
-        public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
+        // Remaining buff/item/timer state, so a host CPU takeover adopts the kart as-is instead of a fresh one (B4).
+        public float boostLeft, boostCap, spinLeft, shieldLeft, rocketLeft, cloudLeft, stallLeft, lapTime, driftCharge, invulnLeft, ramGuardLeft;
+        public byte item, reserveItem, dashCharges;
+        // Item still rolling (CurrentItem reads None until the roll locks): a CPU takeover must
+        // adopt the pending grant and its remaining roll time, not lose the item entirely.
+        public byte pendingItem, pendingReserveItem;
+        public float rollLeft, reserveRollLeft;
+        public sbyte driftDir;
+        public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64, BehindStart = 128;
         public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;
         public const byte FxTrick = 32, FxTrickRoll = 64, FxTrickRight = 128;   // a jump trick is playing: roll or flat spin, which way
         public int DriftTier => (flags >> 2) & 3;
@@ -52,7 +60,7 @@ namespace KartUnity.Online
         public double LargestGap { get; private set; }
 
         // Shown heading and speed (Velocity), item props and particle debts.
-        float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt;
+        float shownHeading, shownSpeed, tagY, driftDebt, boostDebt, flameDebt, windDebt, rainDebt, driftFlameDebt;
         KartReactions reactions;
         readonly KartImpactFx accents = new KartImpactFx();
         float hopAge;
@@ -67,7 +75,7 @@ namespace KartUnity.Online
         public Vector3 Velocity => Quaternion.Euler(0, shownHeading, 0) * Vector3.forward * shownSpeed;
         public float Weight => weight;
         public float Progress => Received == 0 ? -1e4f : !course ? Latest.distance
-            : Latest.Has(KartNetState.LapStarted) ? Latest.laps * course.Length + Latest.distance : Latest.distance - course.Length;
+            : Latest.Has(KartNetState.LapStarted) ? Latest.laps * course.Length + Latest.distance - (Latest.Has(KartNetState.BehindStart) ? course.Length : 0f) : Latest.distance - course.Length;
         public float Station => Latest.distance;
         public float Side => Latest.lateral;
         public bool Rocket => Latest.HasFx(KartNetState.FxRocket);
@@ -211,7 +219,7 @@ namespace KartUnity.Online
                 rig.Tick((motion & KartReactions.Motion.Stalled) != 0 ? 6 : s.speed, s.steer / 100f, dt);
                 reactions.Step(new KartReactions.Frame {
                     motion = motion, speed = s.speed, steer = s.steer / 100f, boosting = s.Has(KartNetState.Boosting),
-                    drifting = s.Has(KartNetState.Drifting), gliding = s.HasFx(KartNetState.FxGlide),
+                    drifting = s.Has(KartNetState.Drifting), driftTier = s.DriftTier, gliding = s.HasFx(KartNetState.FxGlide),
                     wet = s.HasFx(KartNetState.FxDive), trick = s.HasFx(KartNetState.FxTrick),
                     landing = !s.HasFx(KartNetState.FxTrick) && s.posePhase != 0, impact = impact
                 }, dt);
@@ -263,6 +271,14 @@ namespace KartUnity.Online
                 Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .12f, -.85f)),
                     -fwd * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(.8f, 2.2f) + right * side * Random.Range(.2f, 1.2f),
                     TierColor[tier], tier > 0 ? .34f + .06f * tier : .16f, tier > 0 ? .3f : .2f);
+            }
+            // Drift flames at tier 2+ (orange) / tier 3 (pink), matching the local kart.
+            for (int n2 = Due(ref driftFlameDebt, drifting && tier >= 2 && !rig?.Hover ? (tier >= 3 ? 54f : 36f) : 0f, dt); n2 > 0; n2--)
+            {
+                float side = Random.value < .5f ? -1f : 1f;
+                Course03Fx.Emit(transform.TransformPoint(new Vector3(side * .55f, .14f, -.88f)),
+                    vel * .55f - fwd * Random.Range(5f, 9f) + Vector3.up * Random.Range(.5f, 1.5f) + right * side * Random.Range(.2f, .8f),
+                    TierColor[tier], Random.Range(.42f, tier >= 3 ? .68f : .54f), tier >= 3 ? .52f : .44f, -0.5f);
             }
             for (int n = Due(ref boostDebt, s.Has(KartNetState.Boosting) && !drifting && !rocket && !rig?.Hover ? 40f : 0f, dt); n > 0; n--)
             {
