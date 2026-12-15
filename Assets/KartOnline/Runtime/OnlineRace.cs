@@ -1513,13 +1513,25 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i]; var k = s.kart;
-                if (!k || !k.humanInput || s.keys != KeyScheme.None) continue;   // keyboard slots never drop
+                if (!k || s.keys != KeyScheme.None) continue;   // keyboard slots never drop; None = phone-only person slot
+                if (!k.humanInput)
+                {
+                    // A phone that reconnects after a takeover gives its kart back to the person.
+                    if (!PhoneOn(i)) continue;
+                    k.humanInput = true;
+                    k.autopilot = k.steerAssist ? Autopilot(i, 17f) : null;   // steerAssist is inert while humanInput is false, so it survived the takeover
+                    s.cpu = false; s.local = true; s.owner = Net.LocalClientId; s.phoneSeen = true; s.phoneLost = -1;
+                    if (s.name.EndsWith(" (CPU)")) s.name = s.name.Substring(0, s.name.Length - " (CPU)".Length);
+                    k.raceBanner = null;
+                    Debug.Log($"[Local] P{i + 1} phone reconnected: human control restored");
+                    continue;
+                }
                 if (PhoneOn(i)) { s.phoneSeen = true; s.phoneLost = -1; continue; }
                 if (!s.phoneSeen) continue;
                 if (s.phoneLost < 0) { s.phoneLost = now; continue; }
                 if (now - s.phoneLost < 0.5) continue;
                 // The phone is gone: a CPU takes the wheel where the kart is.
-                k.humanInput = false; k.steerAssist = false; k.autopilot = Autopilot(i, 18.2f); k.raceBanner = GameLoc.T("CPU가 대신 달리는 중", "CPUが代走中");
+                k.humanInput = false; k.autopilot = Autopilot(i, 18.2f); k.raceBanner = GameLoc.T("CPU가 대신 달리는 중", "CPUが代走中");
                 s.cpu = true; s.local = false; s.owner = NoOwner; s.name += " (CPU)";
                 localTakeovers++; takeovers++;
                 Debug.Log($"[Local] P{i + 1} phone lost: CPU takes over");
