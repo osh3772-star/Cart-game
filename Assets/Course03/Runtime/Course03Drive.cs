@@ -333,6 +333,7 @@ namespace KartUnity.Courses
             else if (startGasSince < -StartTooEarly)
             {
                 stallRemaining = .9f; StartStalls++;
+                Cue(KartCue.Stall);
                 Flash(KartUnity.Game.GameLoc.T("헛바퀴!", "空転！"), new Color(.75f, .78f, .85f));
                 if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.startStall, 0.9f, 1f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "hit", 1, 0.6f); }
             }
@@ -341,6 +342,7 @@ namespace KartUnity.Courses
         void StartDash()
         {
             Boost(1.3f, 6f, 9f);
+            Cue(KartCue.Launch);
             StartBoosts++; fovKick = Mathf.Max(fovKick, 7f); AddTrauma(.18f);
             Flash(KartUnity.Game.GameLoc.T("스타트 대시!", "スタートダッシュ！"), new Color(1f, .82f, .3f));
             if (humanInput) { KartAudio.PlaySfx(KartAudio.Clips?.boostPad, 0.95f, 1.06f, 0.03f); KartAudio.PlayDriverVoice(driverIndex, "start", 1, 0.5f); }
@@ -393,7 +395,7 @@ namespace KartUnity.Courses
             cloudRemaining = Mathf.Max(0f, cloudRemaining - dt);
 
             // Drift: a press hops; holding it while steering at speed starts the slide. Grass does not end it.
-            if (!Airborne && input.drift && !driftWasHeld) { hop = .2f; if (humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartHop, 0.68f, 1f, 0.06f); }
+            if (!Airborne && input.drift && !driftWasHeld) { hop = .2f; Cue(KartCue.Hop); if (humanInput) KartAudio.PlaySfx(KartAudio.Clips?.kartHop, 0.68f, 1f, 0.06f); }
             driftWasHeld = input.drift;
             if (!Airborne && !Drifting && input.drift && Mathf.Abs(steer) > .35f && Speed > 8f && !Spinning)
             {
@@ -441,7 +443,9 @@ namespace KartUnity.Courses
                 float into = steer * driftDir;   // -1 counter-steer .. +1 into the turn
                 heading += driftDir * Mathf.Lerp(30f, 95f, (into + 1f) * .5f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
                 bool apex = course.Tour && course.Tour.number == 3 && TourStage.Apex(Distance,Lateral);
+                int priorTier = DriftTier;
                 driftCharge += dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (Submerged ? .8f : 1f) * (apex ? 1.5f : 1);
+                if (DriftTier > priorTier) Cue(DriftTier == 3 ? KartCue.Spark3 : DriftTier == 2 ? KartCue.Spark2 : KartCue.Spark1);
             }
             else heading += steer * Mathf.Sign(Speed) * Mathf.Min(Mathf.Abs(Speed) * 11f, 88f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
 
@@ -580,6 +584,7 @@ namespace KartUnity.Courses
         // Sets a boost of `seconds` with a top speed `over` m/s above normal and an instant `kick`; never lowers a bigger boost.
         void Boost(float seconds, float over, float kick)
         {
+            Cue(KartCue.Boost, Mathf.Lerp(.52f, 1f, Mathf.InverseLerp(2f, 8f, kick)));
             boostCap = Boosting ? Mathf.Max(boostCap, topSpeed + over) : topSpeed + over;
             boostRemaining = Mathf.Max(boostRemaining, seconds);
             Speed = Mathf.Max(Speed, Mathf.Min((topSpeed + over) * (Submerged ? .90f : 1f), Speed + kick));
@@ -716,6 +721,7 @@ namespace KartUnity.Courses
         public void UseItem()
         {
             if (CurrentItem == Course03Item.None || Rolling) return;
+            Cue(KartCue.Use);
             var used = CurrentItem;
             var c = KartAudio.Clips;
             switch (used)
@@ -841,6 +847,7 @@ namespace KartUnity.Courses
 
         void TriggerPickupFeel(int targetSlot)
         {
+            Cue(KartCue.Pickup);
             pickupPopTime = Time.unscaledTime;
             if (humanInput)
             {
@@ -868,6 +875,7 @@ namespace KartUnity.Courses
 
         void OnSlotLocked(int slotNum, Course03Item item)
         {
+            Cue(KartCue.Ready);
             Color col = ItemColors[Mathf.Clamp((int)item, 0, ItemColors.Length - 1)];
             if (slotNum == 1) { slot1LockTime = Time.unscaledTime; slot1LockColor = col; }
             else { slot2LockTime = Time.unscaledTime; slot2LockColor = col; }
