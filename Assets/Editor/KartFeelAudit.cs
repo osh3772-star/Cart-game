@@ -421,6 +421,20 @@ public static class KartFeelAudit
 
     public static void Run()
     {
+        var dice = new System.Random(456);
+        foreach (float gap in new[] { 0f, .001f, 5f, 12f, 25f })
+        {
+            var counts = new int[256];
+            for (int n = 0; n < 100000; n++) counts[(int)Course03Items.Roll(gap, dice)]++;
+            foreach (Course03Item item in Enum.GetValues(typeof(Course03Item)))
+            {
+                float expected = Course03Items.Weight(item, Course03Items.BandIndex(gap));
+                if (gap == 0f) expected = item == Course03Item.Balloon || item == Course03Item.Cloud ? 0 : expected / .75f;
+                Check(expected == 0 ? counts[(int)item] == 0 : Mathf.Abs(counts[(int)item] / 1000f - expected) < 1f,
+                    $"item odds {gap} {item}");
+            }
+        }
+        Debug.Log("ITEM ODDS VERIFIED");
         Directory.CreateDirectory(Folder);
         var data=new StringBuilder("driver,vehicle,hz,zeroToTen,stopTime,stopMetres,tap50DegPerHandling,held170,counter16,releaseDeg,earlyItem,spinLast100MaxDeg\n");
         try
