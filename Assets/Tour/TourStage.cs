@@ -101,6 +101,7 @@ namespace KartUnity.Courses
                 }
             }
             scene.BindPaint();
+            if(scene.clock) scene.clock.PlacePickupShadows(scene);
             if(scene.number==10) scene.SetMist(GameSession.ForestMist);
             scene.Pose(0);
             return scene;
