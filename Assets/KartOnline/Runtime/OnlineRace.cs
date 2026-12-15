@@ -1384,15 +1384,26 @@ namespace KartUnity.Online
                 // that reads this body. Honest states never leave these bounds, so an
                 // out-of-range distance/position drops the packet (the slot keeps its last
                 // accepted state); speed is clamped into the plausible driving band instead.
+                // Lateral gets the same out-of-range drop: Course03Drive clamps Lateral to
+                // OffRoadLimit (less where fenced/ledged) every step, so an honest Capture
+                // never exceeds it, and the pose check below cannot be trusted alone because
+                // it compares against the claimed lateral itself. Heading and slide are
+                // angles that accumulate past +/-180 in honest play (lap after lap, spin
+                // chains), so they are wrapped into [-180, 180) instead of dropped: the
+                // wrapped value is the same orientation and every reader (Euler, LerpAngle)
+                // is periodic, while a forged huge angle can no longer degrade precision.
                 if (len > 0f && (s.distance < -1f || s.distance > len + 1f
                     || Mathf.Abs(s.position.x) > len + 1000f || Mathf.Abs(s.position.z) > len + 1000f
-                    || s.position.y < -1000f || s.position.y > 5000f))
+                    || s.position.y < -1000f || s.position.y > 5000f
+                    || Mathf.Abs(s.lateral) > Course03Drive.OffRoadLimit))
                 {
-                    Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: distance/position out of range");
+                    Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: distance/position/lateral out of range");
                     return;
                 }
                 if (len > 0f) s.distance = Mathf.Clamp(s.distance, 0f, len);
                 s.speed = Mathf.Clamp(s.speed, -10f, MaxLegalSpeed);
+                s.heading = Mathf.Repeat(s.heading + 180f, 360f) - 180f;
+                s.slide = Mathf.Repeat(s.slide + 180f, 360f) - 180f;
                 // Position must lie on the track point its distance/lateral claim: a client that
                 // only advances `distance` while standing still (or teleports along the road)
                 // is metres from the claimed point and the packet is dropped, not relayed.
