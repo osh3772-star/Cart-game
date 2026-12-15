@@ -58,6 +58,7 @@ namespace KartUnity.Online
                 r.ReadValueSafe(out int round);
                 r.ReadValueSafe(out string id);
                 if (round != loadRound || id != LobbyCourse) return;
+                if (!slots.Any(s => s.owner == sender)) return;   // seat/Owns validation first, like the other messages: liveness only for a seated peer
                 Heard(sender);
                 loadedPeers.Add(sender);
             });
