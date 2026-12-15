@@ -169,6 +169,8 @@ namespace KartUnity.Online
         const int MenuFocusNickname = 0, MenuFocusHostOnline = 1, MenuFocusCode = 2, MenuFocusCodeJoin = 3,
             MenuFocusLanHost = 4, MenuFocusIp = 5, MenuFocusIpJoin = 6, MenuFocusBack = 7;
         float uiStickX, uiStickY;
+        bool uiWasFocused = true;
+        readonly bool[] padKeyLatch = new bool[16];   // pad buttons held across a focus loss, suppressed until released (see PrimePadKeysOnFocusReturn)
 
         void Start()
         {
@@ -951,11 +953,12 @@ namespace KartUnity.Online
         double lastFrame, lastTrace;
         void Update()
         {
+            PrimePadKeysOnFocusReturn();
             if (preparing)
             {
                 // The loading wait must not swallow M / Esc: mute still works, Esc, gamepad B (JB1) or Start exits.
                 if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1) || Input.GetKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
+                if (Input.GetKeyDown(KeyCode.Escape) || PadKeyDown(KeyCode.JoystickButton1) || PadKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
                 if (preparing) TickCourseLoad();
                 PrimeUiStick();   // HandleScreenKeys is skipped for the whole prep wait: keep the stick-edge memory fresh so leaving prep (manual cancel included) cannot fire a stale crossing in the lobby
                 return;
@@ -1024,8 +1027,8 @@ namespace KartUnity.Online
             else if (stage) stage.SetLive(false);
             HandleScreenKeys();
             if (Input.GetKeyDown(KeyCode.M) && State != Phase.Menu) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
-            if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) && State == Phase.Lobby && showLobbySound) { showLobbySound = false; KartAudio.PlayUiBack(); }
-            if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7)) && (State == Phase.Countdown || State == Phase.Racing)) SetPaused(!paused);
+            if ((Input.GetKeyDown(KeyCode.Escape) || PadKeyDown(KeyCode.JoystickButton1)) && State == Phase.Lobby && showLobbySound) { showLobbySound = false; KartAudio.PlayUiBack(); }
+            if ((Input.GetKeyDown(KeyCode.Escape) || PadKeyDown(KeyCode.JoystickButton7)) && (State == Phase.Countdown || State == Phase.Racing)) SetPaused(!paused);
             if (State != Phase.Countdown && State != Phase.Racing && State != Phase.Results) return;
             if (paused && LocalPause) return;
 
@@ -1154,25 +1157,48 @@ namespace KartUnity.Online
             uiStickY = Input.GetAxisRaw("Vertical");
         }
 
+        // Focus return: a pad button held through the unfocused spell reads as a fresh press on
+        // the first focused frame (driving already primes this in KartGamepad). Latch every pad
+        // button held right now and re-prime the stick memory, so held-through-focus-loss input
+        // stays silent until released on the menu/lobby/title paths too.
+        void PrimePadKeysOnFocusReturn()
+        {
+            if (!Application.isFocused && !Application.isBatchMode) { uiWasFocused = false; return; }
+            if (uiWasFocused) return;
+            uiWasFocused = true;
+            PrimeUiStick();
+            for (int i = 0; i < padKeyLatch.Length; i++)
+                padKeyLatch[i] = Input.GetKey((KeyCode)((int)KeyCode.JoystickButton0 + i));
+        }
+
+        bool PadKeyDown(KeyCode key)
+        {
+            int i = (int)key - (int)KeyCode.JoystickButton0;
+            if ((uint)i >= (uint)padKeyLatch.Length) return Input.GetKeyDown(key);
+            bool down = Input.GetKeyDown(key) && !padKeyLatch[i];
+            if (!Input.GetKey(key)) padKeyLatch[i] = false;
+            return down;
+        }
+
         // Keyboard/gamepad operation for the online menu, lobby and results screens (MainMenu hub pattern).
         // Runs from Update before the modal/pause key lines below it, so an Esc that closes the lobby
         // sound modal is not also read here as "back".
         void HandleScreenKeys()
         {
             float sx = Input.GetAxisRaw("Horizontal"), sy = Input.GetAxisRaw("Vertical");
-            bool padL = Input.GetKeyDown(KeyCode.JoystickButton13) || (sx < -.6f && uiStickX >= -.6f);
-            bool padR = Input.GetKeyDown(KeyCode.JoystickButton14) || (sx > .6f && uiStickX <= .6f);
-            bool padU = Input.GetKeyDown(KeyCode.JoystickButton11) || (sy > .6f && uiStickY <= .6f);
-            bool padD = Input.GetKeyDown(KeyCode.JoystickButton12) || (sy < -.6f && uiStickY >= -.6f);
+            bool padL = PadKeyDown(KeyCode.JoystickButton13) || (sx < -.6f && uiStickX >= -.6f);
+            bool padR = PadKeyDown(KeyCode.JoystickButton14) || (sx > .6f && uiStickX <= .6f);
+            bool padU = PadKeyDown(KeyCode.JoystickButton11) || (sy > .6f && uiStickY <= .6f);
+            bool padD = PadKeyDown(KeyCode.JoystickButton12) || (sy < -.6f && uiStickY >= -.6f);
             uiStickX = sx; uiStickY = sy;
             bool left = padL || Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A);
             bool right = padR || Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D);
             bool up = padU || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W);
             bool down = padD || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S);
             bool keyConfirm = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space);
-            bool padConfirm = Input.GetKeyDown(KeyCode.JoystickButton0);
+            bool padConfirm = PadKeyDown(KeyCode.JoystickButton0);
             bool confirm = keyConfirm || padConfirm;
-            bool cancel = Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1);
+            bool cancel = Input.GetKeyDown(KeyCode.Escape) || PadKeyDown(KeyCode.JoystickButton1);
 
             if (padTextTarget >= 0)
             {

@@ -46,6 +46,7 @@ namespace KartUnity.Courses
     public static class Course03Controls
     {
         static bool fallbackBackLatch, fallbackDriftLatch, fallbackItemLatch, fallbackLookLatch, fallbackGasLatch, fallbackBrakeLatch;   // legacy fallback held-at-(re)connect latches (see ReadLocal)
+        static bool fallbackFocusLost;   // set while unfocused so the return frame re-primes the latches like a reconnect
         static string fallbackPadSignature;   // joystick-name set seen on the last fallback frame; a change means a pad (dis)connected
 
         public static KartSlotInput ReadLocal() => ReadLocal(KeyScheme.All);
@@ -109,8 +110,14 @@ namespace KartUnity.Courses
                 // instead of firing reset/item/drift/pedals as fresh input. The old
                 // entry-only prime never re-ran on this path (TryRead never succeeds here,
                 // so the entry flag stayed set for the whole session).
+                // Focus return primes the same latches: input reads false while unfocused, so a
+                // button held across the focus loss would otherwise clear its latch and fire as a
+                // fresh press (JB6 respawn) on the first focused frame.
+                if (!Application.isFocused && !Application.isBatchMode) fallbackFocusLost = true;
+                bool refocused = fallbackFocusLost && (Application.isFocused || Application.isBatchMode);
+                if (refocused) fallbackFocusLost = false;
                 string signature = string.Join("|", Input.GetJoystickNames() ?? new string[0]);
-                if (fallbackPadSignature == null || signature != fallbackPadSignature)
+                if (refocused || fallbackPadSignature == null || signature != fallbackPadSignature)
                 {
                     fallbackPadSignature = signature;
                     fallbackBackLatch = backNow; fallbackDriftLatch = driftBtn; fallbackItemLatch = itemBtn;
