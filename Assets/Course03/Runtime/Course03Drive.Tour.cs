@@ -109,7 +109,11 @@ namespace KartUnity.Courses
             if(flight==0 && prev<=jump.Lip && Distance>jump.Lip && Distance-prev<3f && Speed>0)
             {
                 launchHeight=jump.Height(jump.Lip,Lateral);
-                if(launchHeight>.24f) flight=.0001f;
+                if(launchHeight>.24f)
+                {
+                    flight=.0001f;
+                    Drifting=false; driftCharge=hop=0;   // like the SkyTide lip: no drift charge or mini-boost may ride through a jump
+                }
             }
             if(flight==0 && reverseLip && jump.Height(jump.Lip,Lateral)>.24f)
             {

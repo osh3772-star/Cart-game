@@ -416,9 +416,9 @@ namespace KartUnity.Courses
             {
                 Drifting = true; driftDir = steer > 0 ? 1 : -1; driftCharge = 0f;
             }
-            if (Drifting && (!input.drift || Speed < 6f || Spinning))
+            if (Drifting && (!input.drift || Speed < 6f || Spinning || Airborne))
             {
-                int tier = input.drift || Spinning || frozen ? 0 : DriftTier;   // only a clean release pays out; a frozen (paused) forced release must not
+                int tier = input.drift || Spinning || frozen || Airborne ? 0 : DriftTier;   // only a clean release pays out; a frozen (paused) forced release must not, and going airborne (jump/glide/ledge) ends the drift unpaid
                 Drifting = false;
                 if (tier > 0)
                 {
