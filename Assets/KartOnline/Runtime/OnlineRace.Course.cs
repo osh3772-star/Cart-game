@@ -171,11 +171,12 @@ namespace KartUnity.Online
                         Status = GameLoc.T("코스를 불러올 수 없습니다. 게임을 업데이트해 주세요.", "コースを読み込めません。ゲームをアップデートしてください。");
                         return;
                     }
+                    if (GameTransition.Busy) { loadRequested = true; return; }   // another fade is running; retry next frame (FadeToScene drops loads while busy)
                     Net.OnClientConnectedCallback -= OnClientConnected;
                     Net.OnClientDisconnectCallback -= OnClientDisconnected;
                     Net.OnTransportFailure -= OnTransportFailure;
                     transferring = this;
-                    SceneManager.LoadScene(target.scene);
+                    GameTransition.FadeToScene(target.scene);   // async loading card with progress, like every other course entry; a synchronous LoadScene froze the last frame
                     enabled = false;
                     return;
                 }
