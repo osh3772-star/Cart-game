@@ -481,10 +481,12 @@ namespace KartUnity.Courses
                     Speed=Mathf.MoveTowards(Speed,0,9f*dt);
                 }
             }
+            if (rawOffset != lateral) Rail(rawOffset - lateral, right);
             if (course.Tour) CheckCourse(previousDistance, itemNow, ref lateral);
             if (rawOffset != lateral) position = center + right * lateral;
             if (Mathf.Abs(lateral) > maxOffset)
             {
+                Rail(lateral, right);
                 lateral = Mathf.Clamp(lateral, -maxOffset, maxOffset);
                 position = center + right * lateral;
                 Speed = Mathf.MoveTowards(Speed, 0f, 16f * dt);
@@ -622,8 +624,8 @@ namespace KartUnity.Courses
                 me = Flat(position);
 
                 Vector3 contact = new Vector3((pa.x + pb.x) * .5f, position.y + .5f, (pa.y + pb.y) * .5f);
-                if (other.Rocket && !Rocket && !Spinning && TakeHit(Course03Hit.Rocket) && otherLocal) otherLocal.RocketRams++;   // a remote rammer counts on its own PC
-                if (Rocket && otherLocal && !otherLocal.Rocket && !otherLocal.Spinning && otherLocal.TakeHit(Course03Hit.Rocket)) RocketRams++;
+                if (other.Rocket && !Rocket && !Spinning && TakeHit(Course03Hit.Rocket, Vector3.Dot(transform.right, n3)) && otherLocal) otherLocal.RocketRams++;   // a remote rammer counts on its own PC
+                if (Rocket && otherLocal && !otherLocal.Rocket && !otherLocal.Spinning && otherLocal.TakeHit(Course03Hit.Rocket, -Vector3.Dot(otherLocal.transform.right, n3))) RocketRams++;
                 else if (Rocket && !otherLocal && !other.Rocket && NewRam(other)) RocketRams++;      // its own PC spins it
 
                 float closing = Vector2.Dot(Flat(stepVelocity) - Flat(other.Velocity), n);
@@ -648,6 +650,7 @@ namespace KartUnity.Courses
             if (bumpVelocity.sqrMagnitude > 81f) bumpVelocity = bumpVelocity.normalized * 9f;
             Bumps++;
             float side = Vector3.Dot(Vector3.Cross(Vector3.up, direction), dv);
+            Contact(KartContact.Bump, side, Mathf.Clamp(strength / 7f, .32f, 1f));
             wobble = Mathf.Clamp(strength * 3f, 4f, 16f) * (side >= 0f ? 1f : -1f); wobbleTime = 0f;
             AddTrauma(Mathf.Clamp(strength / 9f, .12f, .45f));
             Course03Fx.Burst(contact, StarColor, Mathf.Clamp(Mathf.RoundToInt(strength * 2f), 5, 14), 4f, .38f, .45f, 2.2f, 7f);
@@ -913,6 +916,7 @@ namespace KartUnity.Courses
             if (shieldRemaining > 0f)
             {
                 shieldRemaining = 0f; ShieldBlocks++;
+                Contact(KartContact.Block, 1);
                 Course03Fx.Burst(transform.position + Vector3.up * .8f, new Color(.75f, .92f, 1f), 14, 4f, .4f, .4f, 1f, 3f);
                 if (humanInput) { Flash(KartUnity.Game.GameLoc.T("버블이 막았다!", "バブルでガード！"), new Color(.7f, .9f, 1f)); KartAudio.PlaySfx(KartAudio.Clips?.itemBubbleBlock, 0.92f, 1f, 0.04f); }
                 else KartAudio.PlaySfxWorld(KartAudio.Clips?.itemBubbleBlock, transform.position, 0.65f);
@@ -922,7 +926,9 @@ namespace KartUnity.Courses
         }
 
         // Applies a hit to this kart. A rocket ignores everything; a bubble blocks one hit. Returns true if it landed.
-        public bool TakeHit(Course03Hit kind)
+        public bool TakeHit(Course03Hit kind) => TakeHit(kind, Lateral < 0f ? 1f : -1f);
+
+        bool TakeHit(Course03Hit kind, float side)
         {
             if (Rocket) return false;
             if (SimTime < hitInvulnUntil) return false;
@@ -939,6 +945,7 @@ namespace KartUnity.Courses
             {
                 case Course03Hit.Honey:
                     Spin(1f, .4f); HoneyHits++;
+                    Contact(KartContact.Honey, side);
                     Course03Fx.Burst(at, HoneyColor, 12, 3f, .45f, .5f, 1.5f, 8f);
                     Hit(KartUnity.Game.GameLoc.T("꿀에 걸렸다!", "ハチミツにハマった！"), HoneyColor, .5f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemHoneyHit, 0.90f); KartAudio.PlaySfx(c?.itemSpinOut, 0.65f); }
@@ -946,6 +953,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Hit.Balloon:
                     Spin(1.2f, .3f); BalloonHits++;
+                    Contact(KartContact.Balloon, side);
                     Course03Fx.Burst(at, BalloonColor, 20, 5f, .5f, .6f, 2.5f, 9f);
                     Hit(KartUnity.Game.GameLoc.T("물풍선!", "水風船！"), BalloonColor, .65f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemBalloonHit, 0.95f); KartAudio.PlaySfx(c?.itemSpinOut, 0.70f); }
@@ -953,6 +961,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Hit.Rocket:
                     Spin(1.1f, .35f);
+                    Contact(KartContact.Ram, side);
                     Course03Fx.Burst(at, StarColor, 16, 6f, .45f, .5f, 3f, 8f);
                     Hit(KartUnity.Game.GameLoc.T("로켓에 받혔다!", "ロケットに当たった！"), RocketColor, .7f);
                     if (humanInput) { KartAudio.PlaySfx(c?.propHit, 0.95f); KartAudio.PlaySfx(c?.itemSpinOut, 0.72f); }
@@ -960,6 +969,7 @@ namespace KartUnity.Courses
                     break;
                 case Course03Hit.Cloud:
                     cloudRemaining = 3f; CloudHits++;
+                    Contact(KartContact.Cloud, side);
                     Hit(KartUnity.Game.GameLoc.T("먹구름!", "雨雲！"), CloudColor, .3f);
                     if (humanInput) KartAudio.PlaySfx(c?.itemCloudCast, 0.88f, 0.95f);
                     break;
