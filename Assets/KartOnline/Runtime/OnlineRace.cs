@@ -1732,14 +1732,20 @@ namespace KartUnity.Online
             }
 
             bool hasPodium = resultsPodium && resultsPodium.HasPicture && standings.Count > 0;
-            float baseW = 790f, baseH = hasPodium ? 712f : 624f;
+            float baseW = 880f, baseH = hasPodium ? 712f : 624f;
             float pw = baseW * Mathf.Lerp(0.92f, 1f, pop), ph = baseH * Mathf.Lerp(0.92f, 1f, pop);
             var r = new Rect((UiW - pw) * 0.5f, (UiH - ph) * 0.5f + 4f, pw, ph);
             GameUi.CardBox(r, null, 28f, null, 8f);
             float x = r.x + 32, w = r.width - 64, y = r.y + 20;
 
             var curCourse = CourseCatalog.Find(CourseId);
-            string headline = mode == GameMode.TimeAttack ? "★  타임 어택 완주!  ★" : myRank == 1 ? "★  1위 우승!  ★" : GameLoc.T("레이스 결과", "レース結果");
+            bool myFinished = myRank > 0 && standings[myRank - 1].Item2;
+            string headline = mode == GameMode.TimeAttack
+                ? GameLoc.T("★  타임 어택 완주!  ★", "★  タイムアタック完走！  ★")
+                : myRank == 1 ? GameLoc.T("★  1위 우승!  ★", "★  1位優勝！  ★")
+                : myRank > 1 && myFinished ? GameLoc.T($"★  {myRank}위 완주!  ★", $"★  {myRank}位ゴール！  ★")
+                : myRank > 1 ? GameLoc.T($"★  {myRank}위 레이스 결과  ★", $"★  {myRank}位レース結果  ★")
+                : GameLoc.T("레이스 결과", "レース結果");
             GameUi.DrawRibbon(new Rect(r.center.x - 200f, r.y - 20f, 400f, 58f), headline, 23);
             if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(x, y - 4, 42, 42), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
             if (curCourse != null) GameUi.BodyText(new Rect(x + 48, y + 12, 260, 22), GameLoc.T($"{curCourse.DisplayName}  ·  {laps}바퀴", $"{curCourse.DisplayName}  ·  {laps}周"), 13, GameUi.Muted, true);
@@ -1753,13 +1759,23 @@ namespace KartUnity.Online
                 ry += 212f;
             }
 
+            bool showPoints = standings.Count >= 2 && mode != GameMode.TimeAttack;
             var head = new Rect(x, ry, w, 24f);
             GameUi.Text(new Rect(head.x, ry, 90f, 24f), GameLoc.T("순위", "順位"), 12, GameUi.Muted, true);
             GameUi.Text(new Rect(head.x + 100f, ry, 340f, 24f), GameLoc.T("드라이버", "ドライバー"), 12, GameUi.Muted, true);
-            GameUi.Text(new Rect(head.xMax - 190f, ry, 174f, 24f), GameLoc.T("기록", "記録"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            GameUi.Text(new Rect(head.xMax - 350f, ry, 100f, 24f), GameLoc.T("베스트랩", "ベストラップ"), 12, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(head.xMax - 206f, ry, 114f, 24f), GameLoc.T("기록", "記録"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
+            if (showPoints) GameUi.Text(new Rect(head.xMax - 84f, ry, 68f, 24f), GameLoc.T("포인트", "ポイント"), 12, GameUi.Muted, true, TextAnchor.MiddleRight);
             ry += 28f;
 
             float firstTime = standings.Count > 0 && standings[0].finished ? standings[0].time : 0f;
+            float fastestLap = 0f;
+            foreach (var fe in standings)
+            {
+                var fk = slots[fe.Item1].kart;
+                if (fk && fk.BestLap > 0f && (fastestLap <= 0f || fk.BestLap < fastestLap)) fastestLap = fk.BestLap;
+            }
+            int[] rankPoints = { 15, 12, 10, 8 };
             float rowH = hasPodium ? 48f : 54f, rowStep = hasPodium ? 53f : 62f;
             int pos = 1;
             foreach (var e in standings)
@@ -1789,15 +1805,21 @@ namespace KartUnity.Online
                 GameUi.Text(new Rect(nameX, row.y + (champ ? 7f : 4f), champ ? 330f : 340f, 22), s.name + (isMe ? GameLoc.T("  (나)", "  (自分)") : ""), champ ? 19 : 15, GameUi.Ink, true);
                 GameUi.BodyText(new Rect(nameX, row.y + (champ ? 33f : 25f), champ ? 330f : 340f, 18), KartLabel(s), 12, champ ? GameUi.Ink : GameUi.Muted, true);
 
+                float rowBest = s.kart ? s.kart.BestLap : 0f;
+                bool isFastest = fastestLap > 0f && rowBest > 0f && Mathf.Abs(rowBest - fastestLap) < 0.001f;
+                GameUi.Text(new Rect(row.xMax - 350, row.y, 100, thisH), (isFastest ? "★ " : "") + GameUi.Time(rowBest), champ ? 16 : 14, isFastest ? GameUi.Ink : GameUi.Muted, isFastest, TextAnchor.MiddleCenter);
+                if (showPoints)
+                    GameUi.Text(new Rect(row.xMax - 84, row.y, 68, thisH), rankPoints[Mathf.Clamp(pos - 1, 0, rankPoints.Length - 1)].ToString(), champ ? 19 : 16, e.Item2 ? GameUi.Ink : GameUi.Muted, true, TextAnchor.MiddleRight);
+
                 if (e.Item2)
                 {
                     if (champ && GameUi.TrophyGold)
                         GUI.DrawTexture(new Rect(row.xMax - 238, row.center.y - 22, 44, 44), GameUi.TrophyGold, ScaleMode.ScaleToFit, true);
-                    GameUi.Text(new Rect(row.xMax - 190, row.y + (champ ? 6f : 4f), 174, 24), GameUi.Time(e.Item3), champ ? 21 : 18, GameUi.Ink, true, TextAnchor.MiddleRight);
+                    GameUi.Text(new Rect(row.xMax - 206, row.y + (champ ? 6f : 4f), 114, 24), GameUi.Time(e.Item3), champ ? 21 : 18, GameUi.Ink, true, TextAnchor.MiddleRight);
                     string gapTxt = champ ? GameLoc.T("★ 우승", "★ 優勝") : firstTime > 0f ? $"+{Mathf.Max(0f, e.Item3 - firstTime):0.00}{GameLoc.T("초", "秒")}" : "";
-                    GameUi.Text(new Rect(row.xMax - 190, row.y + (champ ? 36f : 26f), 174, 18), gapTxt, champ ? 13 : 11, champ ? GameUi.Ink : GameUi.Muted, true, TextAnchor.MiddleRight);
+                    GameUi.Text(new Rect(row.xMax - 206, row.y + (champ ? 36f : 26f), 114, 18), gapTxt, champ ? 13 : 11, champ ? GameUi.Ink : GameUi.Muted, true, TextAnchor.MiddleRight);
                 }
-                else GameUi.Text(new Rect(row.xMax - 170, row.y, 154, thisH), GameLoc.T("완주 못함", "リタイア"), 16, GameUi.Muted, true, TextAnchor.MiddleRight);
+                else GameUi.Text(new Rect(row.xMax - 206, row.y, 114, thisH), GameLoc.T("완주 못함", "リタイア"), 15, GameUi.Muted, true, TextAnchor.MiddleRight);
 
                 ry += rowStep + (champ ? 16f : 0f); pos++;
             }
