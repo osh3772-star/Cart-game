@@ -1904,11 +1904,23 @@ namespace KartUnity.Online
             if (items.now < cloudActiveUntil)
             { ConsumeGrant(shooter, Course03Item.Cloud); return; }   // consumed on attempt, like a cast item
             ConsumeGrant(shooter, Course03Item.Cloud);
-            cloudActiveUntil = items.now + 3f;   // matches the cloud duration in Course03Drive.TakeHit
             float mine = Progress(slots[shooter]);
             byte mask = 0;
+            bool anyHit = false;
             for (int i = 0; i < maxSlots && i < 8; i++)
-                if (i != shooter && slots[i].Active && !slots[i].finished && Progress(slots[i]) > mine) mask |= (byte)(1 << i);
+            {
+                if (i == shooter || !slots[i].Active || slots[i].finished || Progress(slots[i]) <= mine) continue;
+                mask |= (byte)(1 << i);
+                // A victim already rocketing, hit-invulnerable or bubbled turns TakeHit away, so
+                // no cloud is actually present: only a cast that can land may start the
+                // simultaneous-cloud timer, or it would eat the next cast's grant for 3 s
+                // (the offline cast with no hit leaves the next cast free).
+                var v = slots[i];
+                bool immune = v.kart ? v.kart.Rocket || v.kart.HitInvulnerable || v.kart.ShieldTime > 0f
+                    : v.hasState && (v.last.rocketLeft > 0f || v.last.invulnLeft > 0f || v.last.shieldLeft > 0f);
+                if (!immune) anyHit = true;
+            }
+            if (anyHit) cloudActiveUntil = items.now + 3f;   // matches the cloud duration in Course03Drive.TakeHit
             clouds++;
             ToClients("ks", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)shooter); w.WriteValueSafe(mask); });
             ApplyCloud(shooter, mask);
