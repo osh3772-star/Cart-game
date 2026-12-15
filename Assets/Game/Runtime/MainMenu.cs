@@ -514,6 +514,10 @@ namespace KartUnity.Game
                     else if (guideTab == 3) { guideCourse = (guideCourse + step + CourseCatalog.Courses.Length) % CourseCatalog.Courses.Length; KartAudio.PlayUiSelect(); }
                     return true;
                 }
+                // Forest mist (course10 only, drawn on the course dossier): F or pad Start toggles it.
+                if (guideTab == 3 && guideCourse >= 0 && guideCourse < CourseCatalog.Courses.Length && CourseCatalog.Courses[guideCourse].id == "course10"
+                    && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
+                { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); return true; }
             }
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))
             {
@@ -658,8 +662,22 @@ namespace KartUnity.Game
                                    - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13) || Input.GetKeyDown(KeyCode.JoystickButton4) ? 1 : 0);
                     if (courseStep != 0) CycleCourse(courseStep);
                 }
-                // Laps (dpad up/down) and CPU level (pad west/north): drawn only outside Online, like the buttons.
-                if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)))
+                // Paint swatches (basic kart only, drawn on the kart tab): up/down arrows and dpad cycle presets.
+                if (garageTab == 0 && GameSession.Vehicle == 0
+                    && (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)))
+                {
+                    int paintStep = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) ? -1 : 1;
+                    var presets = KartRoster.PaintPresets;
+                    int cur = 0;
+                    for (int i = 0; i < presets.Length; i++)
+                        if (presets[i].r == GameSession.Paint.r && presets[i].g == GameSession.Paint.g && presets[i].b == GameSession.Paint.b) { cur = i; break; }
+                    var c = presets[(cur + paintStep + presets.Length) % presets.Length];
+                    GameSession.Paint = c; GameSession.Save();
+                    if (preview) preview.SetBodyColor(c);
+                    KartAudio.PlayUiClick();
+                }
+                // Laps (dpad up/down) and CPU level (pad west/north): drawn on the course tab outside Online, like the buttons.
+                if (garageTab == 1 && GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)))
                 {
                     int[] lapChoices = { 1, 3, 5 };
                     int li = System.Array.IndexOf(lapChoices, GameSession.Laps);
@@ -667,7 +685,7 @@ namespace KartUnity.Game
                     li = (li + (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.UpArrow) ? -1 : 1) + lapChoices.Length) % lapChoices.Length;
                     GameSession.Laps = lapChoices[li]; GameSession.Save(); KartAudio.PlayUiClick();
                 }
-                if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton2) || Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Comma) || Input.GetKeyDown(KeyCode.Period)))
+                if (garageTab == 1 && GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton2) || Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Comma) || Input.GetKeyDown(KeyCode.Period)))
                 {
                     int step = Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Period) ? 1 : -1;
                     int count = GameSession.Mode == GameMode.Local ? 3 : 4;   // Local has no TimeAttack button
@@ -679,6 +697,9 @@ namespace KartUnity.Game
                 }
                 if (Input.GetKeyDown(KeyCode.Z)) CycleCourse(-1);
                 if (Input.GetKeyDown(KeyCode.X)) CycleCourse(1);
+                // Forest mist (course10 only, drawn on the course tab hero): F or pad Start toggles it.
+                if (garageTab == 1 && GameSession.Course == "course10" && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
+                { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7)) StartRace();
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ReturnToHub();
             }
@@ -1406,6 +1427,7 @@ namespace KartUnity.Game
                     GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.WithAlpha(GameUi.Cocoa, .55f), on ? 2.2f : 1.2f, 10f);
                     if (!ModalOpen && GUI.Button(r, GUIContent.none, GUIStyle.none)) { GameSession.Paint = c; GameSession.Save(); if (preview) preview.SetBodyColor(c); KartAudio.PlayUiClick(); }
                 }
+                GameUi.Text(new Rect(px + 78f + KartRoster.PaintPresets.Length * 40f + 8f, yc + 2f, 150, 22), GameLoc.T("↑ ↓ 색상 변경", "↑ ↓ カラー変更"), 11, GameUi.Muted, true);
             }
             else GameUi.BodyText(new Rect(px, yc + 1, pw, 22), GameLoc.T("※ 차체 색상은 1번 [기본 카트] 선택 시 자유롭게 바꿀 수 있어요", "※ ボディカラーは1番 [ベーシックカート] 選択時に自由に変更できます"), 12, GameUi.Muted, true);
 
@@ -1554,7 +1576,9 @@ namespace KartUnity.Game
             }
             else GameUi.BodyText(new Rect(px, yo + 4, pw, 26), GameLoc.T("다음 화면에서 온라인 방을 만들거나 참가 코드로 합류합니다", "次の画面でオンラインルームを作成するか、参加コードで合流します"), 13, GameUi.Muted, true);
 
-            GameUi.BodyText(new Rect(px, yo + 40f, pw, 22), GameLoc.T("◀ ▶ / Z X : 코스 선택 · Tab / LT : 탭 전환 · Enter : 출발하기", "◀ ▶ / Z X : コース選択 · Tab / LT : タブ切替 · Enter : スタート"), 12, GameUi.Muted, true);
+            string courseHint = GameLoc.T("◀ ▶ / Z X : 코스 선택 · Tab / LT : 탭 전환 · Enter : 출발하기", "◀ ▶ / Z X : コース選択 · Tab / LT : タブ切替 · Enter : スタート");
+            if (GameSession.Course == "course10") courseHint += GameSession.ForestMist ? GameLoc.T(" · F : 안개 끄기", " · F : 霧 OFF") : GameLoc.T(" · F : 안개 켜기", " · F : 霧 ON");
+            GameUi.BodyText(new Rect(px, yo + 40f, pw, 22), courseHint, 12, GameUi.Muted, true);
             float yBtn = dIn.yMax - 52f;
             if (GameUi.Button(new Rect(px, yBtn, 168, 50), GameLoc.T("‹ 카트 꾸미기", "‹ カスタマイズ"), GameUi.Cream, GameUi.Ink, 15, true, 24f))
             { garageTab = 0; KartAudio.PlayUiClick(); }
@@ -2047,6 +2071,8 @@ namespace KartUnity.Game
                 GameUi.Button(new Rect(photo.xMax - 114f, photo.yMax - 36f, 102f, 26f),
                     GameSession.ForestMist ? GameLoc.T("안개 켜짐", "霧 ON") : GameLoc.T("안개 꺼짐", "霧 OFF"), GameSession.ForestMist ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 11, true, 12f))
             { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
+            if (course.id == "course10")
+                GameUi.Text(new Rect(photo.xMax - 262f, photo.yMax - 32f, 140f, 20f), GameLoc.T("F : 안개 켜기/끄기", "F : 霧 ON/OFF"), 11, GameUi.Cream, true, TextAnchor.MiddleRight);
 
             // Strategy & Gimmick Guide Box
             var tipBox = new Rect(ix, photo.yMax + 10f, iw, 100f);
