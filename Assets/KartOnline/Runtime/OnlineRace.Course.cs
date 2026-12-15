@@ -65,7 +65,9 @@ namespace KartUnity.Online
             {
                 if (IsHost || sender != NetworkManager.ServerClientId) return;
                 r.ReadValueSafe(out int round);
-                if (round == loadRound) CancelPreparation();
+                byte reason = 0;
+                if (r.TryBeginRead(1)) r.ReadValue(out reason);   // 1 = host cancelled manually, absent/0 = timeout
+                if (round == loadRound) CancelPreparation(reason != 0 ? GameLoc.T("호스트가 코스 준비를 취소했어요.", "ホストがコース準備をキャンセルしました。") : null);
             });
         }
 
@@ -94,11 +96,23 @@ namespace KartUnity.Online
             showLobbySound = false;
         }
 
-        void CancelPreparation()
+        void CancelPreparation(string message = null)
         {
             preparing = loadRequested = localLoaded = false;
             loadedPeers.Clear();
-            GameTransition.Toast(GameLoc.T("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", "コースの読み込みがタイムアウトしました。やり直してください。"), GameUi.Sun);
+            GameTransition.Toast(message ?? GameLoc.T("코스 로딩 시간이 초과됐어요. 다시 시작해 주세요.", "コースの読み込みがタイムアウトしました。やり直してください。"), GameUi.Sun);
+        }
+
+        // Manual exit from the course-loading wait screen: the host cancels the round for
+        // everyone and returns to the lobby; a client leaves the room.
+        void CancelCourseLoad()
+        {
+            if (IsHost)
+            {
+                ToClients("course-cancel", (ref FastBufferWriter w) => { w.WriteValueSafe(loadRound); w.WriteValueSafe((byte)1); });
+                CancelPreparation(GameLoc.T("코스 준비를 취소했어요.", "コース準備をキャンセルしました。"));
+            }
+            else Leave();
         }
 
         // Move the room state across a synchronous scene change, without leaving Relay.

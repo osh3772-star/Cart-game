@@ -736,7 +736,14 @@ namespace KartUnity.Online
         double lastFrame, lastTrace;
         void Update()
         {
-            if (preparing) { TickCourseLoad(); return; }
+            if (preparing)
+            {
+                // The loading wait must not swallow M / Esc: mute still works, Esc (or Start) exits.
+                if (Input.GetKeyDown(KeyCode.M)) { KartAudio.SetMuted(!KartAudio.Muted); if (!KartAudio.Muted) KartAudio.PlayUiClick(); }
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7)) CancelCourseLoad();
+                if (preparing) TickCourseLoad();
+                return;
+            }
             if (trace && (State == Phase.Racing) && LocalNow - lastTrace > 5.0)
             {
                 lastTrace = LocalNow;   // -kart-trace: where every kart this PC simulates is, for headless tests
@@ -1586,8 +1593,22 @@ namespace KartUnity.Online
             {
                 Fit(scale);
                 GameUi.DrawBackdrop(UiW, UiH);
-                GameUi.Text(new Rect(100, 290, 1080, 60), CourseCatalog.Find(LobbyCourse)?.DisplayName, 34, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                GameUi.Text(new Rect(100, 366, 1080, 44), GameLoc.T("모두 코스를 불러오면 출발합니다", "全員のコース読み込み完了後にスタートします"), 21, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(100, 270, 1080, 60), CourseCatalog.Find(LobbyCourse)?.DisplayName, 34, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                GameUi.Text(new Rect(100, 338, 1080, 44), GameLoc.T("모두 코스를 불러오면 출발합니다", "全員のコース読み込み完了後にスタートします"), 21, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                string progress;
+                if (IsHost)
+                {
+                    int total = slots.Count(s => s.owner != NoOwner);
+                    int loaded = (localLoaded ? 1 : 0) + loadedPeers.Count(id => slots.Any(s => s.owner == id));
+                    progress = GameLoc.T($"로드 완료 {loaded}/{total}명", $"ロード完了 {loaded}/{total}名");
+                }
+                else progress = localLoaded
+                    ? GameLoc.T("코스 로드 완료 · 호스트 대기 중", "コース読み込み完了 · ホスト待ち")
+                    : GameLoc.T("코스 로드 중...", "コース読み込み中...");
+                GameUi.Text(new Rect(100, 388, 1080, 36), progress, 18, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                if (GameUi.Button(new Rect(UiW * .5f - 110f, 438, 220, 44), IsHost ? GameLoc.T("준비 취소", "準備をキャンセル") : GameLoc.T("방 나가기", "ルームを退出"), GameUi.Cream, GameUi.Ink, 16, true, 12f))
+                { KartAudio.PlayUiBack(); CancelCourseLoad(); }
+                GameUi.Text(new Rect(100, 492, 1080, 28), GameLoc.T("Esc 키로도 나갈 수 있어요", "Escキーでも退出できます"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
                 return;
             }
             if (State == Phase.Racing || State == Phase.Countdown)
