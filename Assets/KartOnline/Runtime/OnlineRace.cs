@@ -307,6 +307,7 @@ namespace KartUnity.Online
             // Clear pause state like QuitToMenu/EndRace/Restart do, or the next session on this
             // object starts paused with the muffled pause BGM filter still applied.
             if (paused) { paused = false; KartAudio.SetPaused(false); Time.timeScale = 1f; AudioListener.pause = false; }
+            KartAudio.SetFinalLap(false); KartAudio.SetUnderwater(false); KartAudio.StopBgm();
             try { session?.LeaveAsync(); } catch { }
             session = null;
             if (Net)
