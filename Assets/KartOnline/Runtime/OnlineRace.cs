@@ -960,6 +960,12 @@ namespace KartUnity.Online
                 return;
             }
 
+            if (State == Phase.Connecting)
+            {
+                if (cancel) { KartAudio.PlayUiBack(); Leave(); }   // Leave raises connectGeneration, invalidating the async attempt
+                return;
+            }
+
             if (State == Phase.Menu)
             {
                 // A text field (nickname / LAN IP) keeps its keys; the join-code box keeps
@@ -2106,7 +2112,7 @@ namespace KartUnity.Online
                 GameUi.Fill(new Rect(cIn.center.x - 40f + d * 18f, cIn.y + 168f + wave, 10f, 10f), GameUi.BuntingPalette[d % GameUi.BuntingPalette.Length], 5f);
             }
 
-            if (GameUi.Button(new Rect(cIn.center.x - 84f, cIn.yMax - 40f, 168f, 40f), GameLoc.T("연결 취소", "接続キャンセル"), GameUi.Cream, GameUi.Ink, 14, true, 20f))
+            if (GameUi.ButtonEx(new Rect(cIn.center.x - 84f, cIn.yMax - 40f, 168f, 40f), GameLoc.T("연결 취소", "接続キャンセル"), GameUi.Cream, GameUi.Ink, 14, true, 20f, focused: true))
             { KartAudio.PlayUiBack(); Leave(); }
         }
 
