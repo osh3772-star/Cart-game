@@ -2237,6 +2237,7 @@ namespace KartUnity.Online
 
         void WatchPhones(double now)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // Results keeps recorded driver names: no takeover suffix churn on the results screen
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i]; var k = s.kart;
