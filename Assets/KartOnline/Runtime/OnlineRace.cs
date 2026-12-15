@@ -427,11 +427,33 @@ namespace KartUnity.Online
                     if (s.remote) Destroy(s.remote.gameObject);
                     s.remote = null;
                     s.kart = SpawnDrive(i, false);
-                    if (s.hasState) s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint,
-                        last.boostLeft, last.boostCap, last.spinLeft, last.shieldLeft, last.rocketLeft, last.cloudLeft, last.stallLeft,
-                        last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
-                        (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges, last.Has(KartNetState.BehindStart),
-                        (Course03Item)last.pendingItem, (Course03Item)last.pendingReserveItem, last.rollLeft, last.reserveRollLeft);
+                    if (s.hasState)
+                    {
+                        // The departed peer's item fields are self-reported: adopt only items the
+                        // host actually granted this slot (each grant once), never a forged item.
+                        var pool = grantedBySlot.TryGetValue(i, out var heldGrants) ? new List<Course03Item>(heldGrants) : new List<Course03Item>();
+                        Course03Item GrantedItem(byte reported)
+                        {
+                            var item = (Course03Item)reported;
+                            if (item == Course03Item.None) return Course03Item.None;
+                            int at = pool.IndexOf(item);
+                            if (at < 0) return Course03Item.None;
+                            pool.RemoveAt(at);
+                            return item;
+                        }
+                        var adoptedItem = GrantedItem(last.item);
+                        var adoptedReserve = GrantedItem(last.reserveItem);
+                        var adoptedPending = GrantedItem(last.pendingItem);
+                        var adoptedPendingReserve = GrantedItem(last.pendingReserveItem);
+                        grantedBySlot.Remove(i);   // the CPU kart now owns them locally
+                        s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint,
+                            last.boostLeft, last.boostCap, last.spinLeft, last.shieldLeft, last.rocketLeft, last.cloudLeft, last.stallLeft,
+                            last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
+                            adoptedItem, adoptedReserve, last.dashCharges, last.Has(KartNetState.BehindStart),
+                            adoptedPending, adoptedPendingReserve,
+                            adoptedPending != Course03Item.None ? last.rollLeft : 0f,
+                            adoptedPendingReserve != Course03Item.None ? last.reserveRollLeft : 0f);
+                    }
                 }
                 // In Results the departed slot keeps its last known name so the results table does not
                 // show a blank; the name is cleared when the room returns to the lobby (BackToLobbyLocal).

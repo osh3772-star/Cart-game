@@ -1060,17 +1060,19 @@ namespace KartUnity.Courses
                 if (lipHeight > .24f && h > 0f && excess > .05f) { launchHeight = lipHeight; flight = t; }
             }
             waterDepth = route.Depth(distance,course.Sample(distance).y);
-            transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
+            transform.position = position; heading = headingDegrees; Speed = Mathf.Clamp(speed, -10f, topSpeed + 10f); Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
-            CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = behindStartSaved;
-            Drifting = drifting; driftCharge = drifting ? savedDriftCharge : 0f; driftDir = drifting ? savedDriftDir : 0;
-            boostRemaining = boostLeft; boostCap = boostCapSaved;
-            spinRemaining = spinLeft; spinDurationHit = spinFrom = spinTarget = spinAngle = 0f; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
-            cloudRemaining = cloudLeft; stallRemaining = stallLeft;
-            CurrentItem = item; ReserveItem = reserveItem; dashCharges = dash;
+            // Adopted state may come from a peer's self-reported packet: clamp every field to its
+            // legal cap (the takeover caller additionally clamps items to the host grant record).
+            CompletedLaps = Mathf.Max(0, laps); LapStarted = lapStarted; NextCheckpoint = Mathf.Clamp(nextCheckpoint, 1, CheckpointCount); behindStart = behindStartSaved;
+            Drifting = drifting; driftCharge = drifting ? Mathf.Clamp(savedDriftCharge, 0f, 2.6f) : 0f; driftDir = drifting ? Mathf.Clamp(savedDriftDir, -1, 1) : 0;
+            boostRemaining = Mathf.Clamp(boostLeft, 0f, 4f); boostCap = boostLeft > 0f ? Mathf.Clamp(boostCapSaved, 0f, topSpeed + 10f) : 0f;
+            spinRemaining = Mathf.Clamp(spinLeft, 0f, 1.5f); spinDurationHit = spinFrom = spinTarget = spinAngle = 0f; shieldRemaining = Mathf.Clamp(shieldLeft, 0f, 8f); rocketRemaining = Mathf.Clamp(rocketLeft, 0f, 4f);
+            cloudRemaining = Mathf.Clamp(cloudLeft, 0f, 3f); stallRemaining = Mathf.Clamp(stallLeft, 0f, 2f);
+            CurrentItem = item; ReserveItem = reserveItem; dashCharges = item == Course03Item.TripleDash ? Mathf.Clamp(dash, 0, 3) : 0;
             pendingItem = pendingItemSaved; pendingReserveItem = pendingReserveItemSaved;
-            rollRemaining = Mathf.Max(0f, rollLeft); reserveRollRemaining = Mathf.Max(0f, reserveRollLeft);
-            Timer = lapTimer;
+            rollRemaining = Mathf.Clamp(rollLeft, 0f, RollDuration); reserveRollRemaining = Mathf.Clamp(reserveRollLeft, 0f, RollDuration);
+            Timer = Mathf.Max(0f, lapTimer);
             hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
         }
