@@ -1060,12 +1060,30 @@ namespace KartUnity.Online
             {
                 if (slot.owner != sender) return;
                 // A lap counts only when the final checkpoint was sighted in an EARLIER packet than
-                // the lap claim, so one forged packet cannot satisfy both halves at once. Validate
-                // against the sighting recorded from previous packets first, then record this
-                // packet's sighting for the next one. Clamp unverified claims (position still syncs).
-                if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint) { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; }
-                else if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
-                if (s.nextCheckpoint >= Course03Drive.CheckpointCount) slot.sawFinalCheckpoint = true;
+                // the lap claim, so one forged packet cannot satisfy both halves at once. Both the
+                // sighting and the claim must also be progress-consistent with the previous accepted
+                // state (near the line, moving at a plausible speed), so a two-packet forgery that
+                // just asserts checkpoint=12 then laps+1 from mid-lap is clamped. Unverified claims
+                // are clamped (position still syncs) but the sighting is kept, so an honest claim
+                // whose crossing packets were dropped validates on the next claim packet.
+                float len = course ? course.Length : 0f;
+                bool lapValidated = false;
+                if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint && len > 0f && slot.hasState
+                    && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
+                    && s.distance >= 0f && s.distance < .15f * len
+                    && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
+                    && slot.last.laps == slot.validatedLaps
+                    && (slot.last.distance > .85f * len || slot.last.distance < .15f * len)
+                    && ProgressStepPlausible(slot.last, s, len))
+                { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; lapValidated = true; }
+                if (!lapValidated && s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
+                if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState
+                    && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
+                    && s.distance > .85f * len && s.laps == slot.validatedLaps
+                    && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
+                    && slot.last.laps == slot.validatedLaps
+                    && ProgressStepPlausible(slot.last, s, len))
+                    slot.sawFinalCheckpoint = true;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.remote) slot.remote.Push(s);
                 ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, s), NetworkDelivery.UnreliableSequenced, sender);
@@ -1080,6 +1098,20 @@ namespace KartUnity.Online
         void NoteCross(Slot s, KartNetState state) { if (s.crossAt < 0 && state.laps >= laps) s.crossAt = state.time; }
 
         float Progress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance - (s.last.Has(KartNetState.BehindStart) ? course.Length : 0f) : s.last.distance - course.Length;
+
+        static float StateProgress(KartNetState s, float len) => s.Has(KartNetState.LapStarted)
+            ? s.laps * len + s.distance - (s.Has(KartNetState.BehindStart) ? len : 0f) : s.distance - len;
+
+        // Host-side plausibility of one state step: forward progress bounded by a generous
+        // top speed (real karts stay far below it) plus slack for dropped packets and sender
+        // clock jitter; backward steps (reversing, respawn) allowed only a small tolerance.
+        static bool ProgressStepPlausible(KartNetState prev, KartNetState cur, float len)
+        {
+            double dt = cur.time - prev.time;
+            if (dt <= 0) return false;
+            float delta = StateProgress(cur, len) - StateProgress(prev, len);
+            return delta >= -10f && delta <= 60f * (float)dt + 25f;
+        }
 
         void HostStandings(double now)
         {
