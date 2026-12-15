@@ -79,7 +79,6 @@ namespace KartUnity.Courses
         public float ShieldTime => shieldRemaining;
         public bool Rocket => rocketRemaining > 0f;
         public float RocketTime => rocketRemaining;
-        public float BoostTime => boostRemaining;
         public float BoostCap => boostCap;
         public float SpinTime => spinRemaining;
         public float CloudTime => cloudRemaining;
