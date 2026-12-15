@@ -128,8 +128,10 @@ namespace KartUnity.Courses
                 if(reverseLip)
                 {
                     // Keep the ballistic height across the discontinuity; landing is judged
-                    // against the ramp on later steps, where the height is again continuous.
-                    if(h<=0f){flight=0; h=0f;}
+                    // against the ramp height here (Jump.Height), not 0, so the height added
+                    // on later grounded steps does not snap the kart onto the ramp top.
+                    float rampH=jump.Height(Distance,Lateral);
+                    if(h<=rampH){flight=0; h=rampH;}
                 }
                 else if(h<=jump.Height(Distance,Lateral)){flight=0; h=jump.Height(Distance,Lateral);}
             }
