@@ -2500,9 +2500,13 @@ namespace KartUnity.Online
         // stick/dpad/arrows move, confirm (A/Enter/Space) presses the focused key, cancel
         // (B/Esc) closes without submitting, and the last row always holds erase/clear/done
         // (done on the code field submits, like Enter in the code box). Mouse clicks on the
-        // keys work too. Physical-key entry in the fields themselves is unchanged.
+        // keys work too. Physical-key entry in the fields themselves is unchanged. The
+        // nickname pad also cycles Latin/Hangul/Kana layouts (PadKeyLayout): Hangul jamo
+        // compose into syllables as they are pressed and the kana layout carries hiragana
+        // and katakana, so a pad-only player can enter the same Korean/Japanese nickname
+        // the physical-keyboard field accepts.
         const int PadTextNickname = 0, PadTextCode = 1, PadTextIp = 2;
-        const string PadKeyBack = "{bk}", PadKeyClear = "{clr}", PadKeyDone = "{done}";
+        const string PadKeyBack = "{bk}", PadKeyClear = "{clr}", PadKeyDone = "{done}", PadKeyLayout = "{layout}";
         static readonly string[][] NicknamePadKeys =
         {
             new[] { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" },
@@ -2513,8 +2517,47 @@ namespace KartUnity.Online
             new[] { "u", "v", "w", "x", "y", "z" },
             new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" },
             new[] { "-", "_", ".", " " },
-            new[] { PadKeyBack, PadKeyClear, PadKeyDone },
+            new[] { PadKeyBack, PadKeyClear, PadKeyLayout, PadKeyDone },
         };
+        // Hangul layout: choseong (initial) jamo rows, then jungseong (medial) rows;
+        // composition into syllables happens in ComposeHangulJamo.
+        static readonly string[][] HangulPadKeys =
+        {
+            new[] { "ㄱ", "ㄲ", "ㄴ", "ㄷ", "ㄸ", "ㄹ", "ㅁ", "ㅂ", "ㅃ", "ㅅ" },
+            new[] { "ㅆ", "ㅇ", "ㅈ", "ㅉ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ" },
+            new[] { "ㅏ", "ㅐ", "ㅑ", "ㅒ", "ㅓ", "ㅔ", "ㅕ", "ㅖ", "ㅛ", "ㅜ" },
+            new[] { "ㅠ", "ㅡ", "ㅢ", "ㅣ", "ㅗ", "ㅘ", "ㅙ", "ㅚ", "ㅝ", "ㅞ", "ㅟ" },
+            new[] { PadKeyBack, PadKeyClear, PadKeyLayout, PadKeyDone },
+        };
+        // Kana layout: hiragana, katakana, small kana, then composing dakuten marks.
+        static readonly string[][] KanaPadKeys =
+        {
+            new[] { "あ", "い", "う", "え", "お", "か", "き", "く", "け", "こ" },
+            new[] { "さ", "し", "す", "せ", "そ", "た", "ち", "つ", "て", "と" },
+            new[] { "な", "に", "ぬ", "ね", "の", "は", "ひ", "ふ", "へ", "ほ" },
+            new[] { "ま", "み", "む", "め", "も", "や", "ゆ", "よ" },
+            new[] { "ら", "り", "る", "れ", "ろ", "わ", "を", "ん" },
+            new[] { "ア", "イ", "ウ", "エ", "オ", "カ", "キ", "ク", "ケ", "コ" },
+            new[] { "サ", "シ", "ス", "セ", "ソ", "タ", "チ", "ツ", "テ", "ト" },
+            new[] { "ナ", "ニ", "ヌ", "ネ", "ノ", "ハ", "ヒ", "フ", "ヘ", "ホ" },
+            new[] { "マ", "ミ", "ム", "メ", "モ", "ヤ", "ユ", "ヨ" },
+            new[] { "ラ", "リ", "ル", "レ", "ロ", "ワ", "ヲ", "ン" },
+            new[] { "ぁ", "ぃ", "ぅ", "ぇ", "ぉ", "っ", "ゃ", "ゅ", "ょ", "ゎ" },
+            new[] { "ー", "゙", "゚" },
+            new[] { PadKeyBack, PadKeyClear, PadKeyLayout, PadKeyDone },
+        };
+        int padLayout;   // nickname pad layout: 0 Latin, 1 Hangul, 2 Kana (remembered between opens)
+
+        static string[][] NicknameLayout(int layout) => layout == 1 ? HangulPadKeys : layout == 2 ? KanaPadKeys : NicknamePadKeys;
+
+        // Compatibility jamo in syllable-index order: initials 0-18, medials 0-20.
+        const string HangulInitials = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+        const string HangulMedials = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ";
+
+        static bool IsHangulSyllable(char c) => c >= '가' && c <= '힣';
+        static bool IsHangulJamo(char c) => HangulInitials.IndexOf(c) >= 0 || HangulMedials.IndexOf(c) >= 0;
+        static int JongToInitial(int jong) => jong switch { 1 => 0, 2 => 1, 4 => 2, 7 => 3, 8 => 5, 16 => 6, 17 => 7, 19 => 9, 20 => 10, 21 => 11, 22 => 12, 23 => 14, 24 => 15, 25 => 16, 26 => 17, 27 => 18, _ => -1 };
+        static int InitialToJong(int initial) => initial switch { 0 => 1, 1 => 2, 2 => 4, 3 => 7, 5 => 8, 6 => 16, 7 => 17, 9 => 19, 10 => 20, 11 => 21, 12 => 22, 14 => 23, 15 => 24, 16 => 25, 17 => 26, 18 => 27, _ => 0 };
         static readonly string[][] CodePadKeys =
         {
             new[] { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J" },
@@ -2545,7 +2588,7 @@ namespace KartUnity.Online
         void OpenPadKeyboard(int target)
         {
             padTextTarget = target;
-            padKeyRows = target == PadTextNickname ? NicknamePadKeys : target == PadTextCode ? CodePadKeys : IpPadKeys;
+            padKeyRows = target == PadTextNickname ? NicknameLayout(padLayout) : target == PadTextCode ? CodePadKeys : IpPadKeys;
             padKeyRow = padKeyCol = 0;
             editingCode = false;   // the pad editor owns the keys while open (code box physical handler off)
             GUIUtility.keyboardControl = 0;
@@ -2574,26 +2617,94 @@ namespace KartUnity.Online
         {
             if (padTextTarget < 0 || string.IsNullOrEmpty(key)) return;
             if (key == PadKeyDone) { ClosePadKeyboard(true); return; }
+            if (key == PadKeyLayout)
+            {
+                padLayout = (padLayout + 1) % 3;
+                padKeyRows = NicknameLayout(padLayout);
+                padKeyRow = padKeyCol = 0;
+                KartAudio.PlayUiClick();
+                return;
+            }
             if (key == PadKeyClear) SetPadTextValue("");
             else if (key == PadKeyBack)
             {
                 string v = PadTextValue;
-                if (v.Length > 0) SetPadTextValue(v.Substring(0, v.Length - 1));
+                if (v.Length == 0) { }
+                else if (padTextTarget == PadTextNickname && HangulBackspace(v, out string shortened)) SetPadTextValue(shortened);
+                else SetPadTextValue(v.Substring(0, v.Length - 1));
             }
             else if (key.Length == 1)
             {
-                if (PadTextValue.Length >= PadTextMax) { KartAudio.PlayUiClick(); return; }
-                SetPadTextValue(PadTextValue + key);
+                if (padTextTarget == PadTextNickname && IsHangulJamo(key[0])) { if (!ComposeHangulJamo(key[0])) return; }
+                else
+                {
+                    if (PadTextValue.Length >= PadTextMax) { KartAudio.PlayUiClick(); return; }
+                    SetPadTextValue(PadTextValue + key);
+                }
             }
             else return;
             if (padTextTarget == PadTextCode) Status = "";
             KartAudio.PlayUiClick();
         }
 
+        // Hangul jamo composition for the nickname pad (append-at-end editing):
+        // initial+medial compose a syllable, a following initial becomes its
+        // final, and a medial after a final steals that final as the next
+        // initial (가게 typed ㄱㅏㄱㅔ). Compound finals are not on the pad,
+        // so they never compose here. Returns false when the 16-char cap
+        // blocks the press (the click already played).
+        bool ComposeHangulJamo(char jamo)
+        {
+            bool TrySet(string next)
+            {
+                if (next.Length > PadTextMax) { KartAudio.PlayUiClick(); return false; }
+                SetPadTextValue(next);
+                return true;
+            }
+            string v = PadTextValue;
+            int medial = HangulMedials.IndexOf(jamo), initial = HangulInitials.IndexOf(jamo);
+            if (v.Length == 0) return TrySet(jamo.ToString());
+            char last = v[v.Length - 1];
+            string head = v.Substring(0, v.Length - 1);
+            if (IsHangulSyllable(last))
+            {
+                int code = last - 0xAC00, init = code / 588, med = (code % 588) / 28, jong = code % 28;
+                if (medial >= 0)
+                {
+                    int stolen = JongToInitial(jong);
+                    if (stolen < 0) return TrySet(v + jamo);
+                    char first = (char)(0xAC00 + (init * 21 + med) * 28);
+                    char second = (char)(0xAC00 + (stolen * 21 + medial) * 28);
+                    return TrySet(head + first + second);
+                }
+                int newJong = InitialToJong(initial);
+                if (jong == 0 && newJong > 0) return TrySet(head + (char)(last + newJong));
+                return TrySet(v + jamo);
+            }
+            if (medial >= 0 && HangulInitials.IndexOf(last) >= 0)
+                return TrySet(head + (char)(0xAC00 + (HangulInitials.IndexOf(last) * 21 + medial) * 28));
+            return TrySet(v + jamo);
+        }
+
+        // Nickname-pad backspace peels one jamo step off a composed syllable
+        // (final, then medial back to the initial jamo, then the char itself).
+        static bool HangulBackspace(string v, out string shortened)
+        {
+            shortened = v;
+            if (v.Length == 0 || !IsHangulSyllable(v[v.Length - 1])) return false;
+            char last = v[v.Length - 1];
+            int code = last - 0xAC00, init = code / 588, jong = code % 28;
+            string head = v.Substring(0, v.Length - 1);
+            if (jong > 0) shortened = head + (char)(last - jong);
+            else shortened = head + HangulInitials[init];   // every syllable has a medial (index 0 is ㅏ), so peel to the initial jamo
+            return true;
+        }
+
         string PadKeyLabel(string key) =>
             key == PadKeyBack ? GameLoc.T("지우기", "削除")
             : key == PadKeyClear ? GameLoc.T("전부", "全消去")
             : key == PadKeyDone ? GameLoc.T("완료", "完了")
+            : key == PadKeyLayout ? (padLayout == 0 ? "한글" : padLayout == 1 ? "かな" : "ABC")
             : key == " " ? "SPC" : key;
 
         void DrawJoinCode(Rect row, bool idle)
@@ -2670,7 +2781,7 @@ namespace KartUnity.Online
             for (int ri = 0; ri < padKeyRows.Length; ri++)
             {
                 bool actionRow = ri == padKeyRows.Length - 1;
-                float w = actionRow ? (cIn.width - 2 * gap) / 3f : cellW;
+                float w = actionRow ? (cIn.width - (padKeyRows[ri].Length - 1) * gap) / padKeyRows[ri].Length : cellW;
                 for (int ci = 0; ci < padKeyRows[ri].Length; ci++)
                 {
                     string key = padKeyRows[ri][ci];
