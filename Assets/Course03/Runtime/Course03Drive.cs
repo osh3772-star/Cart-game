@@ -72,12 +72,18 @@ namespace KartUnity.Courses
         public bool Drifting { get; private set; }
         public int DriftTier => !Drifting ? 0 : driftCharge >= 2.6f ? 3 : driftCharge >= 1.6f ? 2 : driftCharge >= .8f ? 1 : 0;
         public float DriftCharge => driftCharge;
+        public int DriftDirection => driftDir;
         public bool LookingBack { get; private set; }
         public bool Spinning => spinRemaining > 0f;
         public bool Stalled => stallRemaining > 0f;
         public float ShieldTime => shieldRemaining;
         public bool Rocket => rocketRemaining > 0f;
         public float RocketTime => rocketRemaining;
+        public float BoostTime => boostRemaining;
+        public float BoostCap => boostCap;
+        public float SpinTime => spinRemaining;
+        public float CloudTime => cloudRemaining;
+        public float StallTime => stallRemaining;
         public bool Clouded => cloudRemaining > 0f;
         public bool HitInvulnerable => SimTime < hitInvulnUntil;
         public bool Drafting { get; private set; }
@@ -983,8 +989,17 @@ namespace KartUnity.Courses
             StartItemRoll(item);
         }
 
+        // Editor probes place a kart at a station with no buffs to carry over.
+        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint) =>
+            Adopt(position, headingDegrees, speed, distance, laps, lapStarted, nextCheckpoint,
+                0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, false, 0, Course03Item.None, Course03Item.None, 0);
+
         // Continue from another peer's kart state (a CPU takes over a slot whose player left).
-        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint)
+        // The saved buff/item/timer fields carry over: a takeover must not silently strip an active
+        // boost, rocket, bubble, spin, cloud, held items or the running lap time (B4).
+        public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
+            float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
+            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash)
         {
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
@@ -1016,7 +1031,13 @@ namespace KartUnity.Courses
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = false;
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
+            Drifting = drifting; driftCharge = drifting ? savedDriftCharge : 0f; driftDir = drifting ? savedDriftDir : 0;
+            boostRemaining = boostLeft; boostCap = boostCapSaved;
+            spinRemaining = spinLeft; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
+            cloudRemaining = cloudLeft; stallRemaining = stallLeft;
+            CurrentItem = item; ReserveItem = reserveItem; dashCharges = dash;
+            Timer = lapTimer;
+            hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
         }
 

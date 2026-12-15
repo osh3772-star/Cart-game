@@ -352,7 +352,10 @@ namespace KartUnity.Online
                     if (s.remote) Destroy(s.remote.gameObject);
                     s.remote = null;
                     s.kart = SpawnDrive(i, false);
-                    if (s.hasState) s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint);
+                    if (s.hasState) s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint,
+                        last.boostLeft, last.boostCap, last.spinLeft, last.shieldLeft, last.rocketLeft, last.cloudLeft, last.stallLeft,
+                        last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
+                        (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges);
                 }
                 else { s.cpu = false; s.name = ""; readyMask &= (byte)~(1 << i); }
             }
@@ -438,6 +441,10 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.fx);
             w.WriteValueSafe(s.posePhase);
             w.WriteValueSafe(s.posture); w.WriteValueSafe(s.contact); w.WriteValueSafe(s.contactPhase);
+            w.WriteValueSafe(s.boostLeft); w.WriteValueSafe(s.boostCap); w.WriteValueSafe(s.spinLeft); w.WriteValueSafe(s.shieldLeft);
+            w.WriteValueSafe(s.rocketLeft); w.WriteValueSafe(s.cloudLeft); w.WriteValueSafe(s.stallLeft); w.WriteValueSafe(s.lapTime);
+            w.WriteValueSafe(s.driftCharge); w.WriteValueSafe(s.driftDir);
+            w.WriteValueSafe(s.item); w.WriteValueSafe(s.reserveItem); w.WriteValueSafe(s.dashCharges);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -449,6 +456,10 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.fx);
             r.ReadValueSafe(out s.posePhase);
             r.ReadValueSafe(out s.posture); r.ReadValueSafe(out s.contact); r.ReadValueSafe(out s.contactPhase);
+            r.ReadValueSafe(out s.boostLeft); r.ReadValueSafe(out s.boostCap); r.ReadValueSafe(out s.spinLeft); r.ReadValueSafe(out s.shieldLeft);
+            r.ReadValueSafe(out s.rocketLeft); r.ReadValueSafe(out s.cloudLeft); r.ReadValueSafe(out s.stallLeft); r.ReadValueSafe(out s.lapTime);
+            r.ReadValueSafe(out s.driftCharge); r.ReadValueSafe(out s.driftDir);
+            r.ReadValueSafe(out s.item); r.ReadValueSafe(out s.reserveItem); r.ReadValueSafe(out s.dashCharges);
             return s;
         }
 
@@ -800,6 +811,10 @@ namespace KartUnity.Online
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,
                 distance = k.Distance, lateral = k.Lateral, slide = k.VisualYaw, laps = (byte)k.CompletedLaps, nextCheckpoint = (byte)k.NextCheckpoint, flags = flags,
                 steer = (sbyte)Mathf.RoundToInt(Mathf.Clamp(k.SteerInput, -1f, 1f) * 100f), fx = fx,
+                boostLeft = k.BoostTime, boostCap = k.BoostCap, spinLeft = k.SpinTime, shieldLeft = k.ShieldTime,
+                rocketLeft = k.RocketTime, cloudLeft = k.CloudTime, stallLeft = k.StallTime, lapTime = k.Timer,
+                driftCharge = k.DriftCharge, driftDir = (sbyte)k.DriftDirection,
+                item = (byte)k.CurrentItem, reserveItem = (byte)k.ReserveItem, dashCharges = (byte)k.DashCharges,
                 posePhase = (byte)Mathf.RoundToInt(255f * (k.TrickKind != 0 ? k.TrickProgress : k.TouchdownProgress)),
             };
         }
