@@ -49,7 +49,9 @@ namespace KartUnity.Courses
         // button cannot consume more charges, nor carry over to the next box.
         void AdvanceItem(bool pressed, float dt)
         {
-            if (frozen) waitingToUse = false;
+            // A stall (respawn/start) eats the press like a freeze: consuming Dash/Rocket here would
+            // kick Speed through the stall and void its penalty.
+            if (frozen || Stalled) waitingToUse = false;
             else if (pressed)
             {
                 if (!Rolling) UseItem();
@@ -102,6 +104,7 @@ namespace KartUnity.Courses
             if (Boosting && (!Clouded || Rocket)) { target = cap; accel = 16f; }
             if (Clouded && Speed > cap) accel = Max(accel, 14f);
             if (Spinning) { target = 0; accel = 14f; }
+            if (Stalled) { target = 0; accel = Mathf.Max(accel, 14f); }   // a boost already active must not override the stall target either
             Speed = MoveTowards(Speed, target, accel * dt);
             return Speed;
         }
