@@ -225,14 +225,16 @@ namespace KartUnity.Online
         {
             if (!NameReady()) return;
             EnsureNetwork();
+            // Scan from the configured default, not lanPort: a guest scan leaves lanPort at its
+            // last tried port, and hosting from there could open past the range a default guest scans.
             for (int i = 0; i < 10; i++)
             {
-                int p = lanPort + i;
+                int p = lanDefaultPort + i;
                 if (p > 65535) break;
                 transport.SetConnectionData("127.0.0.1", (ushort)p, "0.0.0.0");
                 if (Net.StartHost()) { lanPort = (ushort)p; OnStarted(); return; }
             }
-            Fail(GameLoc.T($"포트 {lanPort}을 열지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.", $"ポート {lanPort}を開けませんでした。他のプログラムが使用中の可能性があります。"));
+            Fail(GameLoc.T($"포트 {lanDefaultPort}을 열지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.", $"ポート {lanDefaultPort}を開けませんでした。他のプログラムが使用中の可能性があります。"));
         }
 
         public void JoinLan(string address)
