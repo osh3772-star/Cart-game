@@ -301,7 +301,9 @@ namespace KartUnity.Courses
                 input.drift |= phone.ConsumeDriftTap(slot);
                 input.reset |= phone.ConsumeResetTap(slot);
                 phonePresses = phone.ConsumeItemPresses(slot);
+                for (int helpPresses = phone.ConsumeHelpPresses(slot); helpPresses-- > 0;) ToggleManualHelp();
             }
+            if (humanInput && Input.GetKeyDown(KeyCode.JoystickButton8)) ToggleManualHelp();   // pad Back opens the help sheet, like F1 (menus use the same JB8 toggle)
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;
             SelectDevice(input);
             if (!frozen && raceClock >= 0f && input.reset)

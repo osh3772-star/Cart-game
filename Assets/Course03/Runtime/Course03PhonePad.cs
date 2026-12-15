@@ -63,6 +63,8 @@ namespace KartUnity.Courses
             public bool itemHeld;
             public int resetPresses;
             public bool resetHeld;
+            public int helpPresses;
+            public bool helpHeld;
             // Jump-trick gestures: the phone's shake id with its peak (G) and start direction, and its swipe-up count.
             public int shakeId, shakeTaken, flicks, flicksPending;
             public bool flicksSeen;
@@ -243,6 +245,12 @@ namespace KartUnity.Courses
         public int ConsumeItemPresses(int slot)
         {
             lock (gate) { int n = slots[slot].itemPresses; slots[slot].itemPresses = 0; return n; }
+        }
+
+        // Help-sheet taps since the last call (the controller page's "?" button, rising edges like item presses).
+        public int ConsumeHelpPresses(int slot)
+        {
+            lock (gate) { int n = slots[slot].helpPresses; slots[slot].helpPresses = 0; return n; }
         }
 
         public void SetState(int slot, string item, bool itemReady, int driftTier, bool boost, string reserve = "", int charges = 0)
@@ -592,9 +600,9 @@ namespace KartUnity.Courses
                 if (f.TryGetValue("cancel", out var cancel) && Num(cancel) > .5f)
                 {
                     s.input = default;
-                    s.itemHeld = s.driftTap = s.flicksSeen = false;
+                    s.itemHeld = s.driftTap = s.flicksSeen = s.helpHeld = false;
                     s.resetHeld = false;
-                    s.itemPresses = s.flicksPending = s.resetPresses = 0;
+                    s.itemPresses = s.flicksPending = s.resetPresses = s.helpPresses = 0;
                     s.shakeTaken = s.shakeId;
                     s.shakePeak = 0;
                     s.pulse = null;
@@ -649,6 +657,12 @@ namespace KartUnity.Courses
                     bool held = Num(v) > .5f;
                     if (held && !s.itemHeld) s.itemPresses++;
                     s.itemHeld = held; input.item = held;
+                }
+                if (f.TryGetValue("help", out v))
+                {
+                    bool heldHelp = Num(v) > .5f;
+                    if (heldHelp && !s.helpHeld) s.helpPresses++;
+                    s.helpHeld = heldHelp;
                 }
                 s.input = input;
             }
