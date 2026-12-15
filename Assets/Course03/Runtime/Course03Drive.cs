@@ -264,7 +264,12 @@ namespace KartUnity.Courses
             heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent));
             Speed = 0f; fallSpeed = 0f; bumpVelocity = stepVelocity = Vector3.zero;
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f;
+            // A respawn lands on the road: drop any jump/glide/trick flight carried over from before it,
+            // exactly as a ground start (ResetRun) does, or Airborne stays true on the ground.
+            flight = launchHeight = trickTime = 0f;
+            glideHeight = lift = waterDepth = 0f;
+            StopTrick();
+            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; hop = 0f;
             boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
         }
 
