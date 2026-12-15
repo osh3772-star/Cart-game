@@ -58,9 +58,11 @@ namespace KartUnity.Courses
             glideHeight=Max(0,glideHeight+(lift-.5f*gravity*dt)*dt);
             lift-=gravity*dt;
             // An exit funnel settles a boosted kart smoothly before the next overhead feature.
+            // Reverse-crossing behind the lip keeps the ballistic glideHeight (like the Jump
+            // path in Arc): it decays to 0 through the gravity step above instead of snapping
+            // to the road in one step and then bouncing off the ramp.
             float remaining=lip+route.Span-Distance;
-            if (Distance<lip-1f) glideHeight=0;
-            else glideHeight=Min(glideHeight,6.8f*SmoothStep(0,1,InverseLerp(0,25,remaining)));
+            glideHeight=Min(glideHeight,6.8f*SmoothStep(0,1,InverseLerp(0,25,remaining)));
             if (Gliding) GlideTime+=dt;
             pos.y+=glideHeight;
         }
