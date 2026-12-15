@@ -1572,7 +1572,7 @@ namespace KartUnity.Online
 
         void InitLocalLobby()
         {
-            keyboard2 = Flag("-kart-local-kbd2");
+            keyboard2 = Flag("-kart-local-kbd2") || GameSession.Keyboard2P;
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             localDriver[0] = GameSession.Driver; localVehicle[0] = GameSession.Vehicle;
             localPaint[0] = PaintInt(GameSession.Paint);

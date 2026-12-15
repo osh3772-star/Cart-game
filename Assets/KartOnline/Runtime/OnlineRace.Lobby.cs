@@ -292,6 +292,7 @@ namespace KartUnity.Online
             GameSession.Course = next.id;
             GameSession.Mode = GameMode.Local;
             GameSession.Laps = laps;
+            GameSession.Keyboard2P = keyboard2;
             GameSession.FromMenu = true;
             GameSession.Save();
             KartAudio.PlayUiSelect();
@@ -563,7 +564,7 @@ namespace KartUnity.Online
 
             if (GameUi.Button(new Rect(qx, 496, qw, 36), keyboard2 ? GameLoc.T("✓ 키보드 2P 참가 중 (방향키)", "✓ キーボード2P参加中 (矢印キー)") : GameLoc.T("+ 키보드 2P 참가 (방향키)", "+ キーボード2P参加 (矢印キー)"),
                 keyboard2 ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 13, true, 12f))
-            { keyboard2 = !keyboard2; KartAudio.PlayUiClick(); }
+            { keyboard2 = !keyboard2; GameSession.Keyboard2P = keyboard2; GameSession.Save(); KartAudio.PlayUiClick(); }
 
             int people = LocalHumans().Count;
             DrawSplitPreview(new Rect(qx, 540, qw, 42), people);
