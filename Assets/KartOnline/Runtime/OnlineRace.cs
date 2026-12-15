@@ -93,6 +93,7 @@ namespace KartUnity.Online
         ISession session;
         int nextPuddle = 1, nextBalloon = 1;
         readonly HashSet<int> burstBalloons = new HashSet<int>();   // host: balloon hits already relayed
+        double cloudActiveUntil = -1;   // host: race-clock time until which an issued cloud is active (the only cloud guard)
         string playerName = "Player";
         bool handlersRegistered;
         int connectGeneration;   // bumped by Leave()/each connect attempt: stale async completions must not enter the lobby
@@ -766,7 +767,7 @@ namespace KartUnity.Online
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false;
                 s.sawFinalAtSurplus = -1; s.finishCredited = false;
-                s.progressCredit = 25f; s.progressCreditAt = -1;
+                s.progressCredit = 25f; s.progressCreditAt = -1; cloudActiveUntil = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
                 if (i == localSlot || s.local) s.kart = SpawnDrive(i, true);
@@ -1660,13 +1661,13 @@ namespace KartUnity.Online
         void HostCloud(int shooter)
         {
             if (!HoldsItem(shooter, Course03Item.Cloud)) return;        // use requires holding Cloud (offline UseItem gate)
-            // Remote slots have no local kart here: their cloud state lives in the last
-            // relayed state (fx flag / remaining cloud time), so check both representations.
-            for (int i = 0; i < maxSlots; i++)
-                if (slots[i].Active && ((slots[i].kart && slots[i].kart.Clouded)
-                    || (slots[i].hasState && (slots[i].last.HasFx(KartNetState.FxCloud) || slots[i].last.cloudLeft > 0f))))
-                { ConsumeGrant(shooter, Course03Item.Cloud); return; }   // consumed on attempt, like a cast item
+            // Guard on the host's own ks issuance timer only. The old check trusted each
+            // client's self-reported FxCloud/cloudLeft, so one modified client reporting
+            // cloudLeft=3 on every state packet permanently blocked every player's cloud.
+            if (items.now < cloudActiveUntil)
+            { ConsumeGrant(shooter, Course03Item.Cloud); return; }   // consumed on attempt, like a cast item
             ConsumeGrant(shooter, Course03Item.Cloud);
+            cloudActiveUntil = items.now + 3f;   // matches the cloud duration in Course03Drive.TakeHit
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
