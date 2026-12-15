@@ -70,6 +70,7 @@ namespace KartUnity.Online
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
             public double sTokens = 30, sTokenAt = -1; // host: per-slot s arrival token bucket (design rate is 30/s; see AdmitStatePacket)
             public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
+            public float plausibleProgress; public bool hasPlausibleProgress; // host: last stepOk progress; standings clamp here while a jump is in debt
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
@@ -777,7 +778,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.sTokens = 30; s.sTokenAt = -1;
+                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.sTokens = 30; s.sTokenAt = -1; s.hasPlausibleProgress = false; s.plausibleProgress = 0f;
                 s.sawFinalAtSurplus = -1; s.finishCredited = false;
                 s.progressCredit = 25f; s.progressCreditAt = -1; cloudActiveUntil = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
@@ -1029,6 +1030,7 @@ namespace KartUnity.Online
                     if (!k) continue;
                     var state = Capture(i, k, now);
                     slots[i].last = state; slots[i].hasState = true; NoteCross(slots[i], state);
+                    slots[i].plausibleProgress = StateProgress(state, course ? course.Length : 0f); slots[i].hasPlausibleProgress = true;
                     if (IsHost) ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, state), NetworkDelivery.UnreliableSequenced);
                     else ToHost("s", (ref FastBufferWriter w) => WriteState(ref w, state), NetworkDelivery.UnreliableSequenced);
                 }
@@ -1356,6 +1358,15 @@ namespace KartUnity.Online
                 eff.laps = (byte)effLaps;
                 bool stepOk = ProgressCreditOk(slot, eff, len);
                 slot.lastStepOk = stepOk;
+                // Progress (standings, rubber-band, item gaps) clamps to the last plausible value
+                // while a jump is in debt: a pose-matching teleport packet still syncs visually on
+                // respawn-shaped backward steps, but a forward leap never parks the slot at #1.
+                if (stepOk) { slot.plausibleProgress = StateProgress(eff, len); slot.hasPlausibleProgress = true; }
+                else if (!slot.hasPlausibleProgress)
+                {
+                    float legal = MaxLegalSpeed * Mathf.Max(0f, (float)(HostNow - startHostTime)) + 25f;
+                    slot.plausibleProgress = Mathf.Min(StateProgress(eff, len), legal); slot.hasPlausibleProgress = true;
+                }
                 if (rawLaps > slot.validatedLaps && slot.sawFinalCheckpoint && len > 0f && slot.hasState
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
                     && s.distance >= 0f && s.distance < .15f * len
@@ -1400,7 +1411,9 @@ namespace KartUnity.Online
         // a constant negative offset on s.time must not forge an early finishTime.
         void NoteCross(Slot s, KartNetState state) { if (s.crossAt < 0 && state.laps >= laps) s.crossAt = HostNow; }
 
-        float Progress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance - (s.last.Has(KartNetState.BehindStart) ? course.Length : 0f) : s.last.distance - course.Length;
+        float RawProgress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance - (s.last.Has(KartNetState.BehindStart) ? course.Length : 0f) : s.last.distance - course.Length;
+
+        float Progress(Slot s) => !s.hasState ? -1e4f : s.hasPlausibleProgress ? s.plausibleProgress : RawProgress(s);
 
         static float StateProgress(KartNetState s, float len) => s.Has(KartNetState.LapStarted)
             ? s.laps * len + s.distance - (s.Has(KartNetState.BehindStart) ? len : 0f) : s.distance - len;
