@@ -207,7 +207,7 @@ namespace KartUnity.Courses
         }
 
         void OnEnable() { if (!KartField.All.Contains(this)) KartField.All.Add(this); }
-        void OnDisable() => KartField.All.Remove(this);
+        void OnDisable() { StopRumble(); KartField.All.Remove(this); }   // destroy/disable path (ClearKarts on Leave included): a latched XInput motor would otherwise keep the last speed on the pad forever
 
         private static Quaternion[] Capture(Transform[] nodes)
         {
