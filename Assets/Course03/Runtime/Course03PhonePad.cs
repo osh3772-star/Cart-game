@@ -47,6 +47,7 @@ namespace KartUnity.Courses
         public const float Timeout = 1.5f;
 
         public string Address { get; private set; }
+        public bool LoopbackOnly { get; private set; }   // no usable LAN IPv4: Address/Qr point at 127.0.0.1, unreachable from a phone — lobby warns instead of showing it as normal
         public int ActivePort { get; private set; }
         public string Error { get; private set; }
         public bool PortBusy { get; private set; }   // every candidate port was taken: lobby shows a short localized notice instead of the raw Error text
@@ -84,8 +85,9 @@ namespace KartUnity.Courses
         TcpListener listener;
         Thread acceptThread;
         string root;
+        string advertisedHost;
         volatile bool stopping;
-        float nextRetryAt;
+        float nextRetryAt, nextAddrCheckAt;
         static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
         void Awake()
@@ -114,8 +116,8 @@ namespace KartUnity.Courses
                 if (listener == null) { PortBusy = true; throw new Exception(GameLoc.T($"포트 {port}~{port + 9} 사용 중", $"ポート {port}〜{port + 9} 使用中")); }
                 acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "course03 phone pad" };
                 acceptThread.Start();
-                Address = $"{(tlsActive ? "https" : "http")}://{LanAddress()}:{ActivePort}/";
-                Qr = Course03Qr.Texture(Address, 6);
+                advertisedHost = null;   // a restart may change the port/TLS posture: always re-advertise
+                RefreshAddress();
                 Error = null;
                 Debug.Log($"Phone controller server listening at {Address} (TLS {(tlsActive ? "on" : "off")})");
             }
@@ -132,6 +134,20 @@ namespace KartUnity.Courses
             // A failed start (e.g. every candidate port taken by another copy) retries on its
             // own, so freeing a port brings the phone server back without restarting the game.
             if (listener == null && !stopping && Time.unscaledTime >= nextRetryAt) StartServer();
+            // The PC's LAN address can change while the lobby is open (Wi-Fi/cable switch):
+            // re-advertise Address/Qr so a freshly scanned QR reaches this server.
+            else if (listener != null && !stopping && Time.unscaledTime >= nextAddrCheckAt) { nextAddrCheckAt = Time.unscaledTime + 2f; RefreshAddress(); }
+        }
+
+        void RefreshAddress()
+        {
+            string host = LanAddress();
+            LoopbackOnly = host == "127.0.0.1";
+            if (listener == null || host == advertisedHost) return;
+            advertisedHost = host;
+            Address = $"{(tlsActive ? "https" : "http")}://{host}:{ActivePort}/";
+            if (Qr) Destroy(Qr);
+            Qr = Course03Qr.Texture(Address, 6);
         }
 
         public void StopServer()
