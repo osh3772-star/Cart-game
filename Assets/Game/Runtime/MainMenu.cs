@@ -521,10 +521,10 @@ namespace KartUnity.Game
                     && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
                 { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); return true; }
                 // Keyboard/gamepad actions for the mouse-only buttons: Enter/JB0 runs the primary
-                // button (equip / go to garage / run now), Space the secondary (emote voice preview,
+                // button (equip / go to garage / run now), Space/JB3 the secondary (emote voice preview,
                 // paint cycle, select course), up/down picks the emote to preview, V/JB2 the win voice.
                 bool primary = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0);
-                bool secondary = Input.GetKeyDown(KeyCode.Space);
+                bool secondary = Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton3);
                 if (guideTab == 1 && (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)))
                 {
                     int es = Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.JoystickButton11) ? -1 : 1;
