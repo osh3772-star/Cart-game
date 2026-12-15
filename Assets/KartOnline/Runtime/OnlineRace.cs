@@ -220,7 +220,11 @@ namespace KartUnity.Online
                 transport.SetConnectionData("127.0.0.1", (ushort)p, "127.0.0.1");
                 if (Net.StartHost()) { autostartLocal = autostart; OnStarted(); if (mode == GameMode.Local) InitLocalLobby(); return; }
             }
-            Fail(GameLoc.T("로컬 레이스를 시작하지 못했습니다", "ローカルレースを開始できませんでした"));
+            string failMsg = GameLoc.T("로컬 레이스를 시작하지 못했습니다", "ローカルレースを開始できませんでした");
+            Fail(failMsg);
+            // A solo/local start that entered from the menu returns there with the error shown,
+            // instead of falling through to the online menu drawn over the course scene.
+            if (fromMenu && mode != GameMode.Online) { GameTransition.Toast(failMsg, GameUi.Coral); QuitToMenu(); }
         }
 
         bool NameReady()
