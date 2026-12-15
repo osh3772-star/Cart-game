@@ -66,7 +66,7 @@ namespace KartUnity.Online
             public bool finished; public float finishTime;
             public int validatedLaps; public bool sawFinalCheckpoint; // host: lap claims checked against the final checkpoint
             public int sawFinalAtSurplus = -1;       // host: raw laps ahead of validatedLaps when the final checkpoint was sighted
-            public bool finishCredited;              // host: finish claim credited at validatedLaps == laps-1 (dropped-crossing surplus carried in)
+            public bool finishCredited;              // host: finish credited only when validatedLaps reaches the race lap count
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
             public double sTokens = 30, sTokenAt = -1; // host: per-slot s arrival token bucket (design rate is 30/s; see AdmitStatePacket)
             public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
@@ -1447,11 +1447,11 @@ namespace KartUnity.Online
                     int surplusAtSighting = slot.sawFinalAtSurplus;
                     slot.validatedLaps++;
                     slot.sawFinalCheckpoint = false; slot.sawFinalAtSurplus = -1;
-                    // A surplus of exactly one carried in from a dropped crossing was driven lap
-                    // after lap in clamped space and sighted again at that surplus here, so a
-                    // finish claim at this crossing is credited too; without it a client whose
-                    // final-checkpoint packets were dropped could never be shown finished.
-                    if (laps > 0 && slot.validatedLaps >= laps - 1 && rawLaps >= laps && surplusAtSighting == 1)
+                    // A one-lap surplus at the sighting must not credit the finish by itself:
+                    // one forged packet claiming laps+1 fakes that surplus, so crediting at
+                    // validatedLaps == laps-1 stamps a finish one lap early. Only a crossing
+                    // that brings the host-validated count to the race lap count credits.
+                    if (laps > 0 && slot.validatedLaps >= laps && rawLaps >= laps && surplusAtSighting == 1)
                         slot.finishCredited = true;
                 }
                 if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
