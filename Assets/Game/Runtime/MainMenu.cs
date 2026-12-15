@@ -62,6 +62,8 @@ namespace KartUnity.Game
         int titleSceneIdx, titlePrevIdx = -1;
         float titleSceneTimer;
         Texture2D titleBgCur, titleBgPrev;
+        Texture2D titleXmas;
+        bool titleXmasAttempted;
         readonly float[] moteSeed = new float[24];
 
         // Garage tabs, modals, Encyclopedia 4-tab state, hover comparison & cached course thumbnails
@@ -748,6 +750,25 @@ namespace KartUnity.Game
             float now = Time.unscaledTime;
             float enter = UiEase.OutCubic(Mathf.Clamp01((now - titleEnteredAt) / 0.55f));
             DrawPanoramicBackdrop(now, 0.78f);
+
+            // Christmas illustration background layer (title only): soft wash, cover-fit art, vignette blend. No panel/frame behind it.
+            if (!titleXmasAttempted)
+            {
+                titleXmasAttempted = true;
+                titleXmas = Resources.Load<Texture2D>("UiArt/title_xmas");
+            }
+            if (titleXmas && titleXmas.width > 0 && titleXmas.height > 0)
+            {
+                GameUi.Fill(new Rect(-420f, 0f, W + 840f, H), GameUi.WithAlpha(GameUi.Cream, 0.16f), 0f);
+                float xmasScale = Mathf.Max(W / titleXmas.width, H / titleXmas.height);
+                float xmasW = titleXmas.width * xmasScale;
+                float xmasH = titleXmas.height * xmasScale;
+                var xmasRect = new Rect((W - xmasW) * 0.5f, (H - xmasH) * 0.42f, xmasW, xmasH);
+                GUI.color = new Color(1f, 1f, 1f, 0.98f);
+                GUI.DrawTexture(xmasRect, titleXmas, ScaleMode.ScaleToFit, true);
+                GUI.color = Color.white;
+                GUI.DrawTexture(new Rect(-400, 0, W + 800, H), GameUi.SoftVignette, ScaleMode.StretchToFill, true);
+            }
 
             // Graceful natural Catenary Curved Bunting Swags from both top corners (leaving open sunlit sky behind logo!)
             GameUi.DrawCatenaryBunting(new Vector2(-40f, 6f), new Vector2(440f, -6f), 44f, 11, 24f, now, 0.94f);
