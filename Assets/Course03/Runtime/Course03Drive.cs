@@ -1216,24 +1216,30 @@ namespace KartUnity.Courses
         private void UpdateLap(float previous, float current, float dt)
         {
             if (LapStarted) Timer += dt;
-            // Airborne projection must not earn checkpoints or laps.
-            if (Airborne) return;
-            if (previous > .85f * course.Length && current < .15f * course.Length)
+            // The start/lap line keeps its airborne guard (R7: a jump over the line must not
+            // farm laps), but a checkpoint marker crossed mid-air still counts: the kart's
+            // projected path crossed it, and landing beyond it must not strand NextCheckpoint.
+            if (!Airborne)
             {
-                behindStart = false;
-                if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
-                Timer = 0f; LapStarted = true; NextCheckpoint = 1;
-                return;
-            }
-            // Reversing across the start line wraps the station to the end of the lap;
-            // that is not a pass of checkpoint 1, so Progress follows the kart behind
-            // the line until it crosses forward again (the branch above).
-            if (previous < .15f * course.Length && current > .85f * course.Length)
-            {
-                behindStart = true;
-                return;
+                if (previous > .85f * course.Length && current < .15f * course.Length)
+                {
+                    behindStart = false;
+                    if (NextCheckpoint == CheckpointCount && LapStarted) { passedGates = 0; BeginCircuit(); LastLap = Timer; CompletedLaps++; BestLap = BestLap <= 0f ? LastLap : Mathf.Min(BestLap, LastLap); }
+                    Timer = 0f; LapStarted = true; NextCheckpoint = 1;
+                    return;
+                }
+                // Reversing across the start line wraps the station to the end of the lap;
+                // that is not a pass of checkpoint 1, so Progress follows the kart behind
+                // the line until it crosses forward again (the branch above).
+                if (previous < .15f * course.Length && current > .85f * course.Length)
+                {
+                    behindStart = true;
+                    return;
+                }
             }
             if (!LapStarted || NextCheckpoint >= CheckpointCount || current < previous) return;
+            // A station wrap (reversed across the line, possibly mid-air) is not a marker pass.
+            if (previous < .15f * course.Length && current > .85f * course.Length) return;
             float marker = NextCheckpoint * course.Length / CheckpointCount;
             if (previous < marker && current >= marker) NextCheckpoint++;
         }
