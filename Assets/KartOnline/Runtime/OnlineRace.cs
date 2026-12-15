@@ -1766,6 +1766,7 @@ namespace KartUnity.Online
 
         void HostClaim(int slot, int pod)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // no item grants outside a live race
             float now = items.now;
             if (!items.PodVisible(pod, now)) return;                    // someone else got it first
             var claimPod = items.pods[pod];
@@ -1808,6 +1809,7 @@ namespace KartUnity.Online
 
         void HostHoney(int slot, float station, float lateral)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // no hazards spawn after the race ends
             if (!ItemClaimInRange(station, lateral)) return;
             if (!HoldsItem(slot, Course03Item.Honey)) return;             // use requires holding Honey (offline UseItem gate)
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist - 3.6f) > 6f || Mathf.Abs(lateral) > 6f) return;
@@ -1830,6 +1832,7 @@ namespace KartUnity.Online
         // A water balloon flies at the nearest racer ahead of the thrower (none when leading); every peer flies it from t0.
         void HostBalloon(int slot, float station, float lateral)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // no hazards spawn after the race ends
             if (!ItemClaimInRange(station, lateral)) return;
             if (!HoldsItem(slot, Course03Item.Balloon)) return;          // use requires holding Balloon (offline UseItem gate)
             if (!TrySlotPose(slot, out float dist, out _, out _) || StationGap(station, dist + 2.5f) > 6f || Mathf.Abs(lateral) > 6.5f) return;
@@ -1872,6 +1875,7 @@ namespace KartUnity.Online
         // A rain cloud over every racer ahead of the shooter; each PC rains on the karts it simulates.
         void HostCloud(int shooter)
         {
+            if (State != Phase.Countdown && State != Phase.Racing) return;   // a leftover grant cannot fire a cloud in Results
             if (!HoldsItem(shooter, Course03Item.Cloud)) return;        // use requires holding Cloud (offline UseItem gate)
             // Guard on the host's own ks issuance timer only. The old check trusted each
             // client's self-reported FxCloud/cloudLeft, so one modified client reporting
