@@ -51,9 +51,47 @@ public static class KartFeelAudit
 
     static KartSlotInput Key(float axis) => new KartSlotInput {throttle=1,steer=axis,digitalSteer=true};
 
+    // Integrate the straight-line speed bonus after releasing each tier, including coast-down.
+    static void TurboCurve(Course03Drive k, float dt)
+    {
+        var charge = typeof(Course03Drive).GetField("driftCharge", Private);
+        var remaining = typeof(Course03Drive).GetField("boostRemaining", Private);
+        var accelerate = typeof(Course03Drive).GetMethod("Accelerate", Private);
+        float previous = 0;
+        foreach (float threshold in new[] { .8f, 1.6f, 2.6f })
+        {
+            Place(k,k.topSpeed);
+            k.Drive(new KartSlotInput { throttle=1, steer=1, drift=true },dt);
+            charge.SetValue(k,threshold);
+            k.Drive(1,0,dt);
+            Check(k.MiniBoostCount == 1,"missing release bonus");
+            float extra = (k.Speed-k.topSpeed)*dt;
+            float left = (float)remaining.GetValue(k);
+            for (int step=0; step*dt<3f; step++)
+            {
+                left = Mathf.Max(0,left-dt);
+                remaining.SetValue(k,left);
+                accelerate.Invoke(k,new object[]{1f,false,k.Boosting ? k.BoostCap : k.topSpeed,k.acceleration,dt});
+                extra += (k.Speed-k.topSpeed)*dt;
+            }
+            Check(extra/threshold>previous,"turbo efficiency at "+threshold);
+            previous=extra/threshold;
+        }
+    }
+
     static void Profile(Course03Drive k,int rider,int vehicle,int hz,StringBuilder result)
     {
         float dt=1f/hz;
+        if (rider == 0 && vehicle == 0) TurboCurve(k,dt);
+        Place(k,0,12,Course03Drive.OffRoadLimit-.001f,65);
+        for (int step=0; step<2*hz; step++) k.Drive(1,-1,dt);
+        Check(k.Speed>2f && k.Lateral<Course03Drive.OffRoadLimit-1,"trapped at rail");
+
+        Place(k,k.topSpeed);
+        k.Drive(1,.15f,dt);
+        Check(Mathf.Abs(k.Speed-k.topSpeed)<.001f,"small steering loss");
+        k.Drive(1,1,dt);
+        Check(k.Speed<k.topSpeed,"full turn loss");
         Place(k,0);
         float start=0;
         while(k.Speed<10 && start<4){k.Drive(1,0,dt);start+=dt;}
@@ -421,6 +459,20 @@ public static class KartFeelAudit
 
     public static void Run()
     {
+        var dice = new System.Random(456);
+        foreach (float gap in new[] { 0f, .001f, 5f, 12f, 25f })
+        {
+            var counts = new int[256];
+            for (int n = 0; n < 100000; n++) counts[(int)Course03Items.Roll(gap, dice)]++;
+            foreach (Course03Item item in Enum.GetValues(typeof(Course03Item)))
+            {
+                float expected = Course03Items.Weight(item, Course03Items.BandIndex(gap));
+                if (gap == 0f) expected = item == Course03Item.Balloon || item == Course03Item.Cloud ? 0 : expected / .75f;
+                Check(expected == 0 ? counts[(int)item] == 0 : Mathf.Abs(counts[(int)item] / 1000f - expected) < 1f,
+                    $"item odds {gap} {item}");
+            }
+        }
+        Debug.Log("ITEM ODDS VERIFIED");
         Directory.CreateDirectory(Folder);
         var data=new StringBuilder("driver,vehicle,hz,zeroToTen,stopTime,stopMetres,tap50DegPerHandling,held170,counter16,releaseDeg,earlyItem,spinLast100MaxDeg\n");
         try

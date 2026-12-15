@@ -15,7 +15,7 @@ if (Test-Path $W) { Remove-Item -Recurse -Force $W }
 New-Item -ItemType Directory $W | Out-Null
 function Start-Peer($name, [string[]]$extra) {
   $a = @('-batchmode', '-nographics', '-kart-port', "$Port", '-kart-bot', '-kart-laps', "$Laps", '-kart-name', $name,
-         '-kart-results', "`"$W\$name.json`"", '-kart-quit', '-kart-trace', '-logFile', "`"$W\$name.log`"") + $extra
+         '-kart-wait-for-cpus', '-kart-results', "`"$W\$name.json`"", '-kart-quit', '-kart-trace', '-logFile', "`"$W\$name.log`"") + $extra
   Start-Process -FilePath $Exe -ArgumentList $a -PassThru
 }
 if ($Scenario -eq 'solo') {

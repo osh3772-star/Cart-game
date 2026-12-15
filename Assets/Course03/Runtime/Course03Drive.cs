@@ -164,8 +164,9 @@ namespace KartUnity.Courses
         const float BodyHalf = .55f, BodyRadius = .74f;      // a kart is two circles 1.1 m apart
         const float Bounce = .6f, MinKick = 3.5f, RocketMass = 40f;
         const float SlipNeed = 1f, SlipCooldown = 1.2f;
-        static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
-        static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
+        const float FullTurnLoss = .12f, DriftCapFactor = .99f;
+        static readonly float[] MiniBoostSeconds = { 0f, .45f, 1.25f, 2.3f };
+        static readonly float[] MiniBoostKick = { 0f, 2f, 4f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
         static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
         static readonly string[] ItemNamesJa = { "-", "ダッシュ", "バブル", "ハチミツ", "水風船", "ロケットキャンディ", "雨雲", "トリプルダッシュ" };
@@ -417,7 +418,11 @@ namespace KartUnity.Courses
             float cap = rough ? topSpeed * OffRoadFactor : topSpeed;
             boostRemaining = Mathf.Max(0f, boostRemaining - dt);
             if (Boosting) cap = Mathf.Max(cap, boostCap);
-            if (Drifting) cap *= .97f;
+            // Use the same ramped input as steering so short digital taps stay gentle.
+            float turn = KeyTurn(steer, input.digitalSteer, dt);
+            if (Drifting) cap *= DriftCapFactor;
+            else if (!Airborne && !Boosting && !rough && Speed > 0f)
+                cap *= 1f - FullTurnLoss * Mathf.InverseLerp(.15f, 1f, Mathf.Abs(turn)) / Mathf.Max(.8f, steering);
             float power = acceleration;
             if (course.Tour) cap = AdjustForTerrain(cap, ref power, dt);
             if (Submerged)
@@ -428,8 +433,6 @@ namespace KartUnity.Courses
             }
             if (Clouded && !Rocket) cap *= .65f;
             float travelSpeed = Accelerate(throttle, input.stopOnly, cap, power, dt);
-            // Keep the raw direction for drift entry and trick selection.
-            float turn = KeyTurn(steer, input.digitalSteer, dt);
 
             if (Drifting)
             {
@@ -498,6 +501,15 @@ namespace KartUnity.Courses
                 lateral = Mathf.Clamp(lateral, -maxOffset, maxOffset);
                 position = center + right * lateral;
                 Speed = Mathf.MoveTowards(Speed, 0f, 16f * dt);
+                // Wall drag can cancel all acceleration. At rest steering has zero yaw authority,
+                // so guide a forward launch parallel to the rail until the wheels can turn again.
+                if (Speed == 0f && throttle > 0f && !Spinning && !Stalled && !Airborne)
+                {
+                    float roadYaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+                    if (Vector3.Dot(direction, tangent) < 0f) roadYaw += 180f;
+                    heading = Mathf.MoveTowardsAngle(heading, roadYaw, 72f * dt);
+                    direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
+                }
                 float outward = Vector3.Dot(bumpVelocity, right) * Mathf.Sign(lateral);
                 if (outward > 0f) bumpVelocity -= right * Mathf.Sign(lateral) * outward;   // a bump into the fence stops there
             }

@@ -134,19 +134,23 @@ namespace KartUnity.Courses
         public static Course03Item Roll(float gapPercent, System.Random dice, Course03Item exclude = Course03Item.None)
         {
             int band = BandIndex(gapPercent);
+            // Both grant paths measure distance to the furthest kart. Exact ties share the lead.
+            float Odds(Course03Item item) =>
+                gapPercent == 0f && (item == Course03Item.Balloon || item == Course03Item.Cloud)
+                    ? 0f : Weight(item, band);
             float total = 0f;
-            foreach (var item in Pool) total += item == exclude ? 0f : Weight(item, band);
+            foreach (var item in Pool) total += item == exclude ? 0f : Odds(item);
             if (total <= 0f)
             {
                 exclude = Course03Item.None;
-                foreach (var item in Pool) total += Weight(item, band);
+                foreach (var item in Pool) total += Odds(item);
             }
             double pick = dice.NextDouble() * total;
             Course03Item result = Course03Item.Dash;
             bool picked = false;
             foreach (var item in Pool)
             {
-                pick -= item == exclude ? 0f : Weight(item, band);
+                pick -= item == exclude ? 0f : Odds(item);
                 if (pick < 0) { result = item; picked = true; break; }
             }
             if (!picked)

@@ -76,6 +76,9 @@ public static class TourAudit
             // Water and takeoff paint are the travel surfaces. Passable rewards have
             // their own reach checks and must remain visible for the other racers.
             if((mf.name=="Waterline" || mf.name=="Glide ramp") && mf.transform.parent.GetComponent<SkyTideCourse>()) continue;
+            // DropBanks bakes the chevrons as non-colliding road paint (same as MeadowAudit).
+            // Keep probing the physical Drop warnings and Safety rails.
+            if(mf.name=="Drop markings") continue;
             if(mf.name=="Shortcut deck" || mf.name=="Trail inlay") continue;
             if(mf.name=="Wing marks" || mf.name=="Leaf paint" || mf.name=="Challenge paint" || mf.name.StartsWith("Pickup ")) continue;
             if(mf.name=="Road" || mf.name=="Verge" || mf.name=="Ground" || mf.name=="Circuit markings" ||
