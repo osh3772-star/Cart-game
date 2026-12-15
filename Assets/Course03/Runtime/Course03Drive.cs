@@ -164,8 +164,8 @@ namespace KartUnity.Courses
         const float Bounce = .6f, MinKick = 3.5f, RocketMass = 40f;
         const float SlipNeed = 1f, SlipCooldown = 1.2f;
         const float FullTurnLoss = .12f, DriftCapFactor = .99f;
-        static readonly float[] MiniBoostSeconds = { 0f, .7f, 1.1f, 1.5f };
-        static readonly float[] MiniBoostKick = { 0f, 3f, 4.5f, 6f };
+        static readonly float[] MiniBoostSeconds = { 0f, .45f, 1.25f, 2.3f };
+        static readonly float[] MiniBoostKick = { 0f, 2f, 4f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
         static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
         static readonly string[] ItemNamesJa = { "-", "ダッシュ", "バブル", "ハチミツ", "水風船", "ロケットキャンディ", "雨雲", "トリプルダッシュ" };

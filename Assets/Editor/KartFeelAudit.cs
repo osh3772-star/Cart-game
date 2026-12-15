@@ -51,9 +51,38 @@ public static class KartFeelAudit
 
     static KartSlotInput Key(float axis) => new KartSlotInput {throttle=1,steer=axis,digitalSteer=true};
 
+    // Integrate the straight-line speed bonus after releasing each tier, including coast-down.
+    static void TurboCurve(Course03Drive k, float dt)
+    {
+        var charge = typeof(Course03Drive).GetField("driftCharge", Private);
+        var remaining = typeof(Course03Drive).GetField("boostRemaining", Private);
+        var accelerate = typeof(Course03Drive).GetMethod("Accelerate", Private);
+        float previous = 0;
+        foreach (float threshold in new[] { .8f, 1.6f, 2.6f })
+        {
+            Place(k,k.topSpeed);
+            k.Drive(new KartSlotInput { throttle=1, steer=1, drift=true },dt);
+            charge.SetValue(k,threshold);
+            k.Drive(1,0,dt);
+            Check(k.MiniBoostCount == 1,"missing release bonus");
+            float extra = (k.Speed-k.topSpeed)*dt;
+            float left = (float)remaining.GetValue(k);
+            for (int step=0; step*dt<3f; step++)
+            {
+                left = Mathf.Max(0,left-dt);
+                remaining.SetValue(k,left);
+                accelerate.Invoke(k,new object[]{1f,false,k.Boosting ? k.BoostCap : k.topSpeed,k.acceleration,dt});
+                extra += (k.Speed-k.topSpeed)*dt;
+            }
+            Check(extra/threshold>previous,"turbo efficiency at "+threshold);
+            previous=extra/threshold;
+        }
+    }
+
     static void Profile(Course03Drive k,int rider,int vehicle,int hz,StringBuilder result)
     {
         float dt=1f/hz;
+        if (rider == 0 && vehicle == 0) TurboCurve(k,dt);
         Place(k,k.topSpeed);
         k.Drive(1,.15f,dt);
         Check(Mathf.Abs(k.Speed-k.topSpeed)<.001f,"small steering loss");
