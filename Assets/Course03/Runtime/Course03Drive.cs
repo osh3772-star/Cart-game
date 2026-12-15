@@ -574,14 +574,17 @@ namespace KartUnity.Courses
                     bool landed = TakeHit(Course03Hit.Honey);
                     items.net?.ReportHoneyHit(this, puddle, !landed);
                 }
-                if (!frozen)
+            }
+            // A homing balloon closes on the kart's actual position, so its proximity
+            // hit applies mid-air too (pods and honey stay grounded above). A hit taken
+            // while airborne spins the kart, and Trick() then pays no landing boost.
+            if (items && !frozen)
+            {
+                int balloon = items.HitBalloon(raceSlot, position);
+                if (balloon >= 0)
                 {
-                    int balloon = items.HitBalloon(raceSlot, position);
-                    if (balloon >= 0)
-                    {
-                        TakeHit(Course03Hit.Balloon);
-                        items.net?.ReportBalloonHit(this, balloon);
-                    }
+                    TakeHit(Course03Hit.Balloon);
+                    items.net?.ReportBalloonHit(this, balloon);
                 }
             }
             StepSpin(dt);   // designed eased spin ending on a whole turn (no 144/72 degree snap)
