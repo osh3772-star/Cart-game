@@ -495,9 +495,9 @@ namespace KartUnity.Online
                 }
                 int nd = KartRoster.DriverNames.Length;
                 if (Stepper(new Rect(cx, y, cw, 32), KartRoster.DriverNames[localDriver[i]], out int dd))
-                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
+                { localDriver[i] = ((localDriver[i] + dd) % nd + nd) % nd; if (i == 0) { GameSession.Driver = localDriver[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); KartAudio.PlayDriverVoice(localDriver[i], "idle", 1, 0.35f); }
                 if (Stepper(new Rect(cx, y + 37, cw, 32), KartRoster.VehicleNames[localVehicle[i]], out int dv))
-                { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; KartAudio.PlayUiSelect(); }
+                { localVehicle[i] = (localVehicle[i] + dv + nv) % nv; if (i == 0) { GameSession.Vehicle = localVehicle[i]; GameSession.Save(); } KartAudio.PlayUiSelect(); }
                 if (localVehicle[i] == 0)
                 {
                     // Compact paint dots for Basic Kart
