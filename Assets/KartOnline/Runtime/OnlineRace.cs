@@ -184,8 +184,12 @@ namespace KartUnity.Online
         public void HostLan()
         {
             EnsureNetwork();
-            transport.SetConnectionData("127.0.0.1", lanPort, "0.0.0.0");
-            if (Net.StartHost()) OnStarted(); else Fail($"Could not open port {lanPort}");
+            for (ushort p = lanPort; p < lanPort + 10; p++)
+            {
+                transport.SetConnectionData("127.0.0.1", p, "0.0.0.0");
+                if (Net.StartHost()) { lanPort = p; OnStarted(); return; }
+            }
+            Fail(GameLoc.T($"포트 {lanPort}을 열지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.", $"ポート {lanPort}を開けませんでした。他のプログラムが使用中の可能性があります。"));
         }
 
         public void JoinLan(string address)
