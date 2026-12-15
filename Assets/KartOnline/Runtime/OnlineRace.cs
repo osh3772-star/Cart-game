@@ -1153,6 +1153,7 @@ namespace KartUnity.Online
                 if (confirm)
                 {
                     if (lobbyFocus == LobbySoundFocus) { showLobbySound = true; KartAudio.PlayUiClick(); }
+                    else if (LobbyCopyRow && lobbyFocus == LobbyCopyFocus) CopyLobbyJoinInfo();
                     else if (lobbyFocus >= 2) LobbyActivateAdjust();
                     else if (mode == GameMode.Local)
                     {

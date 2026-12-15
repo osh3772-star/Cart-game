@@ -488,10 +488,30 @@ namespace KartUnity.Online
             return localSlot >= 0 ? 2 + 2 + (OnlinePaintRow ? 1 : 0) : 1;
         }
 
-        // Trailing focus row after the base rows: the sound modal opener (keyboard/gamepad
-        // reach for the mouse-only header icon button).
+        // Trailing focus rows after the base rows: the sound modal opener (keyboard/gamepad
+        // reach for the mouse-only header icon button), then the copy row when a join code
+        // or LAN address can be copied.
         int LobbySoundFocus => LobbyBaseFocusCount();
-        int LobbyFocusCount() => LobbyBaseFocusCount() + 1;
+        int LobbyCopyFocus => LobbyBaseFocusCount() + 1;
+        bool LobbyCopyRow => mode == GameMode.Online && (JoinCode != null || IsHost);
+        int LobbyFocusCount() => LobbyBaseFocusCount() + 1 + (LobbyCopyRow ? 1 : 0);
+
+        void CopyLobbyJoinInfo()
+        {
+            if (JoinCode != null)
+            {
+                GUIUtility.systemCopyBuffer = JoinCode;
+                KartAudio.PlayUiSelect();
+                GameTransition.Toast(GameLoc.T($"참가 코드 {JoinCode} 복사됨!", $"参加コード {JoinCode} をコピーしました！"), GameUi.Mint);
+            }
+            else if (IsHost)
+            {
+                string ip = $"{Course03PhonePad.LanAddress()}:{lanPort}";
+                GUIUtility.systemCopyBuffer = ip;
+                KartAudio.PlayUiSelect();
+                GameTransition.Toast(GameLoc.T($"LAN 주소 {ip} 복사됨!", $"LANアドレス {ip} をコピーしました！"), GameUi.Mint);
+            }
+        }
 
         int LocalSeatFocus(int seat, bool vehicle) => LocalSeatFocus(seat, vehicle ? 1 : 0);
 
@@ -809,12 +829,8 @@ namespace KartUnity.Online
                 if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(coIn.x, coIn.y - 1, 22, 22), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
                 GameUi.Text(new Rect(coIn.x + 28, coIn.y, coIn.width - 28, 20), GameLoc.T("참가 코드 (친구에게 공유)", "参加コード (友達に共有)"), 12, GameUi.Muted, true);
                 GameUi.Text(new Rect(coIn.x, coIn.y + 22, coIn.width, 40), JoinCode, 32, GameUi.Ink, true);
-                if (GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("코드 복사", "コードコピー"), GameUi.Mint, GameUi.Ink, 14, true, 14f))
-                {
-                    GUIUtility.systemCopyBuffer = JoinCode;
-                    KartAudio.PlayUiSelect();
-                    GameTransition.Toast(GameLoc.T($"참가 코드 {JoinCode} 복사됨!", $"参加コード {JoinCode} をコピーしました！"), GameUi.Mint);
-                }
+                if (GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("코드 복사", "コードコピー"), GameUi.Mint, GameUi.Ink, 14, true, 14f)) CopyLobbyJoinInfo();
+                if (lobbyFocus == LobbyCopyFocus) GameUi.Outline(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameUi.Cocoa, 2.6f, 10f);
             }
             else
             {
@@ -822,12 +838,8 @@ namespace KartUnity.Online
                 GameUi.Text(new Rect(coIn.x + 28, coIn.y, coIn.width - 28, 20), GameLoc.T("같은 와이파이 IP로 참가", "同じWi-Fi IPで参加"), 12, GameUi.Muted, true);
                 string ip = IsHost ? $"{Course03PhonePad.LanAddress()}:{lanPort}" : "LAN";
                 GameUi.Text(new Rect(coIn.x, coIn.y + 24, coIn.width, 36), ip, 24, GameUi.Ink, true);
-                if (IsHost && GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("IP 복사", "IPコピー"), GameUi.Card, GameUi.Ink, 13, true, 14f))
-                {
-                    GUIUtility.systemCopyBuffer = ip;
-                    KartAudio.PlayUiSelect();
-                    GameTransition.Toast(GameLoc.T($"LAN 주소 {ip} 복사됨!", $"LANアドレス {ip} をコピーしました！"), GameUi.Mint);
-                }
+                if (IsHost && GameUi.Button(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameLoc.T("IP 복사", "IPコピー"), GameUi.Card, GameUi.Ink, 13, true, 14f)) CopyLobbyJoinInfo();
+                if (IsHost && lobbyFocus == LobbyCopyFocus) GameUi.Outline(new Rect(coIn.x, coIn.yMax - 32, 134, 32), GameUi.Cocoa, 2.6f, 10f);
             }
 
             var qrCard = new Rect(qx, 246, qw, 218);
