@@ -995,7 +995,9 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                if (s.kart) { s.kart.frozen = clock < 0f || paused || State == Phase.Results; s.kart.raceClock = clock; }
+                // Pause blocks local (human) input only: host-simulated CPU karts keep racing, as the
+                // pause screen says an online race does not stop. The countdown freezes everyone.
+                if (s.kart) { s.kart.frozen = clock < 0f || (paused && s.kart.humanInput) || State == Phase.Results; s.kart.raceClock = clock; }
                 if (s.remote) s.remote.Show(now);
             }
             for (int i = 0; i < maxSlots; i++)
@@ -2090,7 +2092,8 @@ namespace KartUnity.Online
             KartAudio.PlayUiBack();
             // Driving input is gated behind the pause screen in every mode (the Update loop
             // keeps frozen set while paused; a local pause stops the loop, so set it here too).
-            if (on) foreach (var s in slots) if (s.kart) s.kart.frozen = true;
+            // Human karts only: an online pause must not stop host-simulated CPU karts.
+            if (on) foreach (var s in slots) if (s.kart && s.kart.humanInput) s.kart.frozen = true;
             if (!local) return;
             if (on) { pausedAt = LocalNow; Time.timeScale = 0f; AudioListener.pause = true; return; }
             double away = LocalNow - pausedAt;
