@@ -286,12 +286,15 @@ namespace KartUnity.Courses
             return hits;
         }
 
-        // Offline: a kart collects every visible pod within reach. Returns how many it touched.
-        public int Collect(float station, float lateral, float time)
+        // Offline: a kart collects visible pods within reach, at most maxPods of them.
+        // Returns how many it touched (and hid). Callers that roll one item per touched pod
+        // pass their free-slot count so a pod is never hidden without a roll.
+        public int Collect(float station, float lateral, float time, int maxPods = int.MaxValue)
         {
             int touched = 0;
             foreach (var pod in pods)
             {
+                if (touched >= maxPods) break;
                 if (time < pod.hiddenUntil) continue;
                 if (Gap(station, pod.station) < PodReach && Mathf.Abs(lateral - pod.lateral) < PodReach)
                 {

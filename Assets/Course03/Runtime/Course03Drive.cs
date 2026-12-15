@@ -550,8 +550,10 @@ namespace KartUnity.Courses
                 else if (CanTakeItem)
                 {
                     // Offline grants per pod contacted, like the online per-pod ClaimPod path:
-                    // Collect hides every touched pod, so each one must roll (Slot 1, then Reserve).
-                    int touched = items.Collect(Distance, Lateral, itemNow);
+                    // Collect hides every touched pod, so hide at most one per free slot —
+                    // a pod with no slot to roll into must stay visible, never vanish itemless.
+                    int freeSlots = (CurrentItem == Course03Item.None && !Rolling ? 1 : 0) + (ReserveItem == Course03Item.None && !ReserveRolling ? 1 : 0);
+                    int touched = items.Collect(Distance, Lateral, itemNow, freeSlots);
                     for (int i = 0; i < touched; i++) StartItemRoll(Course03Item.None);
                 }
                 int puddle = items.HitHoneyId(Distance, Lateral, itemNow);
