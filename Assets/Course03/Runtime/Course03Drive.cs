@@ -296,6 +296,7 @@ namespace KartUnity.Courses
             if (PhoneDriving)
             {
                 phone.TryGetInput(slot, out fromPhone);
+                fromPhone.reset = false;   // phone reset is an edge (ConsumeResetTap below), not a level: its held level lingers through the Timeout window and would re-enter the respawn every frame, refreshing the stall
                 input = KartSlotInput.Merge(input, fromPhone);
                 input.drift |= phone.ConsumeDriftTap(slot);
                 input.reset |= phone.ConsumeResetTap(slot);
