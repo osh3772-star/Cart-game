@@ -232,11 +232,31 @@ Shader "KartUnity/Gouache"
                     }
                     if(_Course==7)
                     {
-                        // Lights reflected along silvery strips of polished tarmac.
+                        // Lantern light pools on the tarmac under the strings that
+                        // actually cross the road (start gantry plus stations
+                        // 42/166/330/450 of the 476.65 m lap) and along the
+                        // deck-edge lantern rows, instead of a uniform bulb
+                        // carpet. Streaks stretched along the station axis break
+                        // the pool up; the fresnel term keeps the sheen view-led.
+                        float wrap=min(lane.x,476.65-lane.x);
+                        float dc=min(min(wrap,abs(lane.x-42.)),min(abs(lane.x-166.),min(abs(lane.x-330.),abs(lane.x-450.))));
+                        float crossPool=exp(-dc*dc*.045);
+                        float deckN=smoothstep(50.,58.,lane.x)*(1.-smoothstep(136.,145.,lane.x));
+                        float deckS=smoothstep(355.,363.,lane.x)*(1.-smoothstep(441.,450.,lane.x));
+                        float lampN=pow(.5+.5*cos((lane.x-97.8)*.69813),3.);
+                        float lampS=pow(.5+.5*cos((lane.x-402.7)*.69813),3.);
+                        float deckEdge=smoothstep(1.2,6.1,abs(lane.y));
+                        float deckPool=deckEdge*max(lampN*deckN,lampS*deckS);
+                        float flicker=.94+.06*sin(TourSeconds()*3.2+lane.x*.7);
+                        float pool=clamp(crossPool+deckPool,0.,1.)*flicker;
+                        float streak=.55+.45*wash(lane*float2(.32,2.3));
+                        half3 honey=half3(1.,.543,.184);
                         float bulb=pow(.5+.5*cos(lane.y*1.88),4);
                         float seq=.5+.5*cos(lane.x*.43+TourSeconds()*1.4);
                         col*=half3(.78,.81,.89);
-                        col+=lerp(half3(.58,.12,.055),half3(.64,.30,.075),seq)*bulb*(.30+.72*viewBlue)*(.58+dry);
+                        col+=honey*pool*(.30+.34*streak)*(.45+.55*dry);
+                        col+=honey*pool*viewBlue*.38*streak;
+                        col+=lerp(half3(.58,.12,.055),half3(.64,.30,.075),seq)*bulb*(.10+.90*pool)*(.30+.72*viewBlue)*(.58+dry)*.8;
                         col+=half3(.051,.017,.133)*dry;
                     }
                     if(_Course==8)

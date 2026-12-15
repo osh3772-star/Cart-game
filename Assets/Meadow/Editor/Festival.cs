@@ -91,6 +91,36 @@ namespace KartUnity.Meadow
                 foreach(V p in new[]{a,b}) m.Rod(p,p+up*7.6f,.149f,.12f,edgeWood);
                 StringLights(m,a+up*7.5f,b+up*7.5f,12,1.06f);
             }
+            LanternLights();
+        }
+
+        // The custom road shader cannot receive dynamic lights, so the road
+        // pooling is baked into Gouache; these warm points let the kart's
+        // standard materials still pick up the same lantern spill overhead.
+        void LanternLights()
+        {
+            foreach(float s in new[]{0f,42f,166f,330f,450f})
+            {
+                var go=Child("Lantern light "+s);
+                go.transform.SetPositionAndRotation(At(s,0,s==0?4.6f:5.6f),Quaternion.identity);
+                var lamp=go.AddComponent<Light>();
+                lamp.type=LightType.Point;
+                lamp.color=new Color(1f,.62f,.3f);
+                lamp.intensity=s==0?1.1f:1.3f;
+                lamp.range=18f;
+                lamp.shadows=LightShadows.None;
+            }
+            foreach(float s in new[]{97.8f,402.7f})
+            {
+                var go=Child("Deck lantern light "+s);
+                go.transform.SetPositionAndRotation(At(s,0,2.4f),Quaternion.identity);
+                var lamp=go.AddComponent<Light>();
+                lamp.type=LightType.Point;
+                lamp.color=new Color(1f,.66f,.34f);
+                lamp.intensity=.9f;
+                lamp.range=15f;
+                lamp.shadows=LightShadows.None;
+            }
         }
 
         void Fairground()
