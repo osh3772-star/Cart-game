@@ -64,6 +64,7 @@ namespace KartUnity.Online
             public bool hasState; public KartNetState last;
             public bool finished; public float finishTime;
             public int validatedLaps; public bool sawFinalCheckpoint; // host: lap claims checked against the final checkpoint
+            public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
@@ -671,6 +672,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false;
+                s.progressCredit = 25f; s.progressCreditAt = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
                 if (i == localSlot || s.local) s.kart = SpawnDrive(i, true);
@@ -1115,6 +1117,7 @@ namespace KartUnity.Online
                 // are clamped (position still syncs) but the sighting is kept, so an honest claim
                 // whose crossing packets were dropped validates on the next claim packet.
                 float len = course ? course.Length : 0f;
+                bool stepOk = ProgressCreditOk(slot, s, len);
                 bool lapValidated = false;
                 if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint && len > 0f && slot.hasState
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
@@ -1122,7 +1125,7 @@ namespace KartUnity.Online
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
                     && slot.last.laps == slot.validatedLaps
                     && (slot.last.distance > .85f * len || slot.last.distance < .15f * len)
-                    && ProgressStepPlausible(slot.last, s, len))
+                    && stepOk)
                 { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; lapValidated = true; }
                 if (!lapValidated && s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
                 if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState
@@ -1130,7 +1133,7 @@ namespace KartUnity.Online
                     && s.distance > .85f * len && s.laps == slot.validatedLaps
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
                     && slot.last.laps == slot.validatedLaps
-                    && ProgressStepPlausible(slot.last, s, len))
+                    && stepOk)
                     slot.sawFinalCheckpoint = true;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.remote) slot.remote.Push(s);
@@ -1150,15 +1153,25 @@ namespace KartUnity.Online
         static float StateProgress(KartNetState s, float len) => s.Has(KartNetState.LapStarted)
             ? s.laps * len + s.distance - (s.Has(KartNetState.BehindStart) ? len : 0f) : s.distance - len;
 
-        // Host-side plausibility of one state step: forward progress bounded by a generous
-        // top speed (real karts stay far below it) plus slack for dropped packets and sender
-        // clock jitter; backward steps (reversing, respawn) allowed only a small tolerance.
-        static bool ProgressStepPlausible(KartNetState prev, KartNetState cur, float len)
+        // Cumulative-progress token bucket, spent on EVERY accepted step from this slot:
+        // credit refills at 60 m/s of claimed time (claimed times cannot run ahead of the
+        // host clock beyond the 1 s window dropped above) and each step spends its forward
+        // delta whether it passes or not. A dense stream of forged packets claiming
+        // dt~=0.01 therefore cannot accumulate a lap within the per-packet allowance:
+        // a 25 m step spends credit that refills at only ~0.6 m per packet. Backward steps
+        // (reversing, respawn) refund up to the same cap, with only a small tolerance.
+        bool ProgressCreditOk(Slot slot, KartNetState cur, float len)
         {
-            double dt = cur.time - prev.time;
+            if (!slot.hasState) { slot.progressCredit = 25f; slot.progressCreditAt = cur.time; return true; }
+            double dt = cur.time - slot.last.time;
             if (dt <= 0) return false;
-            float delta = StateProgress(cur, len) - StateProgress(prev, len);
-            return delta >= -10f && delta <= 60f * (float)dt + 25f;
+            if (slot.progressCreditAt < 0 || cur.time < slot.progressCreditAt) slot.progressCredit = 25f;
+            else slot.progressCredit = Mathf.Min(50f, slot.progressCredit + 60f * (float)(cur.time - slot.progressCreditAt));
+            slot.progressCreditAt = cur.time;
+            float delta = StateProgress(cur, len) - StateProgress(slot.last, len);
+            bool ok = delta >= -10f && delta <= slot.progressCredit;
+            slot.progressCredit = Mathf.Clamp(slot.progressCredit - delta, -10000f, 50f);
+            return ok;
         }
 
         void HostStandings(double now)
