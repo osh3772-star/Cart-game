@@ -48,7 +48,10 @@ namespace KartUnity.Courses
         static bool ReadState(out State state)
         {
             state = default;
-            if (unavailable || !Application.isFocused || !Application.isPlaying || Application.isBatchMode) return false;
+            if (unavailable || !Application.isPlaying || Application.isBatchMode) return false;
+            // While unfocused no state is read, so a button pressed then would look fresh on
+            // focus return. Re-prime the held-at-connect latches so it reads as already held.
+            if (!Application.isFocused) { if (id != 0) pendingPrime = true; return false; }
             try
             {
                 if (id != 0)
