@@ -64,6 +64,8 @@ namespace KartUnity.Online
             public bool hasState; public KartNetState last;
             public bool finished; public float finishTime;
             public int validatedLaps; public bool sawFinalCheckpoint; // host: lap claims checked against the final checkpoint
+            public int sawFinalAtSurplus = -1;       // host: raw laps ahead of validatedLaps when the final checkpoint was sighted
+            public bool finishCredited;              // host: finish claim credited at validatedLaps == laps-1 (dropped-crossing surplus carried in)
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
@@ -672,6 +674,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false;
+                s.sawFinalAtSurplus = -1; s.finishCredited = false;
                 s.progressCredit = 25f; s.progressCreditAt = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
@@ -1115,27 +1118,52 @@ namespace KartUnity.Online
                 // state (near the line, moving at a plausible speed), so a two-packet forgery that
                 // just asserts checkpoint=12 then laps+1 from mid-lap is clamped. Unverified claims
                 // are clamped (position still syncs) but the sighting is kept, so an honest claim
-                // whose crossing packets were dropped validates on the next claim packet.
+                // whose crossing packets were dropped validates on the next claim packet. Credit is
+                // spent in the clamped space the host stores: a claim ahead of the validated count
+                // clamps to it, keeping a surplus lap continuous packet to packet (crediting the raw
+                // claim made every later packet look a full lap ahead, starved the bucket, and left
+                // the claim unverifiable forever). A crossing-shaped packet (previous state near the
+                // line, this one just past it) is credited against validated+1 so the wrap is the
+                // small forward step it really is. One sighting + crossing credits exactly one lap,
+                // however far ahead the claim runs.
                 float len = course ? course.Length : 0f;
-                bool stepOk = ProgressCreditOk(slot, s, len);
-                bool lapValidated = false;
-                if (s.laps == slot.validatedLaps + 1 && slot.sawFinalCheckpoint && len > 0f && slot.hasState
+                int rawLaps = s.laps;
+                var eff = s;
+                int effLaps = Mathf.Min(rawLaps, slot.validatedLaps);
+                if (len > 0f && slot.hasState && rawLaps > slot.validatedLaps
+                    && slot.last.laps == slot.validatedLaps
+                    && slot.last.distance > .85f * len && s.distance < .15f * len)
+                    effLaps = slot.validatedLaps + 1;
+                eff.laps = (byte)effLaps;
+                bool stepOk = ProgressCreditOk(slot, eff, len);
+                if (rawLaps > slot.validatedLaps && slot.sawFinalCheckpoint && len > 0f && slot.hasState
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
                     && s.distance >= 0f && s.distance < .15f * len
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
                     && slot.last.laps == slot.validatedLaps
                     && (slot.last.distance > .85f * len || slot.last.distance < .15f * len)
                     && stepOk)
-                { slot.validatedLaps = s.laps; slot.sawFinalCheckpoint = false; lapValidated = true; }
-                if (!lapValidated && s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
+                {
+                    int surplusAtSighting = slot.sawFinalAtSurplus;
+                    slot.validatedLaps++;
+                    slot.sawFinalCheckpoint = false; slot.sawFinalAtSurplus = -1;
+                    // A surplus of exactly one carried in from a dropped crossing was driven lap
+                    // after lap in clamped space and sighted again at that surplus here, so a
+                    // finish claim at this crossing is credited too; without it a client whose
+                    // final-checkpoint packets were dropped could never be shown finished.
+                    if (laps > 0 && slot.validatedLaps >= laps - 1 && rawLaps >= laps && surplusAtSighting == 1)
+                        slot.finishCredited = true;
+                }
+                if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
                 if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
                     && s.distance > .85f * len && s.laps == slot.validatedLaps
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
                     && slot.last.laps == slot.validatedLaps
                     && stepOk)
-                    slot.sawFinalCheckpoint = true;
+                { slot.sawFinalCheckpoint = true; slot.sawFinalAtSurplus = rawLaps - slot.validatedLaps; }
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
+                if (slot.finishCredited && slot.crossAt < 0) slot.crossAt = s.time;
                 if (slot.remote) slot.remote.Push(s);
                 ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, s), NetworkDelivery.UnreliableSequenced, sender);
             }
@@ -1179,7 +1207,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                if (!s.Active || s.finished || !s.hasState || s.last.laps < laps) continue;
+                if (!s.Active || s.finished || !s.hasState || (s.last.laps < laps && !s.finishCredited)) continue;
                 s.finished = true; s.finishTime = (float)((s.crossAt >= 0 ? s.crossAt : s.last.time) - startHostTime);
                 if (firstFinish < 0) firstFinish = now;
             }
