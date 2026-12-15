@@ -296,6 +296,7 @@ namespace KartUnity.Courses
                 phone.TryGetInput(slot, out fromPhone);
                 input = KartSlotInput.Merge(input, fromPhone);
                 input.drift |= phone.ConsumeDriftTap(slot);
+                input.reset |= phone.ConsumeResetTap(slot);
                 phonePresses = phone.ConsumeItemPresses(slot);
             }
             if (steerAssist && humanInput && autopilot != null) input.steer = autopilot(this).steer;

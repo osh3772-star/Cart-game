@@ -59,6 +59,8 @@ namespace KartUnity.Courses
             public int itemPresses;
             public bool driftTap;
             public bool itemHeld;
+            public int resetPresses;
+            public bool resetHeld;
             // Jump-trick gestures: the phone's shake id with its peak (G) and start direction, and its swipe-up count.
             public int shakeId, shakeTaken, flicks, flicksPending;
             public bool flicksSeen;
@@ -213,10 +215,12 @@ namespace KartUnity.Courses
                 var s = slots[slot];
                 bool live = s.taken && Seconds(s.lastSeenTicks) < Timeout;
                 input = live ? s.input : default;
+                if (live && s.resetPresses > 0) input.reset = true;
                 driftEdge = live && s.driftTap;
                 itemEdge = live && s.itemPresses > 0;
                 s.driftTap = false;
                 s.itemPresses = 0;
+                s.resetPresses = 0;
                 return live;
             }
         }
@@ -224,6 +228,12 @@ namespace KartUnity.Courses
         public bool ConsumeDriftTap(int slot)
         {
             lock (gate) { bool tap = slots[slot].driftTap; slots[slot].driftTap = false; return tap; }
+        }
+
+        // Reset taps since the last call (a sub-frame tap is latched on its rising edge, like item presses).
+        public bool ConsumeResetTap(int slot)
+        {
+            lock (gate) { bool tap = slots[slot].resetPresses > 0; slots[slot].resetPresses = 0; return tap; }
         }
 
         // Item presses since the last call (taps shorter than a frame are not lost).
@@ -556,7 +566,8 @@ namespace KartUnity.Courses
                 {
                     s.input = default;
                     s.itemHeld = s.driftTap = s.flicksSeen = false;
-                    s.itemPresses = s.flicksPending = 0;
+                    s.resetHeld = false;
+                    s.itemPresses = s.flicksPending = s.resetPresses = 0;
                     s.shakeTaken = s.shakeId;
                     s.shakePeak = 0;
                     s.pulse = null;
@@ -580,7 +591,13 @@ namespace KartUnity.Courses
                     input.drift = held;
                 }
                 if (f.TryGetValue("lookback", out v) || f.TryGetValue("lookBack", out v) || f.TryGetValue("look_back", out v)) input.lookback = Num(v) > .5f;
-                if (f.TryGetValue("reset", out v)) input.reset = Num(v) > .5f;
+                if (f.TryGetValue("reset", out v))
+                {
+                    bool heldReset = Num(v) > .5f;
+                    if (heldReset && !s.resetHeld) s.resetPresses++;
+                    s.resetHeld = heldReset;
+                    input.reset = heldReset;
+                }
                 if (f.TryGetValue("shk", out v))
                 {
                     int id = Mathf.RoundToInt(Num(v));
