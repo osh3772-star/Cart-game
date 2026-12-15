@@ -14,7 +14,7 @@ const Pad = (() => {
       tilt: '틸트 켜기', invert: '조향 반전', fullscreen: '전체화면', windowed: '창 모드', wheelHint: '드래그로 조향', wheel: '핸들',
       drift: '드리프트', lookback: '뒤 보기', center: '중앙 리셋', item: '아이템', rolling: '뽑는 중…', brake: '브레이크', accel: '가속',
       turn: '휴대폰을 가로로 돌려 주세요<br>핸들처럼 기울이면 조향됩니다', switchTo: '日本語',
-      lobby: '대기방', seat: 'P{0} · {1}', noSeat: '자리를 기다리는 중', noSeatNote: '지금 레이스가 끝나면 다음 판부터 들어갑니다',
+      lobby: '대기방', seat: 'P{0} · {1}', noSeat: '자리를 기다리는 중', noSeatNote: '자리가 비면 다음 판부터 앉을 수 있어요. 폰 2대째부터는 방장 PC에서만 운전석이 생겨요',
       fullTitle: '자리가 가득 찼습니다', fullBody: '네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.', retry: '다시 시도',
       hint: '누르면 모두의 화면에서 캐릭터가 움직이고, PC 스피커로 목소리가 나와요',
       soon: '레이스가 시작되면 컨트롤러로 바뀝니다',
@@ -26,7 +26,7 @@ const Pad = (() => {
       tilt: '傾きをオン', invert: 'ハンドル反転', fullscreen: '全画面', windowed: 'ウィンドウ', wheelHint: 'ドラッグで操作', wheel: 'ハンドル',
       drift: 'ドリフト', lookback: 'うしろを見る', center: '中央リセット', item: 'アイテム', rolling: '抽選中…', brake: 'ブレーキ', accel: 'アクセル',
       turn: 'スマホを横向きにしてください<br>ハンドルのように傾けると曲がります', switchTo: '한국어',
-      lobby: 'ロビー', seat: 'P{0} · {1}', noSeat: '空き席を待っています', noSeatNote: 'いまのレースが終わると次から参加します',
+      lobby: 'ロビー', seat: 'P{0} · {1}', noSeat: '空き席を待っています', noSeatNote: '空席ができれば次のレースから座れます。2台目以降のスマホはホストPCでのみ運転席が割り当てられます',
       fullTitle: '席が満席です', fullBody: 'コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。', retry: '再試行',
       hint: '押すとみんなの画面でキャラクターが動き、PCのスピーカーから声が出ます',
       soon: 'レースが始まるとコントローラーに切り替わります',
@@ -138,7 +138,7 @@ const Pad = (() => {
   function render() {
     const T = TEXT[lang];
     panel.querySelector('.lb-title').textContent = t('lobby');
-    panel.querySelector('.lb-note').textContent = driver >= 0 ? t('hint') + ' · ' + t('soon') : t('soon');
+    panel.querySelector('.lb-note').textContent = driver >= 0 ? t('hint') + ' · ' + t('soon') : t('noSeatNote');
     const has = driver != null && driver >= 0;
     grid.hidden = !has; wait.hidden = has;
     panel.querySelector('.lb-seat').textContent = has ? t('seat', seat, T.names[driver] || '') : '';

@@ -75,6 +75,7 @@ namespace KartUnity.Online
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public double rocketActiveUntil = -1;    // host: expiry of the host-validated remote Rocket activation window (see ReceiveState)
             public bool local;                       // local multiplayer: another person on this PC
+            public int seatPhone;                    // online host only: phone P(seatPhone) on this PC drives this seat (0 = none); the host simulates the kart and relays its states like a CPU slot
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
             public bool phoneSeen; public double phoneLost = -1;
             public bool Active => owner != NoOwner || cpu;
@@ -732,6 +733,7 @@ namespace KartUnity.Online
             int slot = Array.FindIndex(slots, s => !s.Active || (s.cpu && s.owner == NoOwner));
             if (slot < 0) { waiting[sender] = name; SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(-2)); return freshWaiting; }
             slots[slot].owner = sender; slots[slot].cpu = false; slots[slot].name = name;
+            slots[slot].seatPhone = 0; slots[slot].local = false; slots[slot].keys = KeyScheme.All;   // a reassigned seat (released phone seat / CPU takeover) starts clean for its new remote owner
             (slots[slot].driver, slots[slot].vehicle, slots[slot].paint) = choices[sender];
             SendTo("w", sender, (ref FastBufferWriter w) => w.WriteValueSafe(slot));
             byte curReady = readyMask;
@@ -903,7 +905,7 @@ namespace KartUnity.Online
             DestroyPodium();
             ClearKarts();
             items.ClearHazards();   // balloons only fly during a race; none may wait in the lobby
-            for (int i = 0; i < maxSlots; i++) if (slots[i].owner == NoOwner) { slots[i].cpu = false; slots[i].name = ""; }
+            for (int i = 0; i < maxSlots; i++) if (slots[i].owner == NoOwner) { slots[i].cpu = false; slots[i].name = ""; slots[i].seatPhone = 0; slots[i].local = false; }
             if (mode == GameMode.Local) for (int i = 1; i < maxSlots; i++) if (slots[i].local) { slots[i] = new Slot(); }
             LobbyReset();
             State = Phase.Lobby;
@@ -1066,7 +1068,7 @@ namespace KartUnity.Online
                     k.raceLaps = laps;
                 }
             }
-            if (mode == GameMode.Local) WatchPhones(now);
+            if (mode == GameMode.Local || (IsHost && mode == GameMode.Online && slots.Any(s => s.seatPhone > 0))) WatchPhones(now);   // online host: CPU takeover/restore for its phone-driven seats, same as Local
 
             if (LocalNow - lastSend >= SendInterval)
             {
@@ -1987,6 +1989,15 @@ namespace KartUnity.Online
                 drive.steerAssist = Flag("-kart-phone-steer-assist");
                 if (drive.steerAssist) drive.autopilot = Autopilot(slot, 17f);
             }
+            else if (human && s.local && s.seatPhone > 0)
+            {
+                // Online host: this PC's phone P(seatPhone) drives the seat and the host relays
+                // its states like a CPU slot's. Phone-only input, no split-screen view or HUD.
+                drive.slot = s.seatPhone;
+                drive.keys = KeyScheme.None;
+                drive.showHud = false;
+                drive.chaseCamera = null;
+            }
             drive.sparkMaterial = human ? sparkMaterial : null;
             float[] cpuPace = { 16.0f, 18.2f, 20.6f };
             float pace = bot ? 17f : (mode == GameMode.Solo || mode == GameMode.Local ? cpuPace[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : 18.5f);
@@ -2280,12 +2291,15 @@ namespace KartUnity.Online
             {
                 var s = slots[i]; var k = s.kart;
                 if (!k) continue;
+                bool phoneHere = PhoneOn(s.seatPhone > 0 ? s.seatPhone - 1 : i);   // an online host phone seat's race index need not equal its phone number
                 // A phone that joins mid-race to a seat the CPU started on (no phone in the
                 // lobby, so ClaimLocalSlots left it a fresh Slot with keys=All and SpawnDrive
                 // gave it phone=null) takes that seat over — it must not sit connected-but-dead.
+                // Local only: online, a phone with no claimed seat gets no kart (the lobby/phone
+                // screens say so), and split-screen layout must never run in an online race.
                 if (s.keys != KeyScheme.None)
                 {
-                    if (i > 0 && s.cpu && !s.local && !k.humanInput && (State == Phase.Racing || State == Phase.Countdown) && PhoneOn(i))
+                    if (mode == GameMode.Local && i > 0 && s.cpu && !s.local && !k.humanInput && (State == Phase.Racing || State == Phase.Countdown) && phoneHere)
                     {
                         k.humanInput = true; k.phone = phone; k.slot = i + 1; k.keys = KeyScheme.None;
                         k.autopilot = k.steerAssist ? Autopilot(i, 17f) : null;
@@ -2302,7 +2316,7 @@ namespace KartUnity.Online
                 if (!k.humanInput)
                 {
                     // A phone that reconnects after a takeover gives its kart back to the person.
-                    if (!PhoneOn(i)) continue;
+                    if (!phoneHere) continue;
                     k.humanInput = true;
                     k.autopilot = k.steerAssist ? Autopilot(i, 17f) : null;   // steerAssist is inert while humanInput is false, so it survived the takeover
                     s.cpu = false; s.local = true; s.owner = Net.LocalClientId; s.phoneSeen = true; s.phoneLost = -1;
@@ -2311,7 +2325,7 @@ namespace KartUnity.Online
                     Debug.Log($"[Local] P{i + 1} phone reconnected: human control restored");
                     continue;
                 }
-                if (PhoneOn(i)) { s.phoneSeen = true; s.phoneLost = -1; continue; }
+                if (phoneHere) { s.phoneSeen = true; s.phoneLost = -1; continue; }
                 if (!s.phoneSeen) continue;
                 if (s.phoneLost < 0) { s.phoneLost = now; continue; }
                 if (now - s.phoneLost < 0.5) continue;
