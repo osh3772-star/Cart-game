@@ -563,9 +563,12 @@ namespace KartUnity.Courses
             if (items && !Airborne)
             {
                 if (items.net != null) { foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
-                else if (items.Collect(Distance, Lateral, itemNow) > 0 && CanTakeItem)
+                else if (CanTakeItem)
                 {
-                    StartItemRoll(Course03Item.None);
+                    // Offline grants per pod contacted, like the online per-pod ClaimPod path:
+                    // Collect hides every touched pod, so each one must roll (Slot 1, then Reserve).
+                    int touched = items.Collect(Distance, Lateral, itemNow);
+                    for (int i = 0; i < touched; i++) StartItemRoll(Course03Item.None);
                 }
                 int puddle = items.HitHoneyId(Distance, Lateral, itemNow);
                 if (puddle >= 0)
