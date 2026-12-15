@@ -43,6 +43,7 @@ namespace KartUnity.Courses
         static int id;
         static float scanAt;
         static bool back;
+        static bool driftLatch, itemLatch, lookLatch, gasLatch, brakeLatch;   // "held at (re)connect" suppression latches
         static bool pendingPrime;
         static bool ReadState(out State state)
         {
@@ -54,7 +55,7 @@ namespace KartUnity.Courses
                 {
                     if (XInputGetState((uint)(id - 1), out state) == 0) return true;
                     id = 0;
-                    back = false;
+                    back = driftLatch = itemLatch = lookLatch = gasLatch = brakeLatch = false;
                 }
                 if (Time.realtimeSinceStartup < scanAt) return false;
                 scanAt = Time.realtimeSinceStartup + .75f;
@@ -77,15 +78,26 @@ namespace KartUnity.Courses
 #if ENABLE_LEGACY_INPUT_MANAGER && (UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN)
             if (!ReadState(out var s)) return false;
             bool Button(int bits) => (s.buttons & bits) != 0;
-            bool reset = Button(0x20);
-            if (pendingPrime) { back = reset; pendingPrime = false; }
-            float gas = Button(0x1000) ? 1 : Trigger(s.right / 255f);
-            float brake = Button(0x6000) ? 1 : Trigger(s.left / 255f);
+            bool reset = Button(0x20), driftBtn = Button(0x200), itemBtn = Button(0x100),
+                 lookBtn = Button(0x8000), gasBtn = Button(0x1000), brakeBtn = Button(0x6000);
+            if (pendingPrime)
+            {
+                back = reset; driftLatch = driftBtn; itemLatch = itemBtn;
+                lookLatch = lookBtn; gasLatch = gasBtn; brakeLatch = brakeBtn; pendingPrime = false;
+            }
+            // A button held through (re)connect reads false until its first release: the latch
+            // is primed on the connect frame and clears on release, while normal presses pass
+            // through as levels (drift/item are held-state inputs, not edges).
+            bool drift = driftBtn && !driftLatch; if (!driftBtn) driftLatch = false;
+            bool item = itemBtn && !itemLatch; if (!itemBtn) itemLatch = false;
+            bool lookback = lookBtn && !lookLatch; if (!lookBtn) lookLatch = false;
+            float gas = gasBtn ? (gasLatch ? 0f : 1f) : Trigger(s.right / 255f); if (!gasBtn) gasLatch = false;
+            float brake = brakeBtn ? (brakeLatch ? 0f : 1f) : Trigger(s.left / 255f); if (!brakeBtn) brakeLatch = false;
             int arrows = (Button(8) ? 1 : 0) - (Button(4) ? 1 : 0);
             sample = new KartSlotInput {
                 steer = arrows != 0 ? arrows : Steering(new Vector2(s.x, s.y) / 32768f),
-                digitalSteer = arrows != 0, drift = Button(0x200), item = Button(0x100),
-                lookback = Button(0x8000), reset = reset && !back, gamepad = id
+                digitalSteer = arrows != 0, drift = drift, item = item,
+                lookback = lookback, reset = reset && !back, gamepad = id
             };
             sample.Pedals(gas, brake);
             back = reset;
