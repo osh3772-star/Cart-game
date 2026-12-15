@@ -2288,6 +2288,7 @@ namespace KartUnity.Game
                 { GameLoc.T("드리프트 · 점프", "ドリフト · ジャンプ"), "Space · Shift", "RB", GameLoc.T("드리프트 버튼", "ドリフトボタン") },
                 { GameLoc.T("아이템 (2슬롯)", "アイテム (2スロット)"), "E · Ctrl", "LB", GameLoc.T("아이템 버튼", "アイテムボタン") },
                 { GameLoc.T("뒤 보기", "後方確認"), "C · Q", "Y", GameLoc.T("뒤 보기 버튼", "後方確認ボタン") },
+                { GameLoc.T("복귀 (리스폰)", "復帰（リスポーン）"), "R · P2 Backspace", "Select (Back)", GameLoc.T("중앙 리셋 버튼", "中央リセットボタン") },
                 { GameLoc.T("일시정지 · 메뉴", "ポーズ · メニュー"), "Esc", "Start", "—" },
                 { GameLoc.T("도감 · 조작법 · 사운드 열기", "図鑑・操作方法・サウンドを開く"), "F1 · F2 · F3", "Back · Start · L3", "—" },
             };

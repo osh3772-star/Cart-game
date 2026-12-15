@@ -684,8 +684,8 @@ namespace KartUnity.Courses
         void DrawAssistance(float w, float h, bool open)
         {
             string help = GameLoc.T(
-                "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기",
-                "W / S   アクセル / ブレーキ\nA / D   ステアリング\nSpace, Shift   ドリフト · 空中アクション\nE, Ctrl   アイテム (最大2スロット)\nC, Q   後方確認\nEsc   ポーズ       F1   操作方法を閉じる\nパッド  A アクセル · B ブレーキ · RB ドリフト\n        LB アイテム · Y 後方確認");
+                "W / S   가속 / 브레이크\nA / D   조향\nSpace, Shift   드리프트 · 공중 액션\nE, Ctrl   아이템 (최대 2슬롯)\nC, Q   뒤 보기\nR   복귀 (리스폰)\nEsc   일시정지       F1   조작법 접기\n패드  A 가속 · B 브레이크 · RB 드리프트\n        LB 아이템 · Y 뒤 보기 · Back 복귀",
+                "W / S   アクセル / ブレーキ\nA / D   ステアリング\nSpace, Shift   ドリフト · 空中アクション\nE, Ctrl   アイテム (最大2スロット)\nC, Q   後方確認\nR   復帰（リスポーン）\nEsc   ポーズ       F1   操作方法を閉じる\nパッド  A アクセル · B ブレーキ · RB ドリフト\n        LB アイテム · Y 後方確認 · Back 復帰");
             if (compactHud)
             {
                 string text = PhoneDriving ? GameLoc.T($"휴대폰 P{slot}", $"スマホ P{slot}") : keys == KeyScheme.ArrowKeys ? GameLoc.T("방향키 · Shift", "矢印キー · Shift") : keys == KeyScheme.LeftKeys ? "WASD · Space" : GameLoc.T($"P{slot} 휴대폰 대기", $"P{slot} スマホ待機");
