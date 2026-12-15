@@ -299,8 +299,7 @@ namespace KartUnity.Online
             offsetSamples.Clear();
             clockOffset = lastPing = 0;
             LobbyReset();
-            editingCode = true;
-            selectCode = codeInput.Length > 0;
+            showRoomList = false;
             ClearKarts();
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
             localSlot = -1; JoinCode = null; State = Phase.Menu;
@@ -1318,7 +1317,7 @@ namespace KartUnity.Online
         }
 
         // ------------------------------------------------------------------ screens: online menu, lobby, pause, results
-        string codeInput = "", ipInput = "";
+        string ipInput = "";
         bool newRecord;
         GUIStyle field;
         const float UiW = 1280f, UiH = 720f;
@@ -1402,6 +1401,7 @@ namespace KartUnity.Online
             if (mode == GameMode.Local && State == Phase.Lobby) DrawLocalLobby();
             else if (State == Phase.Results) DrawResults();
             else if (State == Phase.Lobby) DrawLobby();
+            else if (showRoomList && State == Phase.Menu) DrawRoomListScreen();
             else DrawOnlineMenu();
         }
 
@@ -1436,8 +1436,6 @@ namespace KartUnity.Online
 
         string KartLabel(Slot s) => $"{KartRoster.DriverNames[Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1)]} · {KartRoster.VehicleNames[Mathf.Clamp(s.vehicle, 0, KartRoster.VehicleNames.Length - 1)]}";
 
-        // Keep the room code independent of the name/IP text editor and the OS IME.
-        bool editingCode = true, selectCode;
         const int CodeLength = 6;
 
         static string CleanRoomCode(string raw)
@@ -1451,82 +1449,6 @@ namespace KartUnity.Online
                 if (result.Length > CodeLength) return "";
             }
             return result.ToString();
-        }
-
-        void PasteRoomCode()
-        {
-            string[] parts = (GUIUtility.systemCopyBuffer ?? "").Trim().Split('/');
-            string value = CleanRoomCode(parts[0]);
-            if (value.Length == CodeLength) { codeInput = value; Status = ""; }
-            else Status = GameLoc.T("참가 코드 6자리를 복사한 뒤 붙여넣어 주세요.", "参加コード6桁をコピーしてから貼り付けてください。");
-            editingCode = true;
-            selectCode = false;
-            GUIUtility.keyboardControl = 0;
-        }
-
-        void SubmitRoomCode()
-        {
-            if (State != Phase.Menu) return;
-            editingCode = true;
-            GUIUtility.keyboardControl = 0;
-            if (codeInput.Length != CodeLength)
-            {
-                Status = GameLoc.T("참가 코드 6자리를 입력해 주세요. (영문 또는 숫자)", "参加コード6桁を入力してください。（英数字）");
-                return;
-            }
-            selectCode = true;
-            KartAudio.PlayUiStart();
-            JoinOnline(codeInput);
-        }
-
-        void DrawJoinCode(Rect row, bool idle)
-        {
-            Rect box = new Rect(row.x, row.y, row.width - 280, row.height);
-            Event e = Event.current;
-            if (idle && e.type == EventType.MouseDown)
-            {
-                editingCode = box.Contains(e.mousePosition);
-                if (editingCode)
-                {
-                    GUIUtility.keyboardControl = 0;
-                    selectCode = codeInput.Length == CodeLength;
-                    e.Use();
-                }
-            }
-            if (idle && editingCode && e.type == EventType.KeyDown)
-            {
-                KeyCode k = e.keyCode;
-                if (e.control || e.command)
-                {
-                    if (k == KeyCode.V) PasteRoomCode();
-                    if (k == KeyCode.A) selectCode = true;
-                }
-                else if (k == KeyCode.Return || k == KeyCode.KeypadEnter) SubmitRoomCode();
-                else if (k == KeyCode.Backspace || k == KeyCode.Delete || k == KeyCode.Escape)
-                {
-                    codeInput = selectCode || k != KeyCode.Backspace || codeInput.Length == 0 ? "" : codeInput.Substring(0, codeInput.Length - 1);
-                    selectCode = false;
-                    Status = "";
-                }
-                else if (k >= KeyCode.A && k <= KeyCode.Z || k >= KeyCode.Alpha0 && k <= KeyCode.Alpha9 || k >= KeyCode.Keypad0 && k <= KeyCode.Keypad9)
-                {
-                    int digit = (int)k;
-                    if (k >= KeyCode.Keypad0) digit = '0' + (int)k - (int)KeyCode.Keypad0;
-                    if (selectCode) codeInput = "";
-                    selectCode = false;
-                    if (codeInput.Length < CodeLength) codeInput += char.ToUpperInvariant((char)digit);
-                    Status = "";
-                }
-                e.Use();
-            }
-            bool active = editingCode && idle;
-            GameUi.Fill(box, active ? GameUi.Mint : GameUi.Muted, 10);
-            GameUi.Fill(new Rect(box.x + 2, box.y + 2, box.width - 4, box.height - 4), active && selectCode ? GameUi.Mint : GameUi.Card, 9);
-            bool empty = codeInput.Length == 0;
-            string caret = active && !selectCode && Time.unscaledTime % 1f < .55f ? "|" : "";
-            GameUi.Text(box, empty ? GameLoc.T("참가 코드 6자리", "参加コード6桁") : codeInput + caret, empty ? 16 : 24, empty ? GameUi.Muted : GameUi.Ink, true, TextAnchor.MiddleCenter);
-            if (GameUi.Button(new Rect(box.xMax + 8, row.y, 106, row.height), GameLoc.T("붙여넣기", "貼り付け"), GameUi.Card, GameUi.Ink, 16)) PasteRoomCode();
-            if (GameUi.Button(new Rect(row.xMax - 158, row.y, 158, row.height), GameLoc.T("코드로 참가", "コードで参加"), GameUi.Ink, Color.white, 17)) SubmitRoomCode();
         }
 
         float resultsShownAt = -99f;
@@ -1586,10 +1508,10 @@ namespace KartUnity.Online
             GameUi.Fill(netCard, GameUi.Card, 16f);
             GameUi.Outline(netCard, GameUi.CardBorder, 1.5f, 16f);
             if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(netCard.x + 14f, netCard.y + 10f, 30f, 30f), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(netCard.x + 50f, netCard.y + 12f, netCard.width - 64f, 26f), GameLoc.T("인터넷 멀티플레이  ·  코드만 입력하면 방장 코스로 참가합니다", "インターネット対戦  ·  コード入力でホストのコースに参加"), 15, GameUi.Ink, true);
+            GameUi.Text(new Rect(netCard.x + 50f, netCard.y + 12f, netCard.width - 64f, 26f), GameLoc.T("인터넷 멀티플레이  ·  방 목록에서 골라 방장 코스로 참가합니다", "インターネット対戦  ·  ルーム一覧から選んでホストのコースに参加"), 15, GameUi.Ink, true);
             if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), GameLoc.T("새 온라인 방 만들기   ›", "新しいオンラインルームを作成   ›"), GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle)) { KartAudio.PlayUiStart(); HostOnline(); }
             float rowW = netCard.width - 28f;
-            DrawJoinCode(new Rect(netCard.x + 14f, netCard.y + 100f, rowW, 40f), idle);
+            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 100f, rowW, 44f), GameLoc.T("방 목록에서 참가   ›", "ルーム一覧から参加   ›"), GameUi.MintSoft, GameUi.Ink, 18, true, 22f, focused: idle)) { KartAudio.PlayUiStart(); OpenRoomList(); }
 
             // Card 2: Local Wi-Fi (LAN) with IconPhone!
             var lanCard = new Rect(x, netCard.yMax + 12f, w, 98f);
