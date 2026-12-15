@@ -261,7 +261,11 @@ namespace KartUnity.Courses
             Vector3 tangent = course.Forward(Distance);
             Vector3 right = Vector3.Cross(Vector3.up, tangent).normalized;
             Vector3 position = course.Sample(Distance) + right * lastValidLateral;
-            position.y = course.SurfaceHeight(Distance, lastValidLateral) + .015f;
+            // Include the jump-lane ramp height: a last-valid spot on the ramp is Rise above the
+            // road surface, and SurfaceHeight alone sinks the kart into the ramp for one frame
+            // (the grounded Arc/UpdateTravel heights only reapply on the next Drive step).
+            float laneHeight = course.Tour ? course.Tour.Jump.Height(Distance, lastValidLateral) + course.Tour.Travel.Ramp(Distance, lastValidLateral) : 0f;
+            position.y = course.SurfaceHeight(Distance, lastValidLateral) + laneHeight + .015f;
             heading = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(tangent));
             Speed = 0f; fallSpeed = 0f; bumpVelocity = stepVelocity = Vector3.zero;

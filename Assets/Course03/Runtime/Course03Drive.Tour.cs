@@ -103,16 +103,35 @@ namespace KartUnity.Courses
             var jump=course.Tour.Jump;
             if(!jump.Active) return;
             float h=jump.Height(Distance,Lateral);
+            // Jump height is discontinuous at the lip (Rise at/below it, 0 beyond). Crossing it
+            // backward must not snap the kart by Rise in one step.
+            bool reverseLip=prev>jump.Lip && Distance<=jump.Lip;
             if(flight==0 && prev<=jump.Lip && Distance>jump.Lip && Distance-prev<3f && Speed>0)
             {
                 launchHeight=jump.Height(jump.Lip,Lateral);
                 if(launchHeight>.24f) flight=.0001f;
             }
+            if(flight==0 && reverseLip && jump.Height(jump.Lip,Lateral)>.24f)
+            {
+                // Grounded kart reaching the lip's vertical back face: stop at the face (like the
+                // ledge guard) instead of popping up onto the ramp top.
+                Distance=prev;
+                Lateral=Vector3.Dot(transform.position-course.Sample(Distance),Vector3.Cross(Vector3.up,course.Forward(Distance)).normalized);
+                position=transform.position;
+                Speed=0f;
+                return;
+            }
             if(flight>0)
             {
                 flight+=dt;
                 h=launchHeight+flight*(jump.Kick-FallGravity*flight*.5f);
-                if(h<=jump.Height(Distance,Lateral)){flight=0; h=jump.Height(Distance,Lateral);}
+                if(reverseLip)
+                {
+                    // Keep the ballistic height across the discontinuity; landing is judged
+                    // against the ramp on later steps, where the height is again continuous.
+                    if(h<=0f){flight=0; h=0f;}
+                }
+                else if(h<=jump.Height(Distance,Lateral)){flight=0; h=jump.Height(Distance,Lateral);}
             }
             position.y+=h;
         }
