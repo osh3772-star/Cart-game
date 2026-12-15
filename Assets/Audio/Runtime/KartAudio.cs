@@ -281,7 +281,17 @@ namespace KartUnity.Audio
         }
 
         // ------------------------------------------------------------------ BGM API
-        public static void PlayMenuBgm() => Instance?.SwitchBgm(BgmState.Menu, Instance.catalog ? Instance.catalog.bgmMenu : null, "", 0.65f);
+        public static void PlayMenuBgm()
+        {
+            if (!Instance) return;
+            var catalog = Instance.catalog;
+            // Christmas title variant: MainMenu draws the full Christmas illustration
+            // (Resources "UiArt/title_xmas_full") as the title background. When that art
+            // is present, the title plays the dedicated Christmas BGM; the regular menu
+            // BGM asset itself is left untouched. BGM decks are created with loop = true.
+            bool useXmas = catalog && catalog.bgmTitleXmas && Resources.Load<Texture2D>("UiArt/title_xmas_full") != null;
+            Instance.SwitchBgm(BgmState.Menu, catalog ? (useXmas ? catalog.bgmTitleXmas : catalog.bgmMenu) : null, useXmas ? "xmas" : "", 0.65f);
+        }
         public static void PlayLobbyBgm() => Instance?.SwitchBgm(BgmState.Lobby, Instance.catalog ? Instance.catalog.bgmLobby : null, "", 0.65f);
         public static void PlayResultsBgm() => Instance?.SwitchBgm(BgmState.Results, Instance.catalog ? Instance.catalog.bgmResults : null, "", 0.75f);
         public static void PlayCourseBgm(string courseId) =>

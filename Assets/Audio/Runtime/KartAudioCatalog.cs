@@ -7,6 +7,7 @@ namespace KartUnity.Audio
     {
         [Header("BGM (13 Bespoke Tracks)")]
         public AudioClip bgmMenu;
+        public AudioClip bgmTitleXmas; // Christmas title variant only (full-illustration title background)
         public AudioClip bgmLobby;
         public AudioClip bgmResults;
         public AudioClip[] bgmCourses = new AudioClip[11]; // index 0 = course01 .. index 10 = course11
