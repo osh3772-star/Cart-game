@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 10; // Room-selected course and load acknowledgements.
+        const int WireRevision = 11; // Kart state carries pending (still-rolling) item grants for takeover.
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -355,7 +355,8 @@ namespace KartUnity.Online
                     if (s.hasState) s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint,
                         last.boostLeft, last.boostCap, last.spinLeft, last.shieldLeft, last.rocketLeft, last.cloudLeft, last.stallLeft,
                         last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
-                        (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges, last.Has(KartNetState.BehindStart));
+                        (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges, last.Has(KartNetState.BehindStart),
+                        (Course03Item)last.pendingItem, (Course03Item)last.pendingReserveItem, last.rollLeft, last.reserveRollLeft);
                 }
                 // In Results the departed slot keeps its last known name so the results table does not
                 // show a blank; the name is cleared when the room returns to the lobby (BackToLobbyLocal).
@@ -500,6 +501,7 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.rocketLeft); w.WriteValueSafe(s.cloudLeft); w.WriteValueSafe(s.stallLeft); w.WriteValueSafe(s.lapTime);
             w.WriteValueSafe(s.driftCharge); w.WriteValueSafe(s.driftDir);
             w.WriteValueSafe(s.item); w.WriteValueSafe(s.reserveItem); w.WriteValueSafe(s.dashCharges);
+            w.WriteValueSafe(s.pendingItem); w.WriteValueSafe(s.pendingReserveItem); w.WriteValueSafe(s.rollLeft); w.WriteValueSafe(s.reserveRollLeft);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -515,6 +517,7 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.rocketLeft); r.ReadValueSafe(out s.cloudLeft); r.ReadValueSafe(out s.stallLeft); r.ReadValueSafe(out s.lapTime);
             r.ReadValueSafe(out s.driftCharge); r.ReadValueSafe(out s.driftDir);
             r.ReadValueSafe(out s.item); r.ReadValueSafe(out s.reserveItem); r.ReadValueSafe(out s.dashCharges);
+            r.ReadValueSafe(out s.pendingItem); r.ReadValueSafe(out s.pendingReserveItem); r.ReadValueSafe(out s.rollLeft); r.ReadValueSafe(out s.reserveRollLeft);
             return s;
         }
 
@@ -873,6 +876,8 @@ namespace KartUnity.Online
                 rocketLeft = k.RocketTime, cloudLeft = k.CloudTime, stallLeft = k.StallTime, lapTime = k.Timer,
                 driftCharge = k.DriftCharge, driftDir = (sbyte)k.DriftDirection,
                 item = (byte)k.CurrentItem, reserveItem = (byte)k.ReserveItem, dashCharges = (byte)k.DashCharges,
+                pendingItem = (byte)k.PendingItem, pendingReserveItem = (byte)k.PendingReserveItem,
+                rollLeft = k.RollRemainingTime, reserveRollLeft = k.ReserveRollRemainingTime,
                 posePhase = (byte)Mathf.RoundToInt(255f * (k.TrickKind != 0 ? k.TrickProgress : k.TouchdownProgress)),
             };
         }

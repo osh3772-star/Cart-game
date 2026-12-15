@@ -94,6 +94,10 @@ namespace KartUnity.Courses
         public Course03Item LastGrantedItem => lastGrantedItem;
         public bool Rolling => rollRemaining > 0f;
         public bool ReserveRolling => reserveRollRemaining > 0f;
+        public Course03Item PendingItem => pendingItem;                 // granted item still rolling into Slot 1
+        public Course03Item PendingReserveItem => pendingReserveItem;   // granted item still rolling into Slot 2
+        public float RollRemainingTime => rollRemaining;
+        public float ReserveRollRemainingTime => reserveRollRemaining;
         public bool AnyRolling => Rolling || ReserveRolling;
         public bool PhoneDriving { get; private set; }
         public float SimTime { get; private set; }
@@ -1034,7 +1038,8 @@ namespace KartUnity.Courses
         // boost, rocket, bubble, spin, cloud, held items or the running lap time (B4).
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
             float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
-            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false)
+            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false,
+            Course03Item pendingItemSaved = Course03Item.None, Course03Item pendingReserveItemSaved = Course03Item.None, float rollLeft = 0f, float reserveRollLeft = 0f)
         {
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
@@ -1071,6 +1076,8 @@ namespace KartUnity.Courses
             spinRemaining = spinLeft; spinDurationHit = spinFrom = spinTarget = spinAngle = 0f; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
             cloudRemaining = cloudLeft; stallRemaining = stallLeft;
             CurrentItem = item; ReserveItem = reserveItem; dashCharges = dash;
+            pendingItem = pendingItemSaved; pendingReserveItem = pendingReserveItemSaved;
+            rollRemaining = Mathf.Max(0f, rollLeft); reserveRollRemaining = Mathf.Max(0f, reserveRollLeft);
             Timer = lapTimer;
             hitInvulnUntil = 0f; bumpVelocity = Vector3.zero; startArmed = false;
             transform.rotation = Quaternion.Euler(0, heading, 0);
