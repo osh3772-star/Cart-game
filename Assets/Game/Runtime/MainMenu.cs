@@ -912,17 +912,34 @@ namespace KartUnity.Game
             if (GameUi.IconButton(new Rect(22, 16, 48, 48), GameUi.IconBack)) ReturnToTitle();
             if (GameUi.TitleLogo) GUI.DrawTexture(new Rect(78, 10, 152, 60), GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
 
-            // Center Player Loadout & World Progress Pill (clickable shortcut directly into Garage!)
+            // Center Player Loadout Driver Card (clickable shortcut into Garage character select!):
+            // 44px portrait medallion + name plate with trait chip + vehicle line, divider,
+            // live 속도/가속/드리프트 bars for the current driver+vehicle combo, and a compact
+            // cleared-course chip. Gold inner rim frames it as the current selection (MK8DX-style).
             int cleared = CountClearedCourses();
-            var profilePill = new Rect(262, 18, 474, 44);
-            GameUi.HudBox(profilePill, 22f);
-            GameUi.DrawDriverPortrait(new Rect(profilePill.x + 8, profilePill.y + 6, 32, 32), GameSession.Driver, GameUi.Cocoa, false);
-            GameUi.Text(new Rect(profilePill.x + 48, profilePill.y, 268, 44),
-                $"{KartRoster.DriverNames[GameSession.Driver]}  ·  {KartRoster.VehicleNames[GameSession.Vehicle]}", 15, GameUi.Ink, true);
-            var progR = new Rect(profilePill.xMax - 152, profilePill.y + 9, 138, 26);
-            GameUi.Fill(progR, GameUi.SunSoft, 13f);
-            GameUi.Outline(progR, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.2f, 13f);
-            GameUi.Text(progR, GameLoc.T($"★ 완주 코스 {cleared}/11", $"★ 走破コース {cleared}/11"), 12, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            var profilePill = new Rect(262, 14, 474, 58);
+            GameUi.HudBox(profilePill, 22f, GameUi.Sun);
+            GameUi.Outline(new Rect(profilePill.x + 3f, profilePill.y + 3f, profilePill.width - 6f, profilePill.height - 6f),
+                GameUi.WithAlpha(GameUi.SunDeep, 0.55f), 1.4f, 16f);
+            GameUi.DrawDriverPortrait(new Rect(profilePill.x + 7, profilePill.y + 7, 44, 44), GameSession.Driver, GameUi.Cocoa, false);
+            int traitIdx = Mathf.Clamp(GameSession.Driver, 0, DriverShortTraits.Length - 1);
+            GameUi.Text(new Rect(profilePill.x + 60, profilePill.y + 4, 102, 24), KartRoster.DriverNames[GameSession.Driver], 16, GameUi.Ink, true);
+            GameUi.Chip(new Rect(profilePill.x + 166, profilePill.y + 6, 66, 20), DriverShortTraits[traitIdx],
+                Color.Lerp(GameUi.DriverPastels[traitIdx % GameUi.DriverPastels.Length], Color.white, 0.35f), GameUi.Ink, 10);
+            GameUi.Text(new Rect(profilePill.x + 60, profilePill.y + 31, 172, 18), KartRoster.VehicleNames[GameSession.Vehicle], 11, GameUi.Muted, true);
+            GameUi.Fill(new Rect(profilePill.x + 246, profilePill.y + 8, 2, 42), GameUi.WithAlpha(GameUi.Cocoa, 0.35f), 1f);
+            var loadout = KartRoster.For(GameSession.Driver, GameSession.Vehicle);
+            string[] barLabels = { GameLoc.T("속도", "速度"), GameLoc.T("가속", "加速"), GameLoc.T("드리프트", "ドリフト") };
+            float[] barVals = { KartRoster.SpeedBar(loadout), KartRoster.AccelBar(loadout), KartRoster.DriftBar(loadout) };
+            Color[] barCols = { GameUi.Coral, GameUi.Sun, GameUi.SkyTop };
+            for (int b = 0; b < 3; b++)
+            {
+                float barY = profilePill.y + 10f + b * 16f;
+                GameUi.Text(new Rect(profilePill.x + 254, barY - 2f, 38, 12), barLabels[b], 10, GameUi.Muted, true, TextAnchor.MiddleLeft);
+                GameUi.Bar(new Rect(profilePill.x + 296, barY, 106, 8), barVals[b], barCols[b]);
+            }
+            var progR = new Rect(profilePill.xMax - 64, profilePill.y + 11, 54, 36);
+            GameUi.Chip(progR, GameLoc.T($"★ 완주\n{cleared}/11", $"★ 走破\n{cleared}/11"), GameUi.SunSoft, GameUi.Ink, 10);
             if (!ModalOpen && GUI.Button(profilePill, GUIContent.none, GUIStyle.none))
                 EnterGarageWithMode(GameSession.Mode, 0);
 
@@ -1250,12 +1267,12 @@ namespace KartUnity.Game
             float dPop = Mathf.Clamp01((Time.unscaledTime - driverPopAt) / 0.24f);
             int dc = KartRoster.DriverNames.Length;
             float cwD = (pw - (dc - 1) * 6f) / dc;
-            // Enlarged MK-style portrait cards (138h): 66px portrait, overlapping name plate,
-            // trait pill and a per-driver speed bar; the selected card gets a gold inner frame + check badge.
+            // Enlarged MK-style portrait cards (150h): 78px portrait, overlapping name plate,
+            // trait pill and per-driver speed + accel bars; selected card gets a gold inner frame + check badge.
             for (int i = 0; i < dc; i++)
             {
                 bool on = GameSession.Driver == i;
-                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 138);
+                var baseR = new Rect(px + i * (cwD + 6f), y0 + 26, cwD, 150);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverDriver = i;
                 float sc = (on && dPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(dPop)) : hov ? 1.03f : 1f;
@@ -1265,18 +1282,20 @@ namespace KartUnity.Game
                 GameUi.Fill(r, cardCol, 16f);
                 GameUi.Outline(r, on ? GameUi.Cocoa : GameUi.CardBorder, on ? 3.2f : 1.4f, 16f);
                 if (on) GameUi.Outline(new Rect(r.x + 4f, r.y + 4f, r.width - 8f, r.height - 8f), GameUi.SunDeep, 2f, 12f);
-                GameUi.DrawDriverPortrait(new Rect(r.center.x - 33f, r.y + 6f, 66f, 66f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
-                var plate = new Rect(r.x + 8f, r.y + 64f, r.width - 16f, 24f);
-                GameUi.Fill(plate, on ? GameUi.SunSoft : GameUi.Cream, 12f);
-                GameUi.Outline(plate, on ? GameUi.Cocoa : GameUi.WithAlpha(GameUi.Cocoa, 0.55f), on ? 1.8f : 1.1f, 12f);
+                GameUi.DrawDriverPortrait(new Rect(r.center.x - 39f, r.y + 4f, 78f, 78f), i, on ? GameUi.Cocoa : GameUi.CardBorder, false);
+                var plate = new Rect(r.x + 8f, r.y + 74f, r.width - 16f, 23f);
+                GameUi.Fill(plate, on ? GameUi.SunSoft : GameUi.Cream, 11f);
+                GameUi.Outline(plate, on ? GameUi.Cocoa : GameUi.WithAlpha(GameUi.Cocoa, 0.55f), on ? 1.8f : 1.1f, 11f);
                 GameUi.Text(plate, KartRoster.DriverNames[i], 15, GameUi.Ink, true, TextAnchor.MiddleCenter);
                 float pillW = Mathf.Min(r.width - 16f, 84f);
-                var pill = new Rect(r.center.x - pillW * 0.5f, r.y + 92f, pillW, 18f);
-                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.58f), 9f);
-                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 9f);
+                var pill = new Rect(r.center.x - pillW * 0.5f, r.y + 99f, pillW, 17f);
+                GameUi.Fill(pill, on ? GameUi.Cream : Color.Lerp(GameUi.DriverPastels[i % GameUi.DriverPastels.Length], Color.white, 0.58f), 8f);
+                GameUi.Outline(pill, GameUi.WithAlpha(GameUi.Cocoa, 0.55f), 1.1f, 8f);
                 GameUi.Text(pill, DriverShortTraits[i], 11, GameUi.Ink, true, TextAnchor.MiddleCenter);
-                GameUi.Text(new Rect(r.x + 10f, r.y + 113f, 26f, 15f), GameLoc.T("속도", "速度"), 10, GameUi.Muted, true, TextAnchor.MiddleCenter);
-                GameUi.Bar(new Rect(r.x + 38f, r.y + 115f, r.width - 48f, 11f), KartRoster.SpeedBar(KartRoster.For(i, 0)), GameUi.Coral);
+                GameUi.Text(new Rect(r.x + 6f, r.y + 118f, 24f, 13f), GameLoc.T("속도", "速度"), 10, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Bar(new Rect(r.x + 32f, r.y + 119f, r.width - 40f, 10f), KartRoster.SpeedBar(KartRoster.For(i, 0)), GameUi.Coral);
+                GameUi.Text(new Rect(r.x + 6f, r.y + 131f, 24f, 13f), GameLoc.T("가속", "加速"), 10, GameUi.Muted, true, TextAnchor.MiddleCenter);
+                GameUi.Bar(new Rect(r.x + 32f, r.y + 132f, r.width - 40f, 10f), KartRoster.AccelBar(KartRoster.For(i, 0)), GameUi.Sun);
                 if (on)
                 {
                     var badge = new Rect(r.xMax - 26f, r.y + 6f, 20f, 20f);
@@ -1287,7 +1306,7 @@ namespace KartUnity.Game
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(i, GameSession.Vehicle);
             }
 
-            float yv = y0 + 170;
+            float yv = y0 + 182;
             int vc = KartRoster.VehicleNames.Length;
             GameUi.Text(new Rect(px, yv, 200, 22), GameLoc.T("탈것 선택", "マシン選択"), 16, GameUi.Ink, true);
             GameUi.Text(new Rect(px + pw - 140, yv, 140, 22), $"1 - {vc} · ◀ ▶", 12, GameUi.Muted, true, TextAnchor.MiddleRight);
@@ -1296,7 +1315,7 @@ namespace KartUnity.Game
             for (int i = 0; i < vc; i++)
             {
                 bool on = GameSession.Vehicle == i;
-                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 24 + (i / 3) * 49, cw3, 44);
+                var baseR = new Rect(px + (i % 3) * (cw3 + 8f), yv + 22 + (i / 3) * 45, cw3, 42);
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 if (hov) hoverVehicle = i;
                 float sc = (on && vPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(vPop)) : hov ? 1.03f : 1f;
@@ -1310,7 +1329,7 @@ namespace KartUnity.Game
                 if (!ModalOpen && GUI.Button(baseR, GUIContent.none, GUIStyle.none)) Choose(GameSession.Driver, i);
             }
 
-            float yc = yv + 172;
+            float yc = yv + 160;
             if (GameSession.Vehicle == 0)
             {
                 GameUi.Text(new Rect(px, yc, 74, 24), GameLoc.T("차체 색", "ボディカラー"), 14, GameUi.Ink, true);
