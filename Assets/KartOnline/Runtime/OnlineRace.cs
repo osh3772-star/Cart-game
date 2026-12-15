@@ -1953,7 +1953,26 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i]; var k = s.kart;
-                if (!k || s.keys != KeyScheme.None) continue;   // keyboard slots never drop; None = phone-only person slot
+                if (!k) continue;
+                // A phone that joins mid-race to a seat the CPU started on (no phone in the
+                // lobby, so ClaimLocalSlots left it a fresh Slot with keys=All and SpawnDrive
+                // gave it phone=null) takes that seat over — it must not sit connected-but-dead.
+                if (s.keys != KeyScheme.None)
+                {
+                    if (i > 0 && s.cpu && !s.local && !k.humanInput && (State == Phase.Racing || State == Phase.Countdown) && PhoneOn(i))
+                    {
+                        k.humanInput = true; k.phone = phone; k.slot = i + 1; k.keys = KeyScheme.None;
+                        k.autopilot = k.steerAssist ? Autopilot(i, 17f) : null;
+                        k.showHud = true;
+                        s.keys = KeyScheme.None; s.cpu = false; s.local = true; s.owner = Net.LocalClientId; s.phoneSeen = true; s.phoneLost = -1;
+                        if (!k.chaseCamera) k.chaseCamera = SlotCamera(i);   // after s.local: SlotCamera counts local humans
+                        if (s.name.EndsWith(" (CPU)")) s.name = s.name.Substring(0, s.name.Length - " (CPU)".Length);
+                        k.raceBanner = null;
+                        LayoutSplitScreen();
+                        Debug.Log($"[Local] P{i + 1} phone joined a CPU-started seat: human control taken over");
+                    }
+                    continue;   // keyboard slots never drop; None = phone-only person slot
+                }
                 if (!k.humanInput)
                 {
                     // A phone that reconnects after a takeover gives its kart back to the person.
