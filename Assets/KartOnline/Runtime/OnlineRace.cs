@@ -67,6 +67,7 @@ namespace KartUnity.Online
             public int sawFinalAtSurplus = -1;       // host: raw laps ahead of validatedLaps when the final checkpoint was sighted
             public bool finishCredited;              // host: finish claim credited at validatedLaps == laps-1 (dropped-crossing surplus carried in)
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
+            public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
@@ -1157,6 +1158,7 @@ namespace KartUnity.Online
                     effLaps = slot.validatedLaps + 1;
                 eff.laps = (byte)effLaps;
                 bool stepOk = ProgressCreditOk(slot, eff, len);
+                slot.lastStepOk = stepOk;
                 if (rawLaps > slot.validatedLaps && slot.sawFinalCheckpoint && len > 0f && slot.hasState
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
                     && s.distance >= 0f && s.distance < .15f * len
@@ -1351,7 +1353,10 @@ namespace KartUnity.Online
             if (slot < 0 || slot >= maxSlots) return false;
             var s = slots[slot];
             if (s.kart) { distance = s.kart.Distance; lateral = s.kart.Lateral; position = s.kart.transform.position; return true; }
-            if (s.hasState) { distance = s.last.distance; lateral = s.last.lateral; position = s.last.position; return true; }
+            // A remote pose is claim evidence only when the step that produced it was credited
+            // and it is fresh: a teleported pose (implausible jump, progress still in debt) or a
+            // stale relayed pose must not pass the proximity gate at claim time.
+            if (s.hasState && s.lastStepOk && HostNow - s.last.time <= 2.0) { distance = s.last.distance; lateral = s.last.lateral; position = s.last.position; return true; }
             return false;
         }
 
