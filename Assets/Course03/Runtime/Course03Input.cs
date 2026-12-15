@@ -45,6 +45,8 @@ namespace KartUnity.Courses
 
     public static class Course03Controls
     {
+        static bool fallbackPadActive, fallbackBackLatch;   // legacy fallback Back latch (see ReadLocal)
+
         public static KartSlotInput ReadLocal() => ReadLocal(KeyScheme.All);
 
         public static KartSlotInput ReadLocal(KeyScheme scheme)
@@ -99,8 +101,15 @@ namespace KartUnity.Courses
                 pad.drift = Input.GetKey(KeyCode.JoystickButton5);
                 pad.item = Input.GetKey(KeyCode.JoystickButton4);
                 pad.lookback = Input.GetKey(KeyCode.JoystickButton3);
-                pad.reset = Input.GetKeyDown(KeyCode.JoystickButton6);
+                // Back through the fallback gets the same held-at-(re)connect latch as the
+                // main path: prime it on entry (scan gate / reconnect), fire only on a fresh
+                // press after a release, so holding Back across a reconnect cannot respawn.
+                bool backNow = Input.GetKey(KeyCode.JoystickButton6);
+                if (!fallbackPadActive) { fallbackPadActive = true; fallbackBackLatch = backNow; }
+                pad.reset = Input.GetKeyDown(KeyCode.JoystickButton6) && !fallbackBackLatch;
+                fallbackBackLatch = backNow;
             }
+            else fallbackPadActive = false;
             return KartSlotInput.Merge(input, pad);
 #else
             return input;
