@@ -538,7 +538,17 @@ namespace KartUnity.Online
                 if (r.TryBeginRead(6)) { r.ReadValue(out d); r.ReadValue(out v); r.ReadValue(out paint); }
                 HostJoin(sender, name, d, v, paint);
             });
-            m.RegisterNamedMessageHandler("p", (sender, r) => { if (!AcceptClientMessage("p", sender)) return; Heard(sender); r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); }); });
+            m.RegisterNamedMessageHandler("p", (sender, r) =>
+            {
+                if (!AcceptClientMessage("p", sender)) return;
+                if (!RebroadcastOk("p", sender, .25)) return;   // cap po replies (legit cadence is .4 s in lobby, 1 s in race)
+                // Ping is clock sync, not race liveness: during Countdown/Racing/Results only
+                // state packets refresh lastHeard, so a ping-only client still hits the DropAfter
+                // drop / CPU takeover. In the lobby an idle client's pings are its only traffic,
+                // so they keep its seat there.
+                if (State == Phase.Lobby) Heard(sender);
+                r.ReadValueSafe(out double sent); double now = LocalNow; SendTo("po", sender, (ref FastBufferWriter w) => { w.WriteValueSafe(sent); w.WriteValueSafe(now); });
+            });
             m.RegisterNamedMessageHandler("c", (sender, r) => { if (!AcceptClientMessage("c", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out short pod); if (Owns(sender, slot)) HostClaim(slot, pod); });
             m.RegisterNamedMessageHandler("h", (sender, r) => { if (!AcceptClientMessage("h", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); if (!IsFinite(station) || !IsFinite(lateral)) { Debug.LogWarning($"[Online] ignoring 'h' for slot {slot} from client {sender}: non-finite station/lateral"); return; } if (Owns(sender, slot)) HostHoney(slot, station, lateral); });
             m.RegisterNamedMessageHandler("x", (sender, r) => { if (!AcceptClientMessage("x", sender)) return; r.ReadValueSafe(out byte slot); r.ReadValueSafe(out int puddle); r.ReadValueSafe(out bool blocked); if (Owns(sender, slot)) HostHit(slot, puddle); });
