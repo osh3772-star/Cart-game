@@ -2024,9 +2024,14 @@ namespace KartUnity.Online
             localPaint[0] = PaintInt(GameSession.Paint);
             for (int i = 1; i < 4; i++)
             {
-                localDriver[i] = Enumerable.Range(0, KartRoster.DriverNames.Length).First(d => !localDriver.Take(i).Contains(d));
-                localVehicle[i] = (GameSession.Vehicle + i * 3) % KartRoster.VehicleNames.Length;
-                localPaint[i] = PaintInt(KartRoster.PaintPresets[i * 2 % KartRoster.PaintPresets.Length]);
+                // Restore seats saved by a previous local course switch when still usable.
+                int savedDriver = GameSession.LocalSeatDriver[i];
+                localDriver[i] = savedDriver >= 0 && !localDriver.Take(i).Contains(savedDriver)
+                    ? savedDriver
+                    : Enumerable.Range(0, KartRoster.DriverNames.Length).First(d => !localDriver.Take(i).Contains(d));
+                int savedVehicle = GameSession.LocalSeatVehicle[i];
+                localVehicle[i] = savedVehicle >= 0 ? savedVehicle : (GameSession.Vehicle + i * 3) % KartRoster.VehicleNames.Length;
+                localPaint[i] = GameSession.LocalSeatPaint[i] >= 0 ? GameSession.LocalSeatPaint[i] : PaintInt(KartRoster.PaintPresets[i * 2 % KartRoster.PaintPresets.Length]);
             }
             Status = "";
         }

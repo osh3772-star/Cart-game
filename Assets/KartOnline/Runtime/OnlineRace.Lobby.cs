@@ -295,6 +295,14 @@ namespace KartUnity.Online
             GameSession.Mode = GameMode.Local;
             GameSession.Laps = laps;
             GameSession.Keyboard2P = keyboard2;
+            // P2-P4 seat picks live only in this instance's arrays; carry them across the scene
+            // change or the next InitLocalLobby resets them to defaults.
+            for (int i = 1; i < 4; i++)
+            {
+                GameSession.LocalSeatDriver[i] = localDriver[i];
+                GameSession.LocalSeatVehicle[i] = localVehicle[i];
+                GameSession.LocalSeatPaint[i] = localPaint[i];
+            }
             GameSession.FromMenu = true;
             GameSession.Save();
             KartAudio.PlayUiSelect();
