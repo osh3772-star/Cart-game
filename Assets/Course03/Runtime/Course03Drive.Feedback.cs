@@ -69,6 +69,7 @@ namespace KartUnity.Courses
 
         void UpdateRumble()
         {
+            ApplyTrickPoseToBody();
             if (!FeedbackEnabled) { StopRumble(); return; }
             var amplitude = haptics.Sample(Time.unscaledDeltaTime);
             if (activePad == 0 || (!runningMotor && amplitude == Vector2.zero)) return;
