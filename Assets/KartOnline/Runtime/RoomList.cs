@@ -26,6 +26,8 @@ namespace KartUnity.Online
 
         OnlineRace race;
         readonly List<RoomListUI.RoomInfo> rooms = new List<RoomListUI.RoomInfo>();
+        int membershipVersion;
+        double nextQueryAt;
         double lastHeartbeat = -1000;
 
         public IReadOnlyList<RoomListUI.RoomInfo> Rooms => rooms;
@@ -62,7 +64,7 @@ namespace KartUnity.Online
             if (LobbyId != null) return true;
             try
             {
-                if (race == null || !await race.SignIn()) return false;
+                if (race == null || race.State != OnlineRace.Phase.Lobby) return false;
                 var options = new CreateLobbyOptions
                 {
                     IsPrivate = false,
@@ -73,7 +75,13 @@ namespace KartUnity.Online
                         { DataRelay, new DataObject(DataObject.VisibilityOptions.Member, relayCode ?? "") },
                     },
                 };
+                int version = membershipVersion;
                 var lobby = await LobbyService.Instance.CreateLobbyAsync(roomName, maxPlayers, options);
+                if (version != membershipVersion || race == null)
+                {
+                    _ = LeaveLobbyAsync(lobby.Id, true);
+                    return false;
+                }
                 LobbyId = lobby.Id; IsHost = true;
                 lastHeartbeat = Time.realtimeSinceStartupAsDouble;
                 Debug.Log("[RoomList] lobby created id=" + LobbyId + " name=" + roomName);
@@ -93,7 +101,7 @@ namespace KartUnity.Online
             Busy = true; Error = "";
             try
             {
-                if (race == null || !await race.SignIn()) { Error = GameLoc.T("온라인 서비스를 쓸 수 없습니다.", "オンラインサービスを利用できません。"); return; }
+                if (race == null || !await race.SignIn(OnlineRace.Phase.Menu)) { Error = GameLoc.T("온라인 서비스를 쓸 수 없습니다.", "オンラインサービスを利用できません。"); return; }
                 var options = new QueryLobbiesOptions
                 {
                     Count = MaxRooms,
@@ -103,24 +111,48 @@ namespace KartUnity.Online
                     },
                     Order = new List<QueryOrder> { new QueryOrder(false, QueryOrder.FieldOptions.Created) },
                 };
+                // One refresh can wait for the previous query. Busy coalesces repeated input.
+                double wait = nextQueryAt - Time.realtimeSinceStartupAsDouble;
+                if (wait > 0) await Task.Delay((int)Math.Ceiling(wait * 1000));
+                if (race == null || race.State != OnlineRace.Phase.Menu) return;
+                nextQueryAt = Time.realtimeSinceStartupAsDouble + 1.25;
                 var response = await LobbyService.Instance.QueryLobbiesAsync(options);
                 rooms.Clear();
-                foreach (var lobby in response.Results) rooms.Add(ToInfo(lobby));
+                foreach (var lobby in response.Results)
+                    if (!string.IsNullOrEmpty(lobby.Id)) rooms.Add(ToInfo(lobby));
                 Debug.Log("[RoomList] refresh: " + rooms.Count + " rooms");
             }
-            catch (Exception e) { Error = e.Message; Debug.LogWarning("[RoomList] refresh failed: " + e.Message); }
+            catch (LobbyServiceException e) when (e.Reason == LobbyExceptionReason.RateLimited)
+            {
+                nextQueryAt = Time.realtimeSinceStartupAsDouble + 2;
+                Error = GameLoc.T("요청이 너무 많아요. 잠시 후 다시 시도해 주세요.", "更新が続いています。少し待ってからお試しください。");
+            }
+            catch (Exception e)
+            {
+                Error = GameLoc.T("네트워크 연결을 확인하고 다시 시도해 주세요.", "通信環境を確認してもう一度お試しください。");
+                Debug.LogWarning("[RoomList] refresh failed: " + e.Message);
+            }
             finally { Busy = false; }
         }
 
         // Client: join the lobby, read its Relay code, then use the existing
         // JoinOnline(code) path. False = stay on the list (Error explains why).
-        public async Task<bool> JoinRoomAsync(RoomListUI.RoomInfo room)
+        public async Task<bool> JoinRoomAsync(RoomListUI.RoomInfo room, int generation)
         {
             if (room.Id == null) return false;
             try
             {
-                if (race == null || !await race.SignIn()) return false;
+                if (race == null || !await race.SignIn() || !race.IsJoiningRoom(generation))
+                {
+                    Error = GameLoc.T("온라인 서비스에 연결할 수 없습니다.", "オンラインサービスに接続できません。");
+                    return false;
+                }
                 var lobby = await LobbyService.Instance.JoinLobbyByIdAsync(room.Id);
+                if (race == null || !race.IsJoiningRoom(generation))
+                {
+                    _ = LeaveLobbyAsync(lobby.Id, false);
+                    return false;
+                }
                 LobbyId = lobby.Id; IsHost = false;
                 if (lobby.Data == null || !lobby.Data.TryGetValue(DataRelay, out var relay) || string.IsNullOrEmpty(relay.Value))
                 {
@@ -134,7 +166,7 @@ namespace KartUnity.Online
             }
             catch (Exception e)
             {
-                Error = e.Message;
+                Error = GameLoc.T("방에 참가하지 못했어요. 목록을 다시 확인해 주세요.", "参加できませんでした。一覧を更新してください。");
                 Debug.LogWarning("[RoomList] join failed: " + e.Message);
                 return false;
             }
@@ -161,6 +193,7 @@ namespace KartUnity.Online
         // the Relay session teardown in OnlineRace.Leave() never waits on this.
         public void LeaveRoom()
         {
+            membershipVersion++;
             string id = LobbyId; bool host = IsHost;
             LobbyId = null; IsHost = false;
             if (id == null) return;

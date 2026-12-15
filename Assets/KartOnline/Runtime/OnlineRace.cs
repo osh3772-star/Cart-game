@@ -306,12 +306,15 @@ namespace KartUnity.Online
                 if (gen != connectGeneration || !this) return;
                 Leave();
                 Debug.LogWarning("[Online] Join failed: " + e.Message);
-                Fail(GameLoc.T("참가 실패 · 방 코드와 게임 버전, 빈자리를 확인하세요.", "参加失敗 · ルームコードとバージョン、空席を確認してください。"));
+                Fail(GameLoc.T("참가 실패 · 방 목록을 새로고침하고 빈자리를 확인하세요.", "参加失敗 · ルーム一覧を更新して空席を確認してください。"));
             }
         }
 
-        internal async Task<bool> SignIn()
+        internal async Task<bool> SignIn(Phase expected = Phase.Connecting)
         {
+            int generation = connectGeneration;
+            bool Current() => this && State == expected && generation == connectGeneration;
+            if (!Current()) return false;
             try
             {
                 if (UnityServices.State != ServicesInitializationState.Initialized)
@@ -320,13 +323,14 @@ namespace KartUnity.Online
                     options.SetProfile(Arg("-kart-profile") ?? "kart" + UnityEngine.Random.Range(1000, 9999));
                     await UnityServices.InitializeAsync(options);
                 }
-                if (State != Phase.Connecting) return false;   // cancelled (Leave) while signing in
+                if (!Current()) return false;
                 if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
-                if (State != Phase.Connecting) return false;
+                if (!Current()) return false;
                 return true;
             }
             catch (Exception e)
             {
+                if (!Current() || expected != Phase.Connecting) return false;
                 Fail(GameLoc.T("온라인 서비스를 쓸 수 없습니다 (Unity Cloud 연결과 Relay 사용 설정을 확인하세요): ", "オンラインサービスを利用できません（Unity Cloud接続とRelay設定を確認してください）: ") + e.Message);
                 return false;
             }
@@ -1136,24 +1140,29 @@ namespace KartUnity.Online
 
             if (State == Phase.Menu)
             {
-                // A text field (nickname / LAN IP) keeps its keys.
-                if (GUIUtility.keyboardControl != 0) return;
-                bool tabNext = Input.GetKeyDown(KeyCode.Tab) && !Input.GetKey(KeyCode.LeftShift);
-                bool tabPrev = Input.GetKeyDown(KeyCode.Tab) && Input.GetKey(KeyCode.LeftShift);
-                if (down || right || tabNext) { menuFocus = (menuFocus + 1) % 5; KartAudio.PlayUiClick(); }
-                if (up || left || tabPrev) { menuFocus = (menuFocus + 4) % 5; KartAudio.PlayUiClick(); }
-                if (cancel) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
-                if (confirm)
+                if (GameTransition.Busy) return;
+                if (showRoomList)
                 {
-                    switch (menuFocus)
-                    {
-                        case 0: KartAudio.PlayUiStart(); HostOnline(); break;
-                        case 1: KartAudio.PlayUiStart(); OpenRoomList(); break;
-                        case 2: KartAudio.PlayUiClick(); HostLan(); break;
-                        case 3: KartAudio.PlayUiClick(); JoinLan(ipInput); break;
-                        default: KartAudio.PlayUiBack(); QuitToMenu(); break;
-                    }
+                    if (up || down || left || right || confirm)
+                        roomPad = padConfirm || (!keyConfirm && (padU || padD || padL || padR)
+                            && !Input.anyKeyDown);
+                    if (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)
+                        || Input.GetKeyDown(KeyCode.JoystickButton13) || Input.GetKeyDown(KeyCode.JoystickButton14)) roomPad = true;
+                    HandleRoomListKeys(cancel, confirm, up || left, down || right);
+                    return;
                 }
+                if (GUIUtility.keyboardControl != 0)
+                {
+                    if (cancel || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Tab))
+                        GUIUtility.keyboardControl = 0;
+                    return;
+                }
+                if (cancel) { ActivateOnlineMenu(5); return; }
+                bool tab = Input.GetKeyDown(KeyCode.Tab);
+                bool reverse = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                int step = down || right || (tab && !reverse) ? 1 : up || left || tab ? -1 : 0;
+                if (step != 0) { menuFocus = (menuFocus + step + 6) % 6; KartAudio.PlayUiSelect(); }
+                if (confirm) ActivateOnlineMenu(menuFocus);
                 return;
             }
 
@@ -1179,7 +1188,7 @@ namespace KartUnity.Online
                 }
                 if (confirm)
                 {
-                    if (lobbyFocus == LobbySoundFocus) { showLobbySound = true; KartAudio.PlayUiClick(); }
+                    if (lobbyFocus == LobbySoundFocus) { KartAudioUi.BeginModal(); showLobbySound = true; KartAudio.PlayUiClick(); }
                     else if (LobbyCopyRow && lobbyFocus == LobbyCopyFocus) CopyLobbyJoinInfo();
                     else if (lobbyFocus >= 2) LobbyActivateAdjust();
                     else if (mode == GameMode.Local)
@@ -2374,68 +2383,72 @@ namespace KartUnity.Online
             if (!resultsScenery) resultsScenery = Resources.Load<Texture2D>("Scenery/" + CourseId);
         }
 
+        void ActivateOnlineMenu(int index)
+        {
+            if (State != Phase.Menu || showRoomList || GameTransition.Busy) return;
+            GUIUtility.keyboardControl = 0;
+            menuFocus = index;
+            if (index == 5) { KartAudio.PlayUiBack(); QuitToMenu(); return; }
+            KartAudio.PlayUiClick();
+            switch (index)
+            {
+                case 0: OpenRoomList(); break;
+                case 1: HostOnline(); break;
+                case 2: HostLan(); break;
+                case 3: JoinLan(ipInput); break;
+                case 4:
+                    GameSession.OpenOnlineGarage = true;
+                    QuitToMenu();
+                    break;
+            }
+        }
+
+        void OnlineButton(int index, Rect r, string label, int size = 16)
+        {
+            bool focused = GUI.enabled && menuFocus == index;
+            if (focused)
+                GameUi.Outline(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), GameUi.Cocoa, 3, r.height / 2 + 3);
+            if (GameUi.ButtonEx(r, label, focused ? GameUi.Sun : index == 1 ? GameUi.Mint : GameUi.Cream,
+                GameUi.Ink, size, true, r.height / 2, focused)) ActivateOnlineMenu(index);
+        }
+
         void DrawOnlineMenu()
         {
             GameUi.DrawBackdrop(UiW, UiH);
-            GameUi.DrawCatenaryBunting(new Vector2(24f, -4f), new Vector2(460f, -6f), 26f, 10, 18f, Time.unscaledTime, 0.90f);
-            GameUi.DrawCatenaryBunting(new Vector2(UiW - 460f, -6f), new Vector2(UiW - 24f, -4f), 26f, 10, 18f, Time.unscaledTime + 1.1f, 0.90f);
-            var r = Panel(690, 566);
-            var cIn = GameUi.CardContentRect(r, 8f);
-            GameUi.DrawRibbon(new Rect(r.center.x - 196f, r.y - 20f, 392f, 58f), GameLoc.T("★  온라인 레이스  ★", "★  オンラインレース  ★"), 22);
-            float x = cIn.x, w = cIn.width, y = cIn.y + 18f;
-            var curCourse = CourseCatalog.Find(CourseId);
-
-            // Player Identity + Selected Course Strip
-            var idRow = new Rect(x, y, w, 46f);
-            GameUi.Fill(idRow, GameUi.SunSoft, 14f);
-            GameUi.Outline(idRow, GameUi.CardBorder, 1.4f, 14f);
-            GameUi.DrawDriverPortrait(new Rect(idRow.x + 8f, idRow.center.y - 18f, 36f, 36f), GameSession.Driver, GameUi.Cocoa, false);
-            GameUi.Text(new Rect(idRow.x + 52f, idRow.y + 4f, 250f, 20f), $"{KartRoster.DriverNames[GameSession.Driver]} · {KartRoster.VehicleNames[GameSession.Vehicle]}", 14, GameUi.Ink, true);
-            GameUi.BodyText(new Rect(idRow.x + 52f, idRow.y + 23f, 250f, 18f), GameLoc.T("내 카트 세팅 (차고에서 변경)", "マイカート設定（ガレージで変更）"), 11, GameUi.Muted, true);
-            if (curCourse != null) GameUi.Chip(new Rect(idRow.xMax - 190f, idRow.center.y - 14f, 180f, 28f), curCourse.DisplayName, GameUi.MintSoft, GameUi.Ink, 12);
-
-            bool idle = State == Phase.Menu;
+            var r = Panel(748, 562);
+            GameUi.DrawRibbon(new Rect(r.center.x - 220, r.y - 28, 440, 76), GameLoc.T("온라인 멀티", "オンライン対戦"), 26);
+            float x = r.x + 44, w = r.width - 88, y = r.y + 66;
+            bool idle = State == Phase.Menu && !GameTransition.Busy;
             GUI.enabled = idle;
+            GameUi.DrawDriverPortrait(new Rect(x, y, 56, 56), GameSession.Driver, GameUi.Cocoa, false);
+            GameUi.Text(new Rect(x + 68, y, 90, 56), GameLoc.T("닉네임", "ニックネーム"), 14, GameUi.Ink, true);
+            string typed = Field(new Rect(x + 164, y + 6, w - 164, 44), playerName, 16);
+            if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); PlayerPrefs.Save(); }
 
-            // Nickname row
-            float yn = y + 58f;
-            GameUi.Text(new Rect(x + 4f, yn, 68f, 38f), GameLoc.T("닉네임", "ニックネーム"), 15, GameUi.Ink, true);
-            string typed = Field(new Rect(x + 76f, yn, w - 76f, 38f), playerName, 16);
-            if (typed != playerName) { playerName = typed; PlayerPrefs.SetString("kart.name", playerName); PlayerPrefs.Save(); }   // flush now: a forced quit loses unsaved prefs (normal exit persists them)
+            y += 84;
+            OnlineButton(0, new Rect(x, y, 320, 66), GameLoc.T("방 찾기", "ルームを探す"), 23);
+            OnlineButton(1, new Rect(x + 340, y, 320, 66), GameLoc.T("방 만들기", "ルームを作成"), 23);
+            GameUi.Text(new Rect(x, y + 72, 320, 32), GameLoc.T("방장이 선택한 코스에서 달려요", "ホストが選んだコースで対戦"), 15, GameUi.Ink, false, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(x + 340, y + 72, 320, 32), GameLoc.T("대기방에서 코스를 바꿀 수 있어요", "待機室でコースを変更できます"), 15, GameUi.Ink, false, TextAnchor.MiddleCenter);
 
-            // Card 1: Internet Multiplayer (Relay Join Code) with IconGlobe!
-            var netCard = new Rect(x, yn + 50f, w, 152f);
-            GameUi.Fill(netCard, GameUi.Card, 16f);
-            GameUi.Outline(netCard, GameUi.CardBorder, 1.5f, 16f);
-            if (GameUi.IconGlobe) GUI.DrawTexture(new Rect(netCard.x + 14f, netCard.y + 10f, 30f, 30f), GameUi.IconGlobe, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(netCard.x + 50f, netCard.y + 12f, netCard.width - 64f, 26f), GameLoc.T("인터넷 멀티플레이  ·  방 목록에서 골라 방장 코스로 참가합니다", "インターネット対戦  ·  ルーム一覧から選んでホストのコースに参加"), 15, GameUi.Ink, true);
-            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 46f, netCard.width - 28f, 44f), GameLoc.T("새 온라인 방 만들기   ›", "新しいオンラインルームを作成   ›"), GameUi.Sun, GameUi.Ink, 18, true, 22f, focused: idle)) { KartAudio.PlayUiStart(); HostOnline(); }
-            float rowW = netCard.width - 28f;
-            if (GameUi.ButtonEx(new Rect(netCard.x + 14f, netCard.y + 100f, rowW, 44f), GameLoc.T("방 목록에서 참가   ›", "ルーム一覧から参加   ›"), GameUi.MintSoft, GameUi.Ink, 18, true, 22f, focused: idle)) { KartAudio.PlayUiStart(); OpenRoomList(); }
-
-            // Card 2: Local Wi-Fi (LAN) with IconPhone!
-            var lanCard = new Rect(x, netCard.yMax + 12f, w, 98f);
-            GameUi.Fill(lanCard, GameUi.Card, 16f);
-            GameUi.Outline(lanCard, GameUi.CardBorder, 1.5f, 16f);
-            if (GameUi.IconPhone) GUI.DrawTexture(new Rect(lanCard.x + 14f, lanCard.y + 10f, 28f, 28f), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(lanCard.x + 48f, lanCard.y + 11f, lanCard.width - 62f, 24f), GameLoc.T($"같은 와이파이 LAN   ·   내 IP: {Course03PhonePad.LanAddress()}", $"同じWi-Fi LAN   ·   自分のIP: {Course03PhonePad.LanAddress()}"), 14, GameUi.Ink, true);
-            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f, lanCard.y + 46f, 162f, 40f), GameLoc.T("LAN 방 열기", "LANルーム作成"), GameUi.MintSoft, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 2)) { KartAudio.PlayUiClick(); HostLan(); }
-            var ipR = new Rect(lanCard.x + 184f, lanCard.y + 46f, rowW - 332f, 40f);
-            ipInput = Field(ipR, ipInput, 32);   // room for a pasted host:port (JoinLan parses the port)
-            if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ipR.x + 12f, ipR.y, ipR.width - 20f, ipR.height), GameLoc.T("호스트 IP 입력 (예: 192.168.0.10)", "ホストIPを入力 (例: 192.168.0.10)"), 13, GameUi.WithAlpha(GameUi.Muted, 0.72f));
-            if (GameUi.ButtonEx(new Rect(lanCard.x + 14f + rowW - 140f, lanCard.y + 46f, 140f, 40f), GameLoc.T("IP로 참가", "IPで参加"), GameUi.Cream, GameUi.Ink, 14, true, 18f, focused: idle && menuFocus == 3)) { KartAudio.PlayUiClick(); JoinLan(ipInput); }
+            y += 125;
+            GameUi.Fill(new Rect(x, y, w, 112), GameUi.Card, 16);
+            GameUi.Outline(new Rect(x, y, w, 112), GameUi.CardBorder, 1.5f, 16);
+            GameUi.Text(new Rect(x + 18, y + 8, w - 36, 32), GameLoc.T("같은 네트워크에서 플레이  ·  LAN", "同じネットワークで対戦  ·  LAN"), 15, GameUi.Ink, true);
+            OnlineButton(2, new Rect(x + 16, y + 50, 166, 44), GameLoc.T("LAN 방 열기", "LANルーム作成"), 15);
+            var ip = new Rect(x + 196, y + 50, 284, 44);
+            ipInput = Field(ip, ipInput, 32);
+            if (string.IsNullOrEmpty(ipInput)) GameUi.BodyText(new Rect(ip.x + 12, ip.y, ip.width - 20, ip.height), GameLoc.T("방장 IP 입력", "ホストのIPを入力"), 15, GameUi.Muted);
+            OnlineButton(3, new Rect(x + 494, y + 50, 150, 44), GameLoc.T("IP로 참가", "IPで参加"), 15);
+            if (idle && !string.IsNullOrEmpty(Status))
+                GameUi.WrappedText(new Rect(x, y + 118, w, 54), Status, 14, new Color(.75f,.24f,.20f), true, TextAnchor.MiddleCenter);
+            else
+                GameUi.Text(new Rect(x, y + 118, w, 54),
+                    $"{KartRoster.DriverNames[GameSession.Driver]}   ·   {KartRoster.VehicleNames[GameSession.Vehicle]}",
+                    16, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            OnlineButton(4, new Rect(x + w - 202, r.yMax - 88, 202, 48), GameLoc.T("차고에서 꾸미기", "ガレージで変更"));
+            OnlineButton(5, new Rect(x, r.yMax - 88, 160, 48), GameLoc.T("‹  모드 선택", "‹  モード選択"));
             GUI.enabled = true;
-
-            if (!string.IsNullOrEmpty(Status) && idle)
-            {
-                var stR = new Rect(x, lanCard.yMax + 10f, w, 38f);
-                GameUi.Fill(stR, new Color(1f, .92f, .90f), 12f);
-                GameUi.Outline(stR, GameUi.Coral, 1.4f, 12f);
-                GameUi.Text(new Rect(stR.x + 14f, stR.y, stR.width - 28f, stR.height), Status, 13, new Color(.75f, .24f, .20f), true);
-            }
-            if (GameUi.ButtonEx(new Rect(x, cIn.yMax - 44f, 180f, 44f), GameLoc.T("‹  메인 메뉴", "‹  メインメニュー"), GameUi.Cream, GameUi.Ink, 15, true, 22f, focused: idle && menuFocus == 4)) { KartAudio.PlayUiBack(); QuitToMenu(); }
-
-            // Dedicated Animated Storybook Connecting / Matchmaking Overlay!
             if (State == Phase.Connecting || Flag("-kart-online-connect")) DrawConnectingOverlay();
         }
 

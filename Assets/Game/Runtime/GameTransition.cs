@@ -153,6 +153,19 @@ namespace KartUnity.Game
                 targetScenery = Resources.Load<Texture2D>("Scenery/" + cur.id);
                 targetSymbol = Resources.Load<Texture2D>("Symbols/" + cur.id);
             }
+            if (GameSession.FromMenu && GameSession.Mode == GameMode.Online && sceneName != "menu")
+            {
+                targetCourse = null;
+                targetSymbol = GameUi.IconGlobe;
+                targetHeadline = GameLoc.T("온라인 멀티", "オンライン対戦");
+                targetSubline = GameLoc.T("방 찾기 · 방 만들기", "ルームを探す・作成する");
+                targetCourseTip = GameLoc.T("참가하면 방장이 선택한 코스에서 함께 달려요.", "参加するとホストが選んだコースで走ります。");
+            }
+            else if (sceneName == "menu" && !GameSession.OpenOnlineGarage && GameSession.TitleDismissed)
+            {
+                targetHeadline = GameLoc.T("모드 선택", "モード選択");
+                targetSubline = GameLoc.T("싱글 · 로컬 · 온라인", "シングル・ローカル・オンライン");
+            }
             tipIndex = Mathf.Abs((targetCourse != null ? targetCourse.id.GetHashCode() : 0) + Mathf.FloorToInt(Time.unscaledTime)) % RaceTips.Length;
             targetTipIcon = Resources.Load<Texture2D>(RaceTips[tipIndex].icon);
             loadProgress = 0.04f;
@@ -377,7 +390,7 @@ namespace KartUnity.Game
 
             // Animated status label + percentage readout underneath
             string dots = new string('.', 1 + (Mathf.FloorToInt(now * 3f) % 3));
-            string modeTxt = targetCourse != null ? GameLoc.T($"{targetCourse.DisplayName} 코스 준비 중{dots}", $"{targetCourse.DisplayName} コース準備中{dots}") : GameLoc.T($"차고로 돌아가는 중{dots}", $"ガレージへ戻る中{dots}");
+            string modeTxt = targetCourse != null ? GameLoc.T($"{targetCourse.DisplayName} 코스 준비 중{dots}", $"{targetCourse.DisplayName} コース準備中{dots}") : GameLoc.T($"메뉴 준비 중{dots}", $"メニュー準備中{dots}");
             GameUi.OutlinedText(new Rect(barOuter.x, barOuter.yMax + 8f, 660f, 26f), modeTxt, 16, GameUi.Cream, GameUi.Cocoa, TextAnchor.MiddleLeft, 2.0f);
             GameUi.OutlinedText(new Rect(barOuter.xMax - 120f, barOuter.yMax + 8f, 120f, 26f), $"{Mathf.RoundToInt(prog * 100)}%", 18, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleRight, 2.2f);
             GUI.color = Color.white;
