@@ -248,31 +248,48 @@ public static class RouteTrials
                 EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(entry.id));
                 var race = Object.FindFirstObjectByType<OnlineRace>();
                 TourStage.Mount(race.course);
-                for (int level = 0; level <= 3; level++)
+                var ticksByLevel = new int[4];
+                // The extra run disables ground drift on ordinary turns. Preserve rhythm and apex inputs.
+                int comparisons = entry.id == "course01" ? KartRoster.DriverNames.Length * KartRoster.VehicleNames.Length : 1;
+                for (int test = 0; test < 4 + comparisons; test++)
                 {
+                    int level = Mathf.Min(test, 3);
+                    int combo = Mathf.Max(0, test - 4);
                     var k = new GameObject("Pace trial").AddComponent<Course03Drive>();
                     k.course = race.course;
                     k.wheels = k.frontSteering = Array.Empty<Transform>();
                     k.spawn = k.course.transform.Find("Grid/P1");
                     k.humanInput = k.showHud = false;
-                    KartRoster.Apply(k, 0, 0);
+                    KartRoster.Apply(k, combo / KartRoster.VehicleNames.Length, combo % KartRoster.VehicleNames.Length);
                     awake.Invoke(k, null);
                     var drive = level < 3 ? race.CpuPilot(0, k.topSpeed, level) :
                         race.RacePilot(0, k.topSpeed, 2);
                     int ticks = 0;
                     while (ticks < 12000 && k.CompletedLaps < 3)
                     {
-                        k.Drive(drive(k), 1f/60f);
+                        var input = drive(k);
+                        if (test == 4 && !k.Airborne && entry.id != "course03" && entry.id != "course07")
+                            input.drift = false;
+                        k.Drive(input, 1f/60f);
                         ticks++;
                     }
-                    Debug.Log($"PACE {entry.id} {level} {ticks} {k.CompletedLaps} {k.Falls} {k.MiniBoostCount}");
-                    if (k.CompletedLaps < 3) failures++;
+                    // level 3 is the full-speed reference using hard cornering and drift logic.
+                    if (test < 4)
+                    {
+                        ticksByLevel[level] = ticks;
+                        Debug.Log($"PACE {entry.id} {level} {ticks} {k.CompletedLaps} {k.Falls} {k.MiniBoostCount}");
+                    }
+                    else if (test == 4) Debug.Log($"NO_DRIFT {entry.id} {ticks}");
+                    else Debug.Log($"COMBO {entry.id} {combo} {ticks}");
+                    if (k.CompletedLaps < 3 || k.Falls != 0) failures++;
                     Object.DestroyImmediate(k.gameObject);
                 }
+                for (int level=0; level<3; level++)
+                    if (ticksByLevel[level] <= ticksByLevel[level+1]) failures++;
             }
         }
         finally { EditorSceneManager.OpenScene(MenuAuthor.ScenePath); }
-        if (failures > 0) throw new InvalidOperationException($"Pace DNFs {failures}");
+        if (failures > 0) throw new InvalidOperationException($"Pace failures {failures}");
     }
 
     public static void Run()
