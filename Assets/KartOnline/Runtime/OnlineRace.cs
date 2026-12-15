@@ -69,6 +69,7 @@ namespace KartUnity.Online
             public bool finishCredited;              // host: finish claim credited at validatedLaps == laps-1 (dropped-crossing surplus carried in)
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
             public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
+            public readonly Queue<double> unackedGrantSent = new Queue<double>(); // host: grants sent but not yet reflected in a relayed state
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
@@ -1302,6 +1303,7 @@ namespace KartUnity.Online
                     && slot.last.laps == slot.validatedLaps
                     && stepOk)
                 { slot.sawFinalCheckpoint = true; slot.sawFinalAtSurplus = rawLaps - slot.validatedLaps; }
+                while (slot.unackedGrantSent.Count > 0 && s.time >= slot.unackedGrantSent.Peek()) slot.unackedGrantSent.Dequeue();
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 if (slot.finishCredited && slot.crossAt < 0) slot.crossAt = s.time;
                 if (slot.remote) slot.remote.Push(s);
@@ -1505,12 +1507,25 @@ namespace KartUnity.Online
                 grantedBySlot.Remove(slot);
         }
 
+        // Free inventory slots a relayed state still shows (mirrors Course03Drive.CanTakeItem).
+        static int FreeItemSlots(KartNetState st) =>
+            (st.item == 0 && st.pendingItem == 0 && st.rollLeft <= 0f ? 1 : 0)
+            + (st.reserveItem == 0 && st.pendingReserveItem == 0 && st.reserveRollLeft <= 0f ? 1 : 0);
+
         void HostClaim(int slot, int pod)
         {
             float now = items.now;
             if (!items.PodVisible(pod, now)) return;                    // someone else got it first
             var claimPod = items.pods[pod];
             if (!NearStation(slot, claimPod.station, claimPod.lateral, Course03Items.PodReach + 3f, Course03Items.PodReach + 2f)) return;
+            // Record a grant only when the client can actually receive it: a full/rolling
+            // inventory drops GrantItem locally, and the orphaned host record would otherwise
+            // pass HoldsItem for an item the client never held. Grants already sent but not yet
+            // reflected in a relayed state count against the free slots the state shows.
+            var claimSlot = slots[slot];
+            bool canReceive = claimSlot.kart ? claimSlot.kart.CanTakeItem
+                : claimSlot.hasState && FreeItemSlots(claimSlot.last) > claimSlot.unackedGrantSent.Count;
+            if (!canReceive) return;
             claims++;
             float until = now + items.respawnSeconds;
             items.HidePod(pod, until);
@@ -1530,7 +1545,7 @@ namespace KartUnity.Online
             heldItems.Add(item);   // host grant record: the only ownership evidence for a remote slot
             var s = slots[slot];
             if (s.kart) s.kart.GrantItem(item);
-            else if (s.owner != NoOwner) SendTo("g", s.owner, (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)item); });
+            else if (s.owner != NoOwner) { SendTo("g", s.owner, (ref FastBufferWriter w) => { w.WriteValueSafe((byte)slot); w.WriteValueSafe((byte)item); }); s.unackedGrantSent.Enqueue(HostNow); }
         }
 
         void HostHoney(int slot, float station, float lateral)

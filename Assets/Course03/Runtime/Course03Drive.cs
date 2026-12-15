@@ -546,7 +546,7 @@ namespace KartUnity.Courses
 
             if (items && !Airborne)
             {
-                if (items.net != null) { foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
+                if (items.net != null) { if (CanTakeItem) foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
                 else if (CanTakeItem)
                 {
                     // Offline grants per pod contacted, like the online per-pod ClaimPod path:
