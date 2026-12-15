@@ -261,7 +261,7 @@ function connect() {
   ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', role: 'controller', ui: 'course03-v2', seat: seatToken }));
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.type === 'welcome') { slot = m.slot; if (m.seat) { seatToken = m.seat; try { localStorage.setItem('c03.seat', m.seat); } catch (e) { } } setStatus(true, 'connected', slot); sendInput(); }
+    if (m.type === 'welcome') { slot = m.slot; if (m.seat) { seatToken = m.seat; try { localStorage.setItem('c03.seat', m.seat); } catch (e) { } } setStatus(true, 'connected', slot); resetPulse = false; /* drop taps made while disconnected */ sendInput(); }
     if (m.type === 'pulse') {
       const ms = Math.min(75, Math.max(0, m.ms | 0));
       if (ms && !suspended && !document.hidden) buzz(m.echo ? [ms, 32, Math.ceil(ms * .62)] : ms);
@@ -288,7 +288,7 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => { slot = 0; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
+  ws.onclose = () => { slot = 0; resetPulse = false; releaseControls(); tricksSeen = null; Pad.lobby.hide(); setStatus(false, 'lost'); setTimeout(connect, 1000); };
   ws.onerror = () => ws.close();
 }
 function setStatus(on, key, n) { status = [on, key, n]; $('dot').classList.toggle('on', on); $('status').textContent = Pad.t(key, n); }
