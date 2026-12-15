@@ -333,7 +333,7 @@ namespace KartUnity.Online
                 var badge = new Rect(780, 15, 258, 44);
                 GameUi.HudBox(badge, 22f, GameUi.Sun);
                 if (lobbyCourseSymbol) GUI.DrawTexture(new Rect(badge.x + 10, badge.y + 7, 30, 30), lobbyCourseSymbol, ScaleMode.ScaleToFit);
-                GameUi.Text(new Rect(badge.x + 44, badge.y + 3, badge.width - 54, 21), cInfo.name, 14, GameUi.Ink, true);
+                GameUi.Text(new Rect(badge.x + 44, badge.y + 3, badge.width - 54, 21), cInfo.DisplayName, 14, GameUi.Ink, true);
                 GameUi.BodyText(new Rect(badge.x + 44, badge.y + 22, badge.width - 54, 18), $"{cInfo.lengthMetres:0}m  ·  {cInfo.DisplaySubtitle}", 12, GameUi.Muted, true);
             }
 
@@ -693,7 +693,7 @@ namespace KartUnity.Online
 
             // Course quick-switcher right inside local lobby
             var curCourse = CourseCatalog.Find(CourseId);
-            if (Stepper(new Rect(qx, 414, qw, 34), curCourse != null ? curCourse.name : CourseId, out int cStep))
+            if (Stepper(new Rect(qx, 414, qw, 34), curCourse != null ? curCourse.DisplayName : CourseId, out int cStep))
                 SwitchLocalCourse(cStep);
             if (lobbyFocus == 2) GameUi.Outline(new Rect(qx, 414, qw, 34), GameUi.Cocoa, 2.6f, 12f);
 
