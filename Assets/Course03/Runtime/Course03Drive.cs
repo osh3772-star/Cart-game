@@ -280,7 +280,10 @@ namespace KartUnity.Courses
             StopTrick();
             Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; spinDurationHit = spinFrom = spinTarget = 0f; hop = 0f;
             boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
-            behindStart = false;   // a respawn never carries the reversed-across-the-line residue
+            // Only a respawn landing ahead of the line clears the reversed-across-the-line
+            // residue (mirrors the forward wrap in UpdateLap): a last-valid spot wrapped
+            // behind the line keeps behindStart, or Progress would read a lap too high.
+            if (lastValidDistance <= .85f * course.Length) behindStart = false;
         }
 
         protected void Update()
