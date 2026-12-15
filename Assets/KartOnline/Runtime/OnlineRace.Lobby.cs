@@ -318,7 +318,13 @@ namespace KartUnity.Online
 
             // Sunlit Sky-to-Cream Storybook Header + Festive Catenary Bunting in the open middle gap (zero text overlap!)
             GameUi.DrawHeaderBar(UiW, 74f, withBunting: false);
-            GameUi.DrawCatenaryBunting(new Vector2(416f, -2f), new Vector2(772f, -2f), 24f, 9, 16f, Time.unscaledTime, 0.92f);
+            if (CourseDrop.For(LobbyCourse).Length > 0)
+            {
+                GameUi.DrawCatenaryBunting(new Vector2(416f,-2f),new Vector2(540f,-2f),16f,4,12f,Time.unscaledTime,.92f);
+                if (CourseFallToggle.Draw(new Rect(544,5,188,35), LobbyCourse, roomFalls,
+                    IsHost && !showLobbySound && !preparing, true)) ToggleRoomFalls();
+            }
+            else GameUi.DrawCatenaryBunting(new Vector2(416f, -2f), new Vector2(772f, -2f), 24f, 9, 16f, Time.unscaledTime, 0.92f);
 
             if (lobbyCourseSymbol)
             {

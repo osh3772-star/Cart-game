@@ -13,6 +13,8 @@ namespace KartUnity.Online
         public float heading, speed, distance, lateral, slide;
         public byte laps, nextCheckpoint, flags;
         public sbyte steer;
+        public short rescueClock;
+        public bool Rescuing => RescueView.InFlight(rescueClock);
         public byte posture, contact, contactPhase;       // KartReactions.Motion, KartImpact.Code and Phase
         public byte posePhase;                            // normalized spin (FxTrick) or suspension recovery
         public byte fx;                                   // item effects other PCs draw (rocket, rain cloud, slipstream)
@@ -28,6 +30,24 @@ namespace KartUnity.Online
         public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;
         public const byte FxTrick = 32, FxTrickRoll = 64, FxTrickRight = 128;   // a jump trick is playing: roll or flat spin, which way
         public int DriftTier => (flags >> 2) & 3;
+        // The host only relays a non-driving state inside a real opening.
+        // A return guard can count down only after an observed rescue.
+        public bool ValidRescue(Course03Track track, KartNetState previous)
+        {
+            if (rescueClock == 0) return true;
+            if (!track || !track.FallsEnabled) return false;
+            if (!Rescuing)
+                return rescueClock > RescueView.EndMs && rescueClock <= RescueView.EndMs + RescueView.GraceMs &&
+                    (previous.Rescuing || previous.rescueClock >= rescueClock);
+            if (Mathf.Abs(speed) > .01f ||
+                !CourseDrop.Open(track.CourseId,distance,rescueClock < 0 ? -1 : 1,-CourseDrop.PostClearance))
+                return false;
+            return !previous.Rescuing ||
+                (Mathf.Sign(rescueClock) == Mathf.Sign(previous.rescueClock) &&
+                 Mathf.Abs((int)rescueClock) >= Mathf.Abs((int)previous.rescueClock) &&
+                 Mathf.Abs(distance-previous.distance) < .05f);
+        }
+
         public bool Has(byte flag) => (flags & flag) != 0;
         public bool HasFx(byte f) => (fx & f) != 0;
     }
@@ -57,6 +77,7 @@ namespace KartUnity.Online
         public int Received { get; private set; }
         public int GlidePackets { get; private set; }
         public int DivePackets { get; private set; }
+        public int RescuePackets { get; private set; }
         public double LargestGap { get; private set; }
 
         // Shown heading and speed (Velocity), item props and particle debts.
@@ -79,6 +100,9 @@ namespace KartUnity.Online
         public float Station => Latest.distance;
         public float Side => Latest.lateral;
         public bool Rocket => Latest.HasFx(KartNetState.FxRocket);
+        RescueView rescueView;
+        bool showingRescue;
+        public bool Protected => showingRescue || Latest.rescueClock != 0;
 
         void Awake()
         {
@@ -87,6 +111,8 @@ namespace KartUnity.Online
             if (body) { bodyRest = body.localRotation; bodyRestPos = body.localPosition; bodyRestScale = body.localScale; }
             if (Application.isPlaying) KartImpactFx.Prepare();
             if (rig) reactions = new KartReactions(rig, this);
+            if (body && course && course.FallsEnabled && CourseDrop.For(course.CourseId).Length > 0)
+                rescueView = new RescueView(body,rig ? rig.Driver : 0);
             shownHeading = transform.eulerAngles.y;
             if (nameTag) tagY = nameTag.transform.localPosition.y;
             if (propMaterial)
@@ -100,6 +126,8 @@ namespace KartUnity.Online
         void OnDisable()
         {
             accents.Hide();
+            rescueView?.Clear();
+            showingRescue = false;
             KartField.All.Remove(this);
         }
 
@@ -124,6 +152,7 @@ namespace KartUnity.Online
             buffer.Add(s); Latest = s; Received++;
             if (s.HasFx(KartNetState.FxGlide)) GlidePackets++;
             if (s.HasFx(KartNetState.FxDive)) DivePackets++;
+            if (s.Rescuing) RescuePackets++;
             if (buffer.Count > 40) buffer.RemoveAt(0);
         }
 
@@ -140,7 +169,7 @@ namespace KartUnity.Online
             {
                 a = b = buffer[buffer.Count - 1];
                 float ahead = (float)System.Math.Min(t - a.time, MaxExtrapolation);
-                Apply(Present(a.position, a.heading, a.speed, a.distance, a.lateral, ahead), a.heading, a, dt);
+                Apply(a.Rescuing ? a.position : Present(a.position, a.heading, a.speed, a.distance, a.lateral, ahead), a.heading, a, dt);
                 return;
             }
             else
@@ -150,6 +179,14 @@ namespace KartUnity.Online
             }
             float heading = Mathf.LerpAngle(a.heading, b.heading, k), speed = Mathf.Lerp(a.speed, b.speed, k);
             var shown = k < .5f ? a : b;
+            // Prediction onto the road plane would erase the actual fall.
+            if (shown.Rescuing)
+            {
+                if (a.Rescuing && b.Rescuing && Mathf.Sign(a.rescueClock) == Mathf.Sign(b.rescueClock))
+                    shown.rescueClock = (short)Mathf.RoundToInt(Mathf.Lerp(a.rescueClock, b.rescueClock, k));
+                Apply(Vector3.Lerp(a.position,b.position,k),heading,shown,dt);
+                return;
+            }
             // The sender supplies drift, spin and bounce yaw. Never synthesize
             // yaw from the spectator's wall clock at the end of a spin.
             shown.slide = Mathf.LerpAngle(a.slide, b.slide, k);
@@ -191,6 +228,35 @@ namespace KartUnity.Online
 
         void Apply(Vector3 target, float heading, KartNetState s, float dt)
         {
+            if (s.Rescuing)
+            {
+                float age = RescueView.Age(s.rescueClock);
+                if (!showingRescue)
+                {
+                    accents.Hide();
+                    hopAge = 0;
+                    reactions?.Reset();
+                    if (rig) rig.ResetPose();
+                    if (body)
+                    {
+                        body.SetLocalPositionAndRotation(bodyRestPos,bodyRest);
+                        body.localScale = bodyRestScale;
+                        rescueView ??= new RescueView(body,rig ? rig.Driver : 0);
+                    }
+                    gear?.Tick(false,false,0,0,0);
+                    if (bubble) bubble.gameObject.SetActive(false);
+                    if (rocketProp) rocketProp.gameObject.SetActive(false);
+                    if (cloudProp) cloudProp.gameObject.SetActive(false);
+                }
+                showingRescue = true;
+                shownHeading = heading;
+                shownSpeed = 0;
+                transform.SetPositionAndRotation(target,Quaternion.Euler(0,heading,0));
+                rescueView?.Pose(age,s.rescueClock < 0 ? -1 : 1);
+                if (course && course.Tour && body) course.Tour.Contact(transform,ref tyreContact,age < RescueView.Seat);
+                return;
+            }
+            if (showingRescue) { rescueView?.Clear(); showingRescue = false; }
             Vector3 now = transform.position;
             float error = Vector3.Distance(now, target);
             Vector3 p = error > 3f ? target : Vector3.Lerp(now, target, 1f - Mathf.Exp(-dt / .035f));

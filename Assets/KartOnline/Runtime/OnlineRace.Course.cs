@@ -6,6 +6,7 @@ using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using KartUnity.Game;
+using KartUnity.Courses;
 using KartUnity.Audio;
 
 namespace KartUnity.Online
@@ -16,6 +17,17 @@ namespace KartUnity.Online
         // not part of the connection protocol. Only load a scene once the host starts.
         string selectedCourse;
         string LobbyCourse => selectedCourse ?? CourseId;
+        bool roomFalls;
+
+        void ToggleRoomFalls()
+        {
+            if (!IsHost || State != Phase.Lobby || preparing || showLobbySound ||
+                CourseDrop.For(LobbyCourse).Length == 0) return;
+            roomFalls = !roomFalls;
+            GameSession.SetFalls(LobbyCourse, roomFalls);
+            if (mode == GameMode.Online) readyMask = 1;
+            BroadcastRoster();
+        }
         bool preparing, loadRequested, localLoaded;
         int loadRound;
         double loadDeadline, nextAck;
@@ -27,6 +39,16 @@ namespace KartUnity.Online
         {
             if (CourseCatalog.Find(id) == null || id == selectedCourse) return;
             selectedCourse = id;
+            if (IsHost)
+            {
+                roomFalls = GameSession.FallsFor(id);
+                // Standalone bots exercise both rules without touching saved settings.
+                if (Flag("-kart-bot") && CourseDrop.For(id).Length > 0)
+                {
+                    if (Arg("-kart-falls") == "off") roomFalls = false;
+                    else if (Flag("-kart-rescue-trial") || Arg("-kart-falls") == "on") roomFalls = true;
+                }
+            }
             lobbyScenery = lobbyCourseSymbol = null;
             Debug.Log("[Room] course=" + id);
         }
@@ -149,6 +171,7 @@ namespace KartUnity.Online
             State = Phase.Lobby;
             mode = GameMode.Online;
             SelectCourse(prior.LobbyCourse);
+            roomFalls = prior.roomFalls;
             preparing = true;
             loadRound = prior.loadRound;
             loadDeadline = prior.loadDeadline;

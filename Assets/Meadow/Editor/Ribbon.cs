@@ -61,6 +61,11 @@ namespace KartUnity.Meadow
                     Edge(details,5.45f,5.96f,((i/4)%2)==0?cream:curb,.017f);
                     var lake=Courses.TravelProfile.For(Lake?2:Valley?4:0);
                     float water=lake.Basin((s+e)*.5f);
+                    if(Gap((s+e)*.5f,sign))
+                    {
+                        CutBank(verge,s,e,sign);
+                        continue;
+                    }
                     Edge(verge,6,7.45f,water>.06f?Lake?0x88ABB7:0x7ECAAE:Island?0xF5D390:Sky?0x7864AB:Hollow?0xB89A80:bridge?0xB38160:0xE9CF99);
                     if(!bridge)
                     {
@@ -116,6 +121,7 @@ namespace KartUnity.Meadow
             Layer("Verge",verge,true);
             if(Outing) VergePattern(details);
             if(Sky) StarInlays(details);
+            DropProtection(timber);
             Layer("Circuit markings",details,false,false);
             if(Valley) BridgeTrim(timber);
             if(Sky) SkyRail(timber);
@@ -233,6 +239,7 @@ namespace KartUnity.Meadow
                 if(Abs(angle)<21 || s-last<17) continue;
                 if(Forest && s>=193 && s<=207) continue;
                 int sign=angle>0?1:-1;
+                if(Gap(s,-sign,8)) continue;
                 V post=At(s,-10.6f*sign); post.y=Hollow?route.Sample(s).y+ground:Floor(post);
                 if(Sky || Island) post=At(s,-8.23f*sign,-.8f);
                 if(Distance(post)<(Sky || Island?7.95f:10) || (Sky && (Abs(s-43)<18 || Abs(s-160)<18)) || (Festival && (s<80 || s>len-22))) continue;

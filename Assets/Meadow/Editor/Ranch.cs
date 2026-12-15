@@ -32,7 +32,8 @@ namespace KartUnity.Meadow
             float knoll=3*(1-Ease(9,28,r));
             float folds=Sin(p.z*.059f)+1.17f*Cos(p.x*.11f)+1.43f*Sin((p.x-p.z)*.051f);
             float open=knoll+Ease(72,144,r)*(3.81f+folds);
-            return ground+Lerp(y,open,Ease(10,30,Sqrt(best)));
+            return Ravine(len*(index-2+4*Clamp01(V.Dot(Flat(p-a),ab)/ab.sqrMagnitude))/N,
+                p,ground+Lerp(y,open,Ease(10,30,Sqrt(best))));
         }
 
         void Hilltop()

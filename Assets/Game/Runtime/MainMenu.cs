@@ -275,7 +275,13 @@ namespace KartUnity.Game
             else if (forceHub || anyGuide || forceControls || forceSound || GameSession.TitleDismissed) shellState = ShellState.Hub;
             else shellState = ShellState.Title;
 
-            if (forceCourses) garageTab = 1;
+            if (forceCourses)
+            {
+                garageTab = 1;
+                int index = System.Array.IndexOf(args, "-kart-course");
+                if (index >= 0 && index + 1 < args.Length && CourseCatalog.Find(args[index+1]) != null)
+                    GameSession.Course = args[index+1];
+            }
             if (anyGuide)
             {
                 showItemGuide = true;
@@ -731,6 +737,13 @@ namespace KartUnity.Game
             }
         }
 
+        void ToggleCourseFalls()
+        {
+            var id = GameSession.Course;
+            if (CourseDrop.For(id).Length == 0) return;
+            GameSession.SetFalls(id, !GameSession.FallsFor(id));
+        }
+
         void CycleCourse(int step)
         {
             var entries = CourseCatalog.Courses;
@@ -807,7 +820,8 @@ namespace KartUnity.Game
                 if (Input.GetKeyDown(KeyCode.Z)) CycleCourse(-1);
                 if (Input.GetKeyDown(KeyCode.X)) CycleCourse(1);
                 // Forest mist (course10 only, drawn on the course tab hero): F or pad Start toggles it.
-                if (garageTab == 1 && GameSession.Course == "course10" && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
+                if (garageTab == 1 && CourseFallToggle.Pressed) ToggleCourseFalls();
+            if (garageTab == 1 && GameSession.Course == "course10" && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
                 { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
                 if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.JoystickButton7)) StartRace();
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) ReturnToHub();
@@ -1618,8 +1632,7 @@ namespace KartUnity.Game
             for (int i = 0; i < courses.Length; i++)
             {
                 int row = i / Cols, col = i % Cols;
-                float rowOffset = row == 2 ? (cw + gap) * 0.5f : 0f;
-                var baseR = new Rect(px + rowOffset + col * (cw + gap), yg + row * (ch + gap), cw, ch);
+                var baseR = new Rect(px + col * (cw + gap), yg + row * (ch + gap), cw, ch);
                 bool on = GameSession.Course == courses[i].id;
                 bool hov = !ModalOpen && baseR.Contains(Event.current.mousePosition);
                 float sc = (on && cPop < 1f) ? Mathf.Lerp(0.90f, 1f, UiEase.OutBack(cPop)) : hov ? 1.03f : 1f;
@@ -1655,7 +1668,14 @@ namespace KartUnity.Game
                 { GameSession.Course = courses[i].id; coursePopAt = Time.unscaledTime; GameSession.Save(); KartAudio.PlayUiSelect(); }
             }
 
-            float yo = yg + 3 * (ch + gap) + 10f;
+            // The last cell of the 4 x 3 course grid is a rule, separate from
+            // both the thumbnail targets and the forest mist button.
+            int rows = Mathf.CeilToInt((courses.Length + 1f) / Cols);
+            var rule = new Rect(px + (Cols-1)*(cw+gap), yg + (rows-1)*(ch+gap), cw, ch);
+            if (CourseFallToggle.Draw(rule, selected.id, GameSession.FallsFor(selected.id), !ModalOpen))
+                ToggleCourseFalls();
+
+            float yo = yg + rows * (ch + gap) + 10f;
             GameUi.Fill(new Rect(px, yo - 6f, pw, 1.5f), GameUi.WithAlpha(GameUi.Cocoa, 0.22f));
             if (GameSession.Mode != GameMode.Online)
             {

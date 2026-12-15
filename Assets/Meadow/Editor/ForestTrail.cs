@@ -43,7 +43,7 @@ namespace KartUnity.Meadow
             float d0=Sqrt(best);
             float ridge=Ease(80,138,Flat(p).magnitude)*(8+3*Sin(p.x*.099f)+3*Sin(p.z*.147f));
             float margin=Flat(p-pool).magnitude;
-            return ground+Lerp(y,ridge,Ease(10,27,d0))*Ease(14,19,margin);
+            return Ravine(s,p,ground+Lerp(y,ridge,Ease(10,27,d0))*Ease(14,19,margin));
         }
 
         void ForestPanel(int i,float s,float e,InkMesh road,InkMesh verge,InkMesh marks,InkMesh logs)
@@ -80,6 +80,11 @@ namespace KartUnity.Meadow
                 Line(marks,a-u*.70f+rise,b-v*.70f+rise,b-v*.57f+rise,a-u*.57f+rise,cream);
                 int rgb=i/4%2==0?cream:w<5.6f?0xEB7347:0x379788;
                 Line(marks,a-u*.51f+rise,b-v*.51f+rise,b+rise,a+rise,rgb);
+                if(Gap((s+e)*.5f,sign))
+                {
+                    CutBank(verge,s,e,sign);
+                    continue;
+                }
                 V c=a+u*2.28f,d=b+v*2.28f;
                 c.y=Floor(c)-.08f;
                 d.y=Floor(d)-.08f;

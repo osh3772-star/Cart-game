@@ -55,7 +55,10 @@ namespace KartUnity.Meadow
                     float open=Max(RiseAt(s,108,142,204,242),RiseAt(s,381,410,512,545));
                     float swash=Sin(s*.157f+side)*.7f+Sin(s*.52f)*.32f;
                     float land=edge.y+.13f+swash*.28f;
-                    if(j==0) return edge;
+                    float cliff=0;
+                    foreach(var drop in CourseDrop.For(route.CourseId))
+                        if(drop.Side==side) cliff=Max(cliff,drop.Exposure(s));
+                    if(j==0) return edge-up*cliff*(Max(0,edge.y)+2);
                     float beach=side>0?1:.91f;
                     V bank=mid+radial*(side*beach*(r+swash*.62f));
                     p=V.Lerp(p,bank,SmoothStep(0,1,InverseLerp(8,17,r)));
@@ -68,6 +71,9 @@ namespace KartUnity.Meadow
                     float depth=Min(edge.y-.23f,-1.5f);
                     float low=j==1?edge.y-.24f:j==2?edge.y-.48f:j<7?depth-j*.41f+swash*.26f:-8.5f;
                     p.y=Lerp(high,low,open);
+                    // The first inlet is narrow: keep the bank carrying the palms.
+                    float channel=s<108?1-Ease(1,3,j):1-Ease(6,10,j);
+                    if(j<10) p.y=Lerp(p.y,-2-.45f*j,cliff*channel);
                     return p;
                 }
                 for(int i=0;i<N;i++)

@@ -54,7 +54,9 @@ namespace KartUnity.Meadow
                 int glow=violet?0xED86FA:0x46F9DA;
                 for(int j=-3;j<=3;j++)
                 {
-                    V basePoint=At(s+j*.94f,side*R(9.68f,10.69f),-.21f);
+                    bool pit=Courses.CourseDrop.Open(t.CourseId,s,side,3);
+                    V basePoint=At(s+j*.94f,side*(R(9.68f,10.69f)+(pit?1.61f:0)),pit?-1.2f:-.21f);
+                    if(pit) m.Rod(basePoint-up*5,basePoint,.93f,1.17f,0x433E62,7);
                     m.Oval(basePoint,new V(R(.82f,1.58f),R(.59f,1.41f),R(.98f,1.59f)),j%2==0?0x4C4167:0x34375A,9,5);
                     float h=R(1.94f,4.02f)*(1-Abs(j)*.138f);
                     V axis=q*new V(R(-.39f,.31f)*side,h,.39f*j);

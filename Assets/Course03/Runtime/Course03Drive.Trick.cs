@@ -74,7 +74,7 @@ namespace KartUnity.Courses
         // Any trick input. It only arms: the window at a takeoff decides (see the top of this file).
         public void TriggerJumpTrick(Vector2 flickDir)
         {
-            if (SimTime - trickInputAt < trickCooldown) return;
+            if (Rescuing || SimTime - trickInputAt < trickCooldown) return;
             trickInputAt = SimTime;
             trickInputDir = flickDir;
             TrickInputs++;

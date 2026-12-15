@@ -53,7 +53,9 @@ namespace KartUnity.Courses
                 driftCharge=hop=0;
                 if(lift>0) fovKick=Max(fovKick,4);
             }
-            if (!Gliding && previous>lip && Distance<=lip && launch>.23f)
+            // A forward pass over the start line also wraps from above the lip
+            // to below it. Only a local backwards step can hit the back face.
+            if (!Gliding && previous>lip && Distance<=lip && previous-Distance<3 && launch>.23f)
             {
                 // Grounded kart reaching the lip's back face from the road below: stop at the
                 // face (like the Jump path) instead of popping .68m up onto the ramp top.

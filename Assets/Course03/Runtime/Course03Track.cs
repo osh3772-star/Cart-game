@@ -23,6 +23,25 @@ namespace KartUnity.Courses
         public const float RoadWidth = 12f;
         public const float VergeDrop = .32f;
         public string CourseId => courseId;
+
+        // Both art variants are baked with the course. The same instance rule
+        // drives every local racer, CPU and incoming remote state for this race.
+        [SerializeField, HideInInspector] GameObject dropWarnings, dropRails;
+        public bool FallsEnabled { get; private set; } = true;
+
+        public void BindDropLayers(GameObject warnings, GameObject rails)
+        {
+            dropWarnings = warnings;
+            dropRails = rails;
+            SetFallsEnabled(true);
+        }
+
+        public void SetFallsEnabled(bool enabled)
+        {
+            FallsEnabled = enabled && CourseDrop.For(courseId).Length != 0;
+            if (dropWarnings) dropWarnings.SetActive(FallsEnabled);
+            if (dropRails) dropRails.SetActive(!FallsEnabled);
+        }
         [System.NonSerialized] public TourStage Tour;
         [HideInInspector] public Texture3D cavernBounce;
         [HideInInspector] public Vector3 cavernOrigin, cavernExtent;

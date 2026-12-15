@@ -145,6 +145,7 @@ namespace KartUnity.Meadow
             for(int j=0;j<35;j++)
             {
                 float s=j*13.4f+(side+1)*2.54f;
+                if(Courses.CourseDrop.Open(t.CourseId,s,side,3)) continue;
                 float x=side*(t.HalfWidth(s)+2.37f+.32f*Sin(3.6f*j));
                 V root=At(s,x,-1.6f);
                 if(!Open(root,.061f)) continue;

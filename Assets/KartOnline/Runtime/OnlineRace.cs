@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 13; // Kart state carries pending (still-rolling) item grants for takeover; balloon target is a signed sbyte (-1 = straight flight); invuln/ram-guard remaining time rides along for takeover.
+        const int WireRevision = 14; // Propeller clock and the host's course fall rule.
         const float SendInterval = 1f / 30f;
         const float MaxLegalSpeed = 38f;   // fastest legal combo (26.3 top + ~9.5 boost, bump clamp top+10) plus slack
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
@@ -483,6 +483,7 @@ namespace KartUnity.Online
                             adoptedPending != Course03Item.None ? last.rollLeft : 0f,
                             adoptedPendingReserve != Course03Item.None ? last.reserveRollLeft : 0f,
                             last.invulnLeft, last.ramGuardLeft);
+                        s.kart.ResumeRescue(last.rescueClock);
                     }
                 }
                 // In Results the departed slot keeps its last known name so the results table does not
@@ -547,7 +548,7 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("po", (sender, r) => { if (!AcceptHostMessage("po", sender)) return; r.ReadValueSafe(out double sent); r.ReadValueSafe(out double hostTime); AddClockSample(sent, hostTime); });
             m.RegisterNamedMessageHandler("w", (sender, r) => { if (!AcceptHostMessage("w", sender)) return; r.ReadValueSafe(out int slot); Status = slot >= 0 ? GameLoc.T($"P{slot + 1} 로 참가했습니다", $"P{slot + 1} として参加しました") : slot == -1 ? GameLoc.T("레이스 진행 중: 다음 판부터 참가합니다", "レース進行中：次のレースから参加します") : GameLoc.T("방이 가득 찼습니다", "ルームが満員です"); });
             m.RegisterNamedMessageHandler("r", (sender, r) => { if (!AcceptHostMessage("r", sender)) return; ReadRoster(ref r); });
-            m.RegisterNamedMessageHandler("go", (sender, r) => { if (IsHost || sender != NetworkManager.ServerClientId || !preparing || !localLoaded || LobbyCourse != CourseId) return; r.ReadValueSafe(out double start); r.ReadValueSafe(out int lapCount); BeginRace(start, lapCount); });
+            m.RegisterNamedMessageHandler("go", (sender, r) => { if (IsHost || sender != NetworkManager.ServerClientId || !preparing || !localLoaded || LobbyCourse != CourseId) return; r.ReadValueSafe(out double start); r.ReadValueSafe(out int lapCount); r.ReadValueSafe(out roomFalls); BeginRace(start, lapCount); });
             m.RegisterNamedMessageHandler("g", (sender, r) =>
             {
                 if (!AcceptHostMessage("g", sender)) return;
@@ -644,6 +645,7 @@ namespace KartUnity.Online
             w.WriteValueSafe(s.item); w.WriteValueSafe(s.reserveItem); w.WriteValueSafe(s.dashCharges);
             w.WriteValueSafe(s.pendingItem); w.WriteValueSafe(s.pendingReserveItem); w.WriteValueSafe(s.rollLeft); w.WriteValueSafe(s.reserveRollLeft);
             w.WriteValueSafe(s.invulnLeft); w.WriteValueSafe(s.ramGuardLeft);
+            w.WriteValueSafe(s.rescueClock);
         }
 
         static KartNetState ReadState(ref FastBufferReader r)
@@ -661,6 +663,7 @@ namespace KartUnity.Online
             r.ReadValueSafe(out s.item); r.ReadValueSafe(out s.reserveItem); r.ReadValueSafe(out s.dashCharges);
             r.ReadValueSafe(out s.pendingItem); r.ReadValueSafe(out s.pendingReserveItem); r.ReadValueSafe(out s.rollLeft); r.ReadValueSafe(out s.reserveRollLeft);
             r.ReadValueSafe(out s.invulnLeft); r.ReadValueSafe(out s.ramGuardLeft);
+            r.ReadValueSafe(out s.rescueClock);
             return s;
         }
 
@@ -710,6 +713,7 @@ namespace KartUnity.Online
                 }
                 w.WriteValueSafe(fillWithCpu);
                 w.WriteValueSafe(LobbyCourse);
+                w.WriteValueSafe(roomFalls);
                 w.WriteValueSafe(readyMask);
             });
         }
@@ -728,6 +732,7 @@ namespace KartUnity.Online
             }
             r.ReadValueSafe(out cpuSeatsShown);
             r.ReadValueSafe(out string hostCourse);
+            r.ReadValueSafe(out roomFalls);
             r.ReadValueSafe(out readyMask);
             SelectCourse(hostCourse);
             if (State == Phase.Connecting) { State = Phase.Lobby; KartAudio.PlayLobbyBgm(); }
@@ -762,13 +767,15 @@ namespace KartUnity.Online
             BroadcastRoster();
             double start = HostNow + 4.0;
             int lapCount = laps;
-            ToClients("go", (ref FastBufferWriter w) => { w.WriteValueSafe(start); w.WriteValueSafe(lapCount); });
+            ToClients("go", (ref FastBufferWriter w) => { w.WriteValueSafe(start); w.WriteValueSafe(lapCount); w.WriteValueSafe(roomFalls); });
             BeginRace(start, lapCount);
         }
 
         void BeginRace(double start, int lapCount)
         {
             preparing = false;
+            course.SetFallsEnabled(roomFalls);
+            Debug.Log($"[Room] {course.CourseId} falls={course.FallsEnabled}");
             Debug.Log($"[Online] race start in {start - HostNow:0.00}s, {lapCount} laps, local slot {localSlot}");
             laps = lapCount; startHostTime = start; firstFinish = -1;
             LobbyClosed();
@@ -1060,6 +1067,7 @@ namespace KartUnity.Online
             var impact = k.Impact;
             return new KartNetState
             {
+                rescueClock = k.RescueClock,
                 posture = (byte)k.Posture, contact = impact.Code, contactPhase = impact.Phase,
                 slot = (byte)slot, time = now, position = k.transform.position, heading = k.Heading, speed = k.Speed,
                 distance = k.Distance, lateral = k.Lateral, slide = k.VisualYaw, laps = (byte)k.CompletedLaps, nextCheckpoint = (byte)k.NextCheckpoint, flags = flags,
@@ -1152,6 +1160,7 @@ namespace KartUnity.Online
             if (State == Phase.Lobby)
             {
                 if (showLobbySound) return;
+                if (IsHost && CourseFallToggle.Pressed) { ToggleRoomFalls(); return; }
                 int count = LobbyFocusCount();
                 lobbyFocus = ((lobbyFocus % count) + count) % count;
                 if (down) { lobbyFocus = (lobbyFocus + 1) % count; KartAudio.PlayUiClick(); }
@@ -1319,6 +1328,7 @@ namespace KartUnity.Online
                 }
                 if (len > 0f) s.distance = Mathf.Clamp(s.distance, 0f, len);
                 s.speed = Mathf.Clamp(s.speed, -10f, MaxLegalSpeed);
+                if (!s.ValidRescue(course, slot.hasState ? slot.last : default)) s.rescueClock = 0;
                 // Position must lie on the track point its distance/lateral claim: a client that
                 // only advances `distance` while standing still (or teleports along the road)
                 // is metres from the claimed point and the packet is dropped, not relayed.
@@ -1594,7 +1604,8 @@ namespace KartUnity.Online
         {
             if (slot < 0 || slot >= maxSlots) return false;
             var s = slots[slot];
-            if (s.kart) return s.kart.CurrentItem == item;
+            if (s.kart) return !s.kart.Rescuing && s.kart.CurrentItem == item;
+            if (s.hasState && s.last.Rescuing) return false;
             // Remote ownership comes from the host's own grant record, never from the
             // self-reported item byte in the client's state packet: a forged item
             // byte plus a b/h/k message must not spawn items that were never granted.
@@ -1646,7 +1657,7 @@ namespace KartUnity.Online
             // item fields or claimed time of the last state packet.
             var claimSlot = slots[slot];
             bool canReceive = claimSlot.kart ? claimSlot.kart.CanTakeItem
-                : claimSlot.hasState && HeldGrantCount(slot) < 2;
+                : claimSlot.hasState && !claimSlot.last.Rescuing && HeldGrantCount(slot) < 2;
             if (!canReceive) return;
             claims++;
             float until = now + items.respawnSeconds;
@@ -1707,7 +1718,7 @@ namespace KartUnity.Online
             int target = -1;
             for (int i = 0; i < maxSlots; i++)
             {
-                if (i == slot || !slots[i].Active || slots[i].finished) continue;
+                if (i == slot || !slots[i].Active || slots[i].finished || slots[i].last.rescueClock != 0) continue;
                 float p = Progress(slots[i]);
                 if (p > mine && p < best) { best = p; target = i; }
             }
@@ -1752,7 +1763,7 @@ namespace KartUnity.Online
             float mine = Progress(slots[shooter]);
             byte mask = 0;
             for (int i = 0; i < maxSlots && i < 8; i++)
-                if (i != shooter && slots[i].Active && !slots[i].finished && Progress(slots[i]) > mine) mask |= (byte)(1 << i);
+                if (i != shooter && slots[i].Active && !slots[i].finished && slots[i].last.rescueClock == 0 && Progress(slots[i]) > mine) mask |= (byte)(1 << i);
             clouds++;
             ToClients("ks", (ref FastBufferWriter w) => { w.WriteValueSafe((byte)shooter); w.WriteValueSafe(mask); });
             ApplyCloud(shooter, mask);
@@ -1801,6 +1812,53 @@ namespace KartUnity.Online
             float[] cpuPace = { 16.0f, 18.2f, 20.6f };
             float pace = bot ? 17f : (mode == GameMode.Solo || mode == GameMode.Local ? cpuPace[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : 18.5f);
             if (!human || bot) drive.autopilot = Autopilot(slot, Mathf.Min(pace, drive.topSpeed - .5f));
+            // Opt-in standalone regression. Only the command-line test driver
+            // steers off the first open edge. No teleport or forced state.
+            var edges = CourseDrop.For(course.CourseId);
+            if (bot && Flag("-kart-rescue-trial") && edges.Length > 0)
+            {
+                var follow = drive.autopilot;
+                var edge = edges[0];
+                var phase = RescuePhase.Driving;
+                bool railReached = false;
+                drive.autopilot = k =>
+                {
+                    if (phase != k.Rescue)
+                    {
+                        phase = k.Rescue;
+                        if (phase == RescuePhase.CarryLoop)
+                        {
+                            // A phase change alone cannot catch unbound clips in a player.
+                            var bones = k.GetComponentsInChildren<Transform>();
+                            var head = Array.Find(bones, t => t.name == "body_head");
+                            var claw = Array.Find(bones, t => t.name == "propeller_hub");
+                            if (head && claw && Vector3.Distance(head.position, claw.position) < .04f &&
+                                !k.body.gameObject.activeSelf) Debug.Log("[Rescue rig] attached");
+                            else Debug.LogError("[Rescue rig] detached");
+                        }
+                        Debug.Log($"[Rescue trial] {phase} t={k.SimTime:F3} s={k.Distance:F2} y={k.Position.y:F2} vehicle={k.body.gameObject.activeSelf}");
+                    }
+                    if (!railReached && k.Falls == 0 && k.LapStarted && k.Distance > edge.Start - 18 && k.Distance < edge.End)
+                    {
+                        if (!course.FallsEnabled && edge.Contains(k.Distance,edge.Side) &&
+                            k.Lateral*edge.Side >= course.HalfWidth(k.Distance)-.87f)
+                        {
+                            railReached = true;
+                            Debug.Log($"[Rescue trial] Guarded s={k.Distance:F2} lateral={k.Lateral:F2}");
+                            return follow(k);
+                        }
+                        float ahead = k.Distance + 5.6f;
+                        float offset = Mathf.Lerp(3.55f, course.HalfWidth(ahead) + 2.4f,
+                            Mathf.InverseLerp(edge.Start, edge.Middle, ahead));
+                        var right = Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized;
+                        var target = course.Sample(ahead) + right * (offset * edge.Side);
+                        var turn = Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up),
+                            Vector3.ProjectOnPlane(target - k.Position, Vector3.up), Vector3.up);
+                        return new KartSlotInput { throttle = k.Speed < 15 ? 1 : 0, steer = Mathf.Clamp(turn / 22, -1, 1) };
+                    }
+                    return follow(k);
+                };
+            }
             float[] startChance = { .3f, .5f, .7f };   // CPU start dash odds by level; online CPUs and test bots .5
             drive.cpuStartChance = !bot && (mode == GameMode.Solo || mode == GameMode.Local) ? startChance[Mathf.Clamp(GameSession.CpuLevel, 0, 2)] : .5f;
             if (rig) { drive.wheels = new Transform[0]; drive.frontSteering = new Transform[0]; drive.steeringWheel = null; }
@@ -1877,13 +1935,14 @@ namespace KartUnity.Online
             float holding = 0f, dodge = 0f;
             return k =>
             {
+                if (k.Rescuing) { dodge = 0; return default; }
                 float look = Mathf.Lerp(4.2f, 8.8f, Mathf.Clamp01(k.Speed / 20));
                 float ahead = k.Distance + look;
                 Vector3 fwd = Vector3.ProjectOnPlane(k.transform.forward, Vector3.up).normalized, side = Vector3.Cross(Vector3.up, fwd);
                 float want = 0f;
                 foreach (var other in KartField.All)
                 {
-                    if (ReferenceEquals(other, k)) continue;
+                    if (ReferenceEquals(other, k) || other.Protected) continue;
                     Vector3 rel = other.Position - k.transform.position;
                     if (Mathf.Abs(rel.y) > 2f) continue;
                     float along = Vector3.Dot(rel, fwd), across = Vector3.Dot(rel, side);
@@ -1894,7 +1953,6 @@ namespace KartUnity.Online
                 dodge = Mathf.MoveTowards(dodge, want, 3f * Time.deltaTime);
                 float offset = Mathf.Clamp(lane + dodge, -4.6f, 4.6f);
                 if (course.Tour) offset = course.Tour.Aim(ahead, offset, k.items ? k.items.now : k.SimTime, slot, k.Distance, k.Speed);
-                if (course.Tour) offset = course.Tour.Cut.Aim(ahead, offset, slot);   // shortcuts: choosing slots aim at the trail centre (can exceed the ±4.6 lane clamp)
                 Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * offset;
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
@@ -1954,10 +2012,10 @@ namespace KartUnity.Online
                 sb.Append(",\"standings\":[");
                 sb.Append(string.Join(",", standings.Select(e => $"{{\"slot\":{e.Item1},\"name\":\"{slots[e.Item1].name}\",\"finished\":{(e.Item2 ? "true" : "false")},\"time\":{e.Item3.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
                 sb.Append("],\"remotes\":[");
-                sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].remote).Select(i => $"{{\"slot\":{i},\"received\":{slots[i].remote.Received},\"glide\":{slots[i].remote.GlidePackets},\"dive\":{slots[i].remote.DivePackets},\"largestGap\":{slots[i].remote.LargestGap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
+                sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].remote).Select(i => $"{{\"slot\":{i},\"received\":{slots[i].remote.Received},\"glide\":{slots[i].remote.GlidePackets},\"dive\":{slots[i].remote.DivePackets},\"rescue\":{slots[i].remote.RescuePackets},\"largestGap\":{slots[i].remote.LargestGap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
                 var k = localSlot >= 0 ? slots[localSlot].kart : null;
                 sb.Append($"],\"itemsGranted\":{(k ? k.ItemsGranted : 0)},\"itemsUsed\":{(k ? k.ItemsUsed : 0)},\"honeyHits\":{(k ? k.HoneyHits : 0)},\"laps\":{(k ? k.CompletedLaps : 0)}");
-                if (k) sb.Append(FormattableString.Invariant($",\"course\":\"{course.CourseId}\",\"diveSeconds\":{k.DiveTime:F3},\"glideSeconds\":{k.GlideTime:F3},\"rewards\":{k.RouteRewards},\"targets\":{k.TargetsReached},\"landings\":{k.CleanLandings}"));
+                if (k) sb.Append(FormattableString.Invariant($",\"course\":\"{course.CourseId}\",\"falls\":{k.Falls},\"fallsEnabled\":{(course.FallsEnabled ? 1 : 0)},\"diveSeconds\":{k.DiveTime:F3},\"glideSeconds\":{k.GlideTime:F3},\"rewards\":{k.RouteRewards},\"targets\":{k.TargetsReached},\"landings\":{k.CleanLandings}"));
                 sb.Append($",\"bumps\":{(k ? k.Bumps : 0)},\"startBoosts\":{(k ? k.StartBoosts : 0)},\"startStalls\":{(k ? k.StartStalls : 0)},\"slipBoosts\":{(k ? k.SlipBoosts : 0)}");
                 sb.Append($",\"balloonHits\":{(k ? k.BalloonHits : 0)},\"cloudHits\":{(k ? k.CloudHits : 0)},\"rocketRams\":{(k ? k.RocketRams : 0)}");
                 if (IsHost) sb.Append($",\"host\":{{\"claims\":{claims},\"grants\":{grants},\"honeySpawned\":{honeySpawned},\"honeyHits\":{honeyHits},\"takeovers\":{takeovers},\"balloons\":{balloonsThrown},\"balloonHits\":{balloonHits},\"clouds\":{clouds}}}");

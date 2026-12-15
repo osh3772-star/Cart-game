@@ -121,6 +121,12 @@ def converted(node):
         angle = np.arctan2(pos[:,0],-pos[:,2]) % (np.pi*2)
         at_vertex = np.interp(angle, np.linspace(0,np.pi*2,len(distance)),distance)
         cut = ((at_vertex>112)&(at_vertex<255))|((at_vertex>302)&(at_vertex<527))
+        # Course 11's first open edge cuts a narrow tidal inlet on the
+        # outside only. Keep the opposite bank and grove on the far lip.
+        if node["name"].startswith("B001_Border"):
+            radius = np.linalg.norm(pos[:,[0,2]],axis=1)
+            centre = np.interp(at_vertex,distance,np.linalg.norm(path[:,[0,2]],axis=1))
+            cut |= (at_vertex>31)&(at_vertex<73)&(radius>centre)
         mask = ~cut
         while True:
             old = mask.sum()

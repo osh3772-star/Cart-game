@@ -69,6 +69,17 @@ public static class RouteTrials
             Expect(late,"late-entry",late.Distance>cut.Gate(2) && late.Shortcuts==0 && late.TrailMarks==0);
         }
         if(stage.Jump.Active || stage.Travel.Flight) VerifyTakeoff(race.course,stage);
+        if(stage.Travel.Flight)
+        {
+            var wing=stage.Travel;
+            var kart=Enter(race.course.Length-.12f,wing.Centre);
+            for(int i=0;i<3;i++) kart.Drive(1,0,step);
+            Expect(kart,"forward-start-wrap",kart.Distance<2 && kart.Speed>0 && !kart.Gliding);
+            kart=Enter(wing.Lip+.12f,wing.Centre);
+            kart.Adopt(kart.Position,kart.Heading+180,15,kart.Distance,0,true,1);
+            kart.Drive(1,0,step);
+            Expect(kart,"glider-back-face",kart.Distance>wing.Lip && !kart.Gliding && kart.Speed==0);
+        }
         if(stage.Jump.Active)
         {
             var jump=stage.Jump;
@@ -223,7 +234,7 @@ public static class RouteTrials
     public static void Run()
     {
         Directory.CreateDirectory(folder);
-        var report=new StringBuilder("course,rider,kart,lane,laps,seconds,waterSeconds,airSeconds,reach,awards,tricks,starGates,collisions,route,shortcuts,passed\n");
+        var report=new StringBuilder("course,rider,kart,lane,laps,seconds,waterSeconds,airSeconds,reach,awards,tricks,starGates,collisions,route,shortcuts,falls,passed\n");
         int fails=0,totals=0;
         try
         {
@@ -307,9 +318,12 @@ public static class RouteTrials
                     {
                         ok &= k.RouteRewards>=required;
                         if(stage.number==8) ok &= k.StarGates==5;
-                        ok &= k.CleanLandings==(stage.number==10 ? 3 : flies || stage.Jump.Active ? 1 : 0);
                     }
-                    else ok &= k.CleanLandings==0;
+                    // Both bot lanes now perform tricks. The outer lane avoids
+                    // the optional jump ramps, but shares the wide lips and ledges.
+                    int expectedLandings=stage.number==10 ? 3 : flies || (slot==0 && stage.Jump.Active) ? 1 : 0;
+                    ok &= k.CleanLandings==expectedLandings;
+                    ok &= k.Falls==0; // Neither normal lane should need a propeller rescue.
                     ok &= k.Shortcuts==(stage.Cut.Chooses(slot)?1:0);
                     if(k.course.HasFork)
                     {
@@ -317,9 +331,9 @@ public static class RouteTrials
                         if(branch==1) high++;
                         if(branch==-1) low++;
                     }
-                    var line=FormattableString.Invariant($"{id},{rider+1},{kart+1},{slot},{k.CompletedLaps},{seconds:F2},{wet*dt:F2},{air*dt:F2},{k.TargetsReached},{k.RouteRewards},{k.CleanLandings},{k.StarGates},{k.CourseHits},{branch},{k.Shortcuts}");
+                    var line=FormattableString.Invariant($"{id},{rider+1},{kart+1},{slot},{k.CompletedLaps},{seconds:F2},{wet*dt:F2},{air*dt:F2},{k.TargetsReached},{k.RouteRewards},{k.CleanLandings},{k.StarGates},{k.CourseHits},{branch},{k.Shortcuts},{k.Falls}");
                     k.ResetRun();
-                    ok &= k.Shortcuts==0 && k.TrailMarks==0 && k.RouteRewards==0 && k.TargetsReached==0 && k.CleanLandings==0 && k.StarGates==0;
+                    ok &= k.Falls==0 && k.Shortcuts==0 && k.TrailMarks==0 && k.RouteRewards==0 && k.TargetsReached==0 && k.CleanLandings==0 && k.StarGates==0;
                     if(rider==0 && kart==0 && slot==0)
                     {
                         foreach(bool dive in new[]{true,false})

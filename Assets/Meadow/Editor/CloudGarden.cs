@@ -69,6 +69,16 @@ namespace KartUnity.Meadow
                 {
                     V p=At(a,sign*6.34f),q=At(b,sign*6.34f);
                     m.Beam(p-up*.106f,q-up*.106f,.41f,.31f,(i/3)%2==0?0x4B386E:0x5C458D);
+                    if(Gap((a+b)*.5f,sign,1.4f))
+                    {
+                        // Keep the seeded arrangement of clouds beyond the open rail.
+                        if(!NearCrossing(a))
+                        {
+                            R(.59f,1.22f);
+                            if(i%2==1) R(.76f,1.57f);
+                        }
+                        continue;
+                    }
                     m.finish=86;
                     m.Beam(p+up*.24f,q+up*.24f,.113f,.092f,0x75F1FF);
                     m.Beam(p+up*.66f,q+up*.66f,.161f,.119f,spectrum[(i/3)%7]);
@@ -163,7 +173,9 @@ namespace KartUnity.Meadow
                 }
             Layer("Cloud sea",banks,false,false);
             var sugar=new InkMesh{finish=84};
-            foreach(float s in new[]{78f,125f,244f,308f,348f,427f,482f})
+            // The lower star at 244 reached into the returning lane at 353 m.
+            // The wider bend at 221 clears both decks and the rescue arc.
+            foreach(float s in new[]{78f,125f,221f,308f,348f,427f,482f})
             {
                 int side=V.SignedAngle(Flat(route.Forward(s-9)),Flat(route.Forward(s+9)),up)>0?-1:1;
                 V center=At(s,side*15,4.2f);

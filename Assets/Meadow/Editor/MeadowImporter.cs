@@ -12,7 +12,7 @@ using V = UnityEngine.Vector3;
 
 namespace KartUnity.Meadow
 {
-    [ScriptedImporter(46,"kartmap",100)]
+    [ScriptedImporter(51,"kartmap",100)]
     public class MeadowImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext ctx)
@@ -130,7 +130,7 @@ namespace KartUnity.Meadow
             else foreach(var part in art.Scenery(name)) Register(part,false,cast);
         }
 
-        void Register(Mesh mesh,bool collision,bool cast)
+        GameObject Register(Mesh mesh,bool collision,bool cast)
         {
             ctx.AddObjectToAsset(mesh.name,mesh);
             var go=Child(mesh.name);
@@ -139,6 +139,7 @@ namespace KartUnity.Meadow
             renderer.sharedMaterial=mat;
             if(!cast) renderer.shadowCastingMode=ShadowCastingMode.Off;
             if(collision) go.AddComponent<MeshCollider>().sharedMesh=mesh;
+            return go;
         }
 
         // The later courses use a uniform cubic B-spline. Its continuous curvature

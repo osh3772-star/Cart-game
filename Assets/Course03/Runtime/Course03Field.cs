@@ -14,6 +14,7 @@ namespace KartUnity.Courses
         float Progress { get; }        // laps * lap length + station: higher is further ahead
         float Station { get; }         // distance along the lap
         float Side { get; }            // offset to the right of the centreline
+        bool Protected { get; }       // in rescue or in the brief return grace period
         bool Rocket { get; }           // a rocket candy rams everything it touches
     }
 
@@ -24,7 +25,7 @@ namespace KartUnity.Courses
 
         public static IKartBody Slot(int slot)
         {
-            foreach (var k in All) if (k.RaceSlot == slot) return k;
+            foreach (var k in All) if (k.RaceSlot == slot && !k.Protected) return k;
             return null;
         }
 
@@ -34,7 +35,7 @@ namespace KartUnity.Courses
             IKartBody best = null; float gap = float.PositiveInfinity;
             foreach (var k in All)
             {
-                if (k == me) continue;
+                if (k == me || k.Protected) continue;
                 float d = k.Progress - me.Progress;
                 if (d > .5f && d < gap) { gap = d; best = k; }
             }

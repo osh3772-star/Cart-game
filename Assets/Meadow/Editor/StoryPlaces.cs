@@ -7,8 +7,20 @@ namespace KartUnity.Meadow
 {
     partial class TourBuilder
     {
-        static void Clearing(InkMesh m)
+        void Clearing(InkMesh m)
         {
+            if(n==10)
+            {
+                // Anchor the forest clearing on the opposite bank of the cut.
+                m.Rod(-up*10,-up*1.46f,6.62f,4.96f,0x534858,13);
+                for(int rock=0;rock<13;rock++)
+                {
+                    float a=rock*2*PI/13;
+                    var foot=new V(5.29f*Sin(a),-4.14f,4.11f*Cos(a));
+                    m.Oval(foot,new V(1.85f,3.09f,1.62f),rock%2==0?0x645663:0x827171,8,6);
+                    m.Oval(foot+up*2.45f,new V(1.86f,.75f,1.65f),rock%2==0?0x689258:0x66904F,9,6);
+                }
+            }
             // A scalloped hedge framing the open gap between broadleaf trunks.
             m.Oval(-up*1.36f,new V(8.21f,1.44f,6.35f),0xB3CF7C,27,10);
             for(int i=-7;i<=7;i++)

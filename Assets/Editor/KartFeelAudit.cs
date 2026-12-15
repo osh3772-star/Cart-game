@@ -393,7 +393,7 @@ public static class KartFeelAudit
         var claim=type.GetMethod("Claim",Private);
         var readPulse=type.GetMethod("TakePulse",Private);
         for(int slot=1;slot<=4;slot++)
-            Check((int)claim.Invoke(server,new object[]{null})==slot,"phone slot "+slot);
+            Check((int)claim.Invoke(server,new object[]{null,null})==slot,"phone slot "+slot);
         string Pulse(int slot) => (string)readPulse.Invoke(server,new object[]{slot});
         server.Handle(2,"{\"type\":\"input\",\"item\":true,\"drift\":true,\"steer\":1,\"digital\":true,\"brake\":true,\"accel\":true}");
         server.Handle(2,"{\"type\":\"input\",\"item\":false,\"drift\":false}");

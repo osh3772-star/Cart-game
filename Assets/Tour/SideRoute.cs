@@ -78,11 +78,14 @@ namespace KartUnity.Courses
 
         public float Aim(float s,float through,int slot)
         {
-            float lead=Number==11?6:Number==8?10:20;
+            // The last forest ledge launches fast karts toward the left fork.
+            // Set up the through lane before takeoff so the landing clears its nose.
+            float lead=Number==11?6:Number==8?10:Number==10 && !Chooses(slot)?28:20;
             if(!Enabled || s<Start-lead || s>End+12) return through;
             float t=SmoothStep(0,1,Clamp01(Min((s-Start+lead)/(lead+3),(End+12-s)/14)));
             if(Number==3 && Chooses(slot) && s>End-4) return through;
             float aim=Chooses(slot)?X(s):-Side*1.72f;
+            if(Number==10 && !Chooses(slot)) aim+=1.15f*SmoothStep(1,0,InverseLerp(Split+6,Split+19,s));
             // Leave the glider lip completely free for the opposite line.
             if(UsesGround && !Chooses(slot)) return through;
             return Lerp(through,aim,t);

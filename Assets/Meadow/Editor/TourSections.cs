@@ -127,8 +127,9 @@ namespace KartUnity.Meadow
                         V top=P(s,0,9.82f);
                         foreach(int side in new[]{-1,1})
                         {
-                            V a=P(s,side*8,5.7f);
-                            m.Rod(a-up*8,a,.40f,.31f,0x45384B);
+                            bool overPit=Courses.CourseDrop.Open(t.CourseId,s,side,2);
+                            V a=P(s,side*(overPit?11.53f:8),5.7f);
+                            m.Rod(a-up*(overPit?12:8),a,.40f,.31f,0x45384B);
                             Line(a,top,.45f,0x725269);
                             for(int j=1;j<7;j++)
                             {
@@ -226,6 +227,7 @@ namespace KartUnity.Meadow
                     {
                         float s=128+3.63f*i;
                         int side=i%2==0?1:-1;
+                        if(Courses.CourseDrop.Open(t.CourseId,s,side,4)) continue;
                         V root=P(s,side*9.87f,-1);
                         V Fern(float u)=>root+up*(12*u-4.52f*u*u)-Right(s)*side*(7.71f*u*u);
                         for(int k=0;k<12;k++)

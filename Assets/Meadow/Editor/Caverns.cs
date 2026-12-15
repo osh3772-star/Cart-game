@@ -56,6 +56,7 @@ namespace KartUnity.Meadow
             foreach(int s in new[]{7,35,65,90,115,144,201,223,244,269,294,316,342,364,424,450,475,502})
             {
                 int side=s<160 || s>400?1:-1;
+                if(Gap(s,side,1)) continue;
                 V p=At(s,side*9.15f);
                 if(Distance(p)<8.6f) continue;
                 var rot=Quaternion.LookRotation(Right(s)*side);
@@ -186,6 +187,7 @@ namespace KartUnity.Meadow
             for(int i=0;i<N;i++)
             {
                 float s=len*i/N, e=len*(i+1)/N;
+                if(Gap((s+e)*.5f,side)) continue;
                 bool over=Abs(s-394)<14;
                 V a=At(s,side*7.45f), b=At(e,side*7.45f);
                 V c=At(s,side*15), d=At(e,side*15);

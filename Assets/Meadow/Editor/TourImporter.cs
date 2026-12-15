@@ -12,7 +12,7 @@ using V=UnityEngine.Vector3;
 namespace KartUnity.Meadow
 {
     // Keep the expensive construction in the editor, including the legacy third course.
-    [ScriptedImporter(64,"tour",500)]
+    [ScriptedImporter(68,"tour",500)]
     public sealed class TourImporter : ScriptedImporter
     {
         public override void OnImportAsset(AssetImportContext context) => new TourBuilder().Build(context);

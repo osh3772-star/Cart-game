@@ -15,6 +15,17 @@ namespace KartUnity.Game
         public static int Vehicle;              // 0-8: garage vehicles
         public static Color32 Paint = new Color32(240, 140, 120, 255);   // colour of the basic kart (vehicle 0)
         public static string Course = "course01";
+        // One choice per course. Guest lobby state never writes these preferences.
+        public static bool FallsFor(string courseId) =>
+            Courses.CourseDrop.For(courseId).Length > 0 && PlayerPrefs.GetInt(Key + "falls." + courseId, 1) != 0;
+
+        public static void SetFalls(string courseId, bool active)
+        {
+            if (Courses.CourseDrop.For(courseId).Length == 0) return;
+            PlayerPrefs.SetInt(Key + "falls." + courseId, active ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
         public static bool ForestMist
         {
             get => PlayerPrefs.GetInt("kart.forestMist",1)!=0;

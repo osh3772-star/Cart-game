@@ -182,11 +182,12 @@ namespace KartUnity.Meadow
                 for(int i=0;i<23;i++)
                 {
                     float s=340+3.62f*i;
+                    if(Courses.CourseDrop.Open(t.CourseId,s,sign,1)) { previous=V.zero; continue; }
                     V top=At(s,sign*8.06f,1.89f);
                     m.Rod(top-up*(s<390?3:17),top,.221f,.19f,0xB16236,9);
                     m.Rod(top-up*.43f,top-up*.18f,.21f,.21f,white,9);
                     m.Rod(top-up*.17f,top+up*.03f,.24f,.21f,sign<0?red:0x148C9B,9);
-                    if(i>0)
+                    if(previous!=V.zero)
                     {
                         V Rope(float u)=>V.Lerp(previous,top,u)-up*(.33f+Sin(PI*u)*.36f);
                         for(int k=0;k<5;k++) m.Rod(Rope(k*.2f),Rope((k+1)*.2f),.078f,.078f,0xFFE2AA,6);

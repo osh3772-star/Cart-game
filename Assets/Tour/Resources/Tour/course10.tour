@@ -1,4 +1,4 @@
 {"paint":1668458,"trim":16757305,"stops":[
-  {"id":"S007","station":216,"lateral":-14,"height":6.01,"approach":17,"scale":0.88},
-  {"id":"C001","station":216,"lateral":-14,"height":6.22,"approach":17,"scale":1.11}
+  {"id":"S007","station":216,"lateral":-16.7,"height":6.01,"approach":17,"scale":0.88},
+  {"id":"C001","station":216,"lateral":-16.7,"height":6.22,"approach":17,"scale":1.11}
 ]}

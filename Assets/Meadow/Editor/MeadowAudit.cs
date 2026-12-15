@@ -48,7 +48,7 @@ public static class MeadowAudit
             foreach(var r in renderers)
             {
                 if(r.name=="Road" || r.name=="Verge" || r.name=="Ground" ||
-                   r.name=="Lantern bloom" || r.name=="Circuit markings" || r.transform.IsChildOf(race.items.transform)) continue;
+                   r.name=="Lantern bloom" || r.name=="Circuit markings" || r.name=="Drop markings" || r.transform.IsChildOf(race.items.transform)) continue;
                 var proxy=new GameObject("Probe "+r.name){layer=probeLayer};
                 proxy.AddComponent<MeshCollider>().sharedMesh=r.GetComponent<MeshFilter>().sharedMesh;
             }
@@ -81,7 +81,14 @@ public static class MeadowAudit
                         }
                         if(terrain.Raycast(new Ray(p+V.up,V.down),out var lawn,1) && lawn.point.y>p.y) buried++;
                         var rot=Quaternion.LookRotation(f,t.SurfaceNormal(s,x));
-                        if(Physics.CheckBox(p+V.up*.92f,new V(.76f,.86f,1.09f),rot,1<<probeLayer)) blocks++;
+                        var bounds=new V(.76f,.86f,1.09f);
+                        if(Physics.CheckBox(p+V.up*.92f,bounds,rot,1<<probeLayer))
+                        {
+                            if(blocks<10)
+                                foreach(var prop in Physics.OverlapBox(p+V.up*.92f,bounds,rot,1<<probeLayer))
+                                    Debug.LogWarning($"Obstruction {id} at {s:F2} lateral {x:F2} {p} in {prop.name}");
+                            blocks++;
+                        }
                         V front=V.ProjectOnPlane(f,V.up).normalized;
                         V focus=p+V.up*.92f;
                         if(Physics.CheckCapsule(focus,p+V.up*2.45f-front*4.8f,.13f,1<<probeLayer) ||

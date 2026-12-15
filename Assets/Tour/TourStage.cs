@@ -233,7 +233,8 @@ namespace KartUnity.Courses
                 case 11: return s<300?Toward(166,slot%2==0?-2.2f:2.25f,29):Toward(477,slot%2==0?1.51f:-2.2f,29);
                 case 7: return Toward(Pivot,-3.35f,31);
                 case 8:
-                    if(s>431 && s<505 && slot!=3) return s<464?Toward(450,.53f,19):Toward(477,-1.35f,17);
+                    // Factor in the glider's outward drift on the first sweeping turn.
+                    if(s>429 && s<505 && slot!=3) return s<464?Toward(450,-.24f,21):Toward(477,-1.35f,17);
                     foreach(var gate in Gates)
                     {
                         // The second boost carries fast bikes wide. Aim a little inside

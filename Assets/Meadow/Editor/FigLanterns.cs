@@ -77,6 +77,7 @@ namespace KartUnity.Meadow
                 for(int patch=0;patch<2;patch++)
                 {
                     float st=s+1.64f*patch;
+                    if(Courses.CourseDrop.Open(t.CourseId,st,side,2)) continue;
                     var bed=At(st,side*7.64f,-.14f);
                     m.Oval(bed,new V(.89f,.5f,1.24f),0x24524A,9,5);
                     for(int j=0;j<4;j++)

@@ -106,7 +106,7 @@ namespace KartUnity.Courses
             var mount = rig.transform.parent;
             foreach (var other in KartField.All)
             {
-                if (ReferenceEquals(other, owner)) continue;
+                if (ReferenceEquals(other, owner) || other.Protected) continue;
                 var d = other.Position - here;
                 float sq = d.sqrMagnitude;
                 if (sq >= best || Abs(d.y) > 1.4f) continue;

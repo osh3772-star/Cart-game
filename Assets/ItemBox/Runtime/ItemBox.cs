@@ -238,7 +238,7 @@ namespace KartUnity.ItemBoxes
 
         private void CollectByKart(GameObject collectorGo, Course03Drive drive, KartItemInventory inventory)
         {
-            if (!_isAvailable) return;
+            if (!_isAvailable || (drive && drive.Rescuing)) return;
 
             // 1. Immediately lock availability, disable collider & hide visual to prevent duplicate triggers
             _isAvailable = false;

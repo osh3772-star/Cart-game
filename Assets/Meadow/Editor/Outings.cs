@@ -55,6 +55,7 @@ namespace KartUnity.Meadow
                     {
                         V p=At(a,side*6.19f),q=At(b,side*6.19f);
                         m.Beam(p-up*.096f,q-up*.096f,.46f,.36f,edgeWood);
+                        if(Gap((a+b)*.5f,side)) continue;
                         m.Beam(p+up*.34f,q+up*.34f,.13f,.19f,cream);
                         m.Beam(p+up*.78f,q+up*.78f,.22f,.21f,paint);
                         m.Beam(p+up*.91f,q+up*.91f,.25f,.069f,gold);

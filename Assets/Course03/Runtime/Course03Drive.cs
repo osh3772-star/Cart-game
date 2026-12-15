@@ -135,7 +135,7 @@ namespace KartUnity.Courses
         // Optional model animation (a garage rig): speed, steer, dt. When set, the wheel/steer pivots are not driven here.
         public System.Action<float, float, float> visualTick;
         public float Heading => heading;
-        public bool CanTakeItem => (CurrentItem == Course03Item.None && !Rolling) || (ReserveItem == Course03Item.None && !ReserveRolling);
+        public bool CanTakeItem => !Rescuing && ((CurrentItem == Course03Item.None && !Rolling) || (ReserveItem == Course03Item.None && !ReserveRolling));
         public int ItemsGranted { get; private set; }
         Course03Item pendingItem, pendingReserveItem;
         Course03Item lastGrantedItem = Course03Item.None;
@@ -192,6 +192,8 @@ namespace KartUnity.Courses
         protected void Awake()
         {
             BindFeedback();
+            if (body && course && course.FallsEnabled && CourseDrop.For(course.CourseId).Length > 0)
+                rescueView = new RescueView(body,driverIndex);
             wheelRest = Capture(wheels);
             steeringRest = Capture(frontSteering);
             helmRest = steeringWheel ? steeringWheel.localRotation : Quaternion.identity;
@@ -208,6 +210,7 @@ namespace KartUnity.Courses
         {
             StopRumble();
             accents.Hide();
+            rescueView?.Clear();
             KartField.All.Remove(this);
         }
 
@@ -220,6 +223,8 @@ namespace KartUnity.Courses
 
         public void ResetRun()
         {
+            ResetRescue();
+            Falls = 0;
             ResetHandling();
             ClearCourseEffects();
             BeginCircuit();
@@ -345,6 +350,8 @@ namespace KartUnity.Courses
         {
             SimTime += dt;
             if (items && !items.externalClock) items.now = SimTime;
+            if (Rescuing) { StepRescue(input, dt); return; }
+            rescueGuard = Mathf.Max(0f, rescueGuard - dt);
             float itemNow = items ? items.now : SimTime;
             float previousDistance = Distance;
             bool wasFlying = Airborne, wasWet = Submerged, press = input.drift && !driftWasHeld;
@@ -431,7 +438,7 @@ namespace KartUnity.Courses
             Vector3 direction = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             stepVelocity = direction * Speed + bumpVelocity;       // what other karts see this step (before bumps)
             Vector3 position = transform.position + (direction * travelSpeed + bumpVelocity) * dt;
-            if (!frozen) Collide(ref position, direction);
+            if (!frozen && !Protected) Collide(ref position, direction);
             bumpVelocity *= Mathf.Exp(-4.5f * dt);
             int previousSegment = segment;
             Distance = course.Project(position, segment, out segment, out float lateral);
@@ -471,6 +478,7 @@ namespace KartUnity.Courses
                 }
             }
             if (rawOffset != lateral) Rail(rawOffset - lateral, right);
+            if (LeaveRoad(previousDistance, lateral, ref maxOffset, dt)) return;
             if (course.Tour) CheckCourse(previousDistance, itemNow, ref lateral);
             if (rawOffset != lateral) position = center + right * lateral;
             if (Mathf.Abs(lateral) > maxOffset)
@@ -549,13 +557,13 @@ namespace KartUnity.Courses
                     int touched = items.Collect(Distance, Lateral, itemNow, freeSlots);
                     for (int i = 0; i < touched; i++) StartItemRoll(Course03Item.None);
                 }
-                int puddle = items.HitHoneyId(Distance, Lateral, itemNow);
+                int puddle = Protected ? -1 : items.HitHoneyId(Distance, Lateral, itemNow);
                 if (puddle >= 0)
                 {
                     bool landed = TakeHit(Course03Hit.Honey);
                     items.net?.ReportHoneyHit(this, puddle, !landed);
                 }
-                if (!frozen)
+                if (!frozen && !Protected)
                 {
                     int balloon = items.HitBalloon(raceSlot, position);
                     if (balloon >= 0)
@@ -593,7 +601,7 @@ namespace KartUnity.Courses
             for (int i = 0; i < KartField.All.Count; i++)
             {
                 var other = KartField.All[i];
-                if (ReferenceEquals(other, this)) continue;
+                if (ReferenceEquals(other, this) || other.Protected) continue;
                 var otherLocal = other as Course03Drive;
                 if (otherLocal && otherLocal.frozen) continue;
                 Vector3 op = other.Position;
@@ -686,12 +694,12 @@ namespace KartUnity.Courses
         {
             Drafting = false;
             slipCooldown = Mathf.Max(0f, slipCooldown - dt);
-            if (Speed > 13f && !Spinning && !Rocket && !frozen)
+            if (Speed > 13f && !Spinning && !Rocket && !frozen && !Protected)
             {
                 Vector3 right = Vector3.Cross(Vector3.up, direction);
                 foreach (var other in KartField.All)
                 {
-                    if (ReferenceEquals(other, this)) continue;
+                    if (ReferenceEquals(other, this) || other.Protected) continue;
                     Vector3 rel = other.Position - position;
                     if (Mathf.Abs(rel.y) > 2f) continue;
                     float along = Vector3.Dot(rel, direction), side = Mathf.Abs(Vector3.Dot(rel, right));
@@ -714,7 +722,7 @@ namespace KartUnity.Courses
         // ------------------------------------------------------------------ items and hits
         public void UseItem()
         {
-            if (CurrentItem == Course03Item.None || Rolling) return;
+            if (Rescuing || CurrentItem == Course03Item.None || Rolling) return;
             Cue(KartCue.Use);
             var used = CurrentItem;
             var c = KartAudio.Clips;
@@ -915,7 +923,7 @@ namespace KartUnity.Courses
 
         bool TakeHit(Course03Hit kind, float side)
         {
-            if (Rocket) return false;
+            if (Rocket || Protected) return false;
             if (SimTime < hitInvulnUntil) return false;
             if (kind == Course03Hit.Rocket)
             {
@@ -1018,9 +1026,9 @@ namespace KartUnity.Courses
             Course03Item pendingItemSaved = Course03Item.None, Course03Item pendingReserveItemSaved = Course03Item.None, float rollLeft = 0f, float reserveRollLeft = 0f,
             float invulnLeft = 0f, float ramGuardLeft = 0f)
         {
+            ResetRescue();
+            ResetHandling();
             fallSpeed = 0f;
-            if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
-                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, course.Sample(distance).y + 3.015f - position.y));
             glideHeight = lift = 0;
             BeginCircuit();
             furthest=lapStarted?distance:0;
@@ -1028,6 +1036,10 @@ namespace KartUnity.Courses
             flight=launchHeight=0;
             trick=false;
             Lateral=Vector3.Dot(position-course.Sample(distance),Vector3.Cross(Vector3.up,course.Forward(distance)).normalized);
+            // The forest shortcut is above the centreline but still supports the kart.
+            float deck = course.SurfaceHeight(distance, Lateral);
+            if (course.HasLedges && position.y > deck + .05f)
+                fallSpeed = Mathf.Sqrt(2f * FallGravity * Mathf.Max(.01f, deck + 3.015f - position.y));
             var route = course.Tour ? course.Tour.Travel : default;
             if (route.InAirspace(distance))
             {
@@ -1279,6 +1291,7 @@ namespace KartUnity.Courses
         {
             if (!chaseCamera) return;
             if (!cameraBaseSet) { cameraBase = chaseCamera.transform.position; cameraBaseSet = true; }
+            if (Rescuing) { RescueCamera(blend); return; }
             // In play the yaw comes from `heading`; editor previews (Course03Author, MeadowAudit) never ran Awake, so use the transform.
             Vector3 front = Application.isPlaying ? Quaternion.Euler(0, heading, 0) * Vector3.forward : Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             Vector3 side = Vector3.Cross(Vector3.up, front);

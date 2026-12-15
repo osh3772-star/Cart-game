@@ -175,12 +175,12 @@ namespace KartUnity.Meadow
                     break;
                 case 10:
                     Place(Species.Owl,59,-7.62f,2.76f,1.13f,-32,1.08f,true);
-                    Place(Species.Owl,178,7.97f,2.53f,1.22f,21,1.23f,true);
+                    Place(Species.Owl,188,7.97f,2.53f,1.22f,21,1.23f,true);
                     Place(Species.Owl,264,8.78f,2.89f,1.04f,33,1.03f,true);
                     Place(Species.Owl,371,-6.68f,2.17f,1.27f,-23,1.3f,true);
                     break;
                 case 11:
-                    Place(Species.SandCrab,54,8.52f,1.04f,1.02f,25,1.48f,true);
+                    Place(Species.SandCrab,28,8.52f,1.04f,1.02f,25,1.48f,true);
                     Place(Species.Porpoise,141,13.15f,0,1.37f,52,.69f);
                     Place(Species.Porpoise,146,-13.67f,0,1.19f,-55,.74f);
                     Place(Species.SandCrab,278,-8.58f,.92f,.93f,-28,1.6f,true);
