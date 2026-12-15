@@ -2002,6 +2002,7 @@ namespace KartUnity.Online
             if (rig) drive.visualTick = rig.Tick;
             bool bot = human && Flag("-kart-bot");
             drive.humanInput = human && !bot;
+            drive.helpKeyOwner = mode == GameMode.Local ? slot == 0 : slot == localSlot;   // global F1/pad help keys belong to the primary local kart only (same primary rule as the audio listener below)
             drive.showHud = human;
             drive.phone = human ? phone : null;
             drive.chaseCamera = human ? chaseCamera : null;

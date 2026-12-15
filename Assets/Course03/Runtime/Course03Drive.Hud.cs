@@ -30,7 +30,7 @@ namespace KartUnity.Courses
         {
             if (!showHud || !course) return;
             bool open = manualHelp && showHelp;
-            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F1)
+            if (helpKeyOwner && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F1)
             {
                 ToggleManualHelp();
                 open = manualHelp && showHelp;
