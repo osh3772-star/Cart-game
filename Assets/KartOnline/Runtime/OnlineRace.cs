@@ -403,6 +403,7 @@ namespace KartUnity.Online
             editingCode = false;   // menu keyboard nav owns the keys until the code box is clicked/confirmed
             padTextTarget = -1; padKeyRows = null;   // no stale pad on-screen keyboard over the menu
             selectCode = codeInput.Length > 0;
+            DestroyPodium();   // release the results podium camera/RT now, not at the next BuildPodium
             ClearKarts();
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
             localSlot = -1; JoinCode = null; State = Phase.Menu; Status = "";   // no stale "creating room..." line back in the menu
