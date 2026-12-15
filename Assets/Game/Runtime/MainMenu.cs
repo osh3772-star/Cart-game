@@ -64,6 +64,8 @@ namespace KartUnity.Game
         Texture2D titleBgCur, titleBgPrev;
         Texture2D titleXmas;
         bool titleXmasAttempted;
+        Texture2D titleXmasFull;
+        bool titleXmasFullAttempted;
         readonly float[] moteSeed = new float[24];
 
         // Garage tabs, modals, Encyclopedia 4-tab state, hover comparison & cached course thumbnails
@@ -752,32 +754,51 @@ namespace KartUnity.Game
             float now = Time.unscaledTime;
             float enter = UiEase.OutCubic(Mathf.Clamp01((now - titleEnteredAt) / 0.55f));
 
-            // Christmas illustration background layer (title only, user correction 2026-12-15):
-            // when the art is present it replaces the course backdrop on the title screen --
-            // only the plain sky base is drawn behind it (the feathered alpha edges blend into
-            // it) -- and the art draws fully opaque (alpha 1.0, no wash/vignette over it).
-            // Placement fits the face rows (source v 0.36..0.86 of the 1200x840 art) inside the
-            // clear band between the logo ribbon (bottom ~331) and the CTA/info panels (top ~601),
-            // nudged 20px left so the knight's face clears the logo banner's right tip.
-            if (!titleXmasAttempted)
+            // Christmas illustration background layer (title only, user correction 3, 2026-12-15):
+            // the COMPLETE finished illustration (2048x1226, fully opaque, its own background
+            // scene with gingerbread houses, Christmas tree and snow) IS the full-screen
+            // background, drawn cover-fit over the entire 1280x720 frame (scale 0.625,
+            // drawn 1280x766.25, rect x=0 y=-23.125, alpha 1.0, no wash/vignette/tint over it,
+            // no DrawBackdrop/DrawPanoramicBackdrop behind it). Fallback when the full art is
+            // missing: previous behavior unchanged (old cutout band over the sky base if
+            // title_xmas is present, else the panoramic backdrop).
+            if (!titleXmasFullAttempted)
             {
-                titleXmasAttempted = true;
-                titleXmas = Resources.Load<Texture2D>("UiArt/title_xmas");
+                titleXmasFullAttempted = true;
+                titleXmasFull = Resources.Load<Texture2D>("UiArt/title_xmas_full");
             }
-            if (titleXmas && titleXmas.width > 0 && titleXmas.height > 0)
+            if (titleXmasFull && titleXmasFull.width > 0 && titleXmasFull.height > 0)
             {
-                GameUi.DrawBackdrop(W, H);
-                const float faceTopV = 0.36f, faceBottomV = 0.86f;
-                const float bandTop = 334f, bandBottom = 598f;
-                float xmasScale = (bandBottom - bandTop) / ((faceBottomV - faceTopV) * titleXmas.height);
-                float xmasW = titleXmas.width * xmasScale;
-                float xmasH = titleXmas.height * xmasScale;
-                var xmasRect = new Rect((W - xmasW) * 0.5f - 20f, bandTop - faceTopV * titleXmas.height * xmasScale, xmasW, xmasH);
+                float coverScale = Mathf.Max(W / titleXmasFull.width, H / titleXmasFull.height);
+                float fullW = titleXmasFull.width * coverScale;
+                float fullH = titleXmasFull.height * coverScale;
+                var fullRect = new Rect((W - fullW) * 0.5f, (H - fullH) * 0.5f, fullW, fullH);
                 GUI.color = Color.white;
-                GUI.DrawTexture(xmasRect, titleXmas, ScaleMode.ScaleToFit, true);
+                GUI.DrawTexture(fullRect, titleXmasFull, ScaleMode.ScaleToFit, false);
                 GUI.color = Color.white;
             }
-            else DrawPanoramicBackdrop(now, 0.78f);
+            else
+            {
+                if (!titleXmasAttempted)
+                {
+                    titleXmasAttempted = true;
+                    titleXmas = Resources.Load<Texture2D>("UiArt/title_xmas");
+                }
+                if (titleXmas && titleXmas.width > 0 && titleXmas.height > 0)
+                {
+                    GameUi.DrawBackdrop(W, H);
+                    const float faceTopV = 0.36f, faceBottomV = 0.86f;
+                    const float bandTop = 334f, bandBottom = 598f;
+                    float xmasScale = (bandBottom - bandTop) / ((faceBottomV - faceTopV) * titleXmas.height);
+                    float xmasW = titleXmas.width * xmasScale;
+                    float xmasH = titleXmas.height * xmasScale;
+                    var xmasRect = new Rect((W - xmasW) * 0.5f - 20f, bandTop - faceTopV * titleXmas.height * xmasScale, xmasW, xmasH);
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(xmasRect, titleXmas, ScaleMode.ScaleToFit, true);
+                    GUI.color = Color.white;
+                }
+                else DrawPanoramicBackdrop(now, 0.78f);
+            }
 
             // Graceful natural Catenary Curved Bunting Swags from both top corners (leaving open sunlit sky behind logo!)
             GameUi.DrawCatenaryBunting(new Vector2(-40f, 6f), new Vector2(440f, -6f), 44f, 11, 24f, now, 0.94f);
