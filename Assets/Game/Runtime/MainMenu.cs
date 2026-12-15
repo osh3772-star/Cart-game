@@ -54,7 +54,7 @@ namespace KartUnity.Game
         int titleSceneIdx, titlePrevIdx = -1;
         float titleSceneTimer;
         Texture2D titleBgCur, titleBgPrev;
-        Texture2D titleXmas;
+        Texture2D titleBanner, titleXmas;
         bool titleXmasAttempted;
         readonly System.Collections.Generic.List<string> titleFiles = new();
         int titleIndex; // Zero is the bundled illustration.
@@ -1073,6 +1073,7 @@ namespace KartUnity.Game
             if (!titleXmasFullAttempted)
             {
                 titleXmasFullAttempted = true;
+                titleBanner = Resources.Load<Texture2D>("UiArt/banner_chiikart_transparent");
                 titleXmasFull = Resources.Load<Texture2D>("UiArt/title_xmas_full");
             }
             var background = customTitle ? customTitle : titleXmasFull;
@@ -1104,9 +1105,9 @@ namespace KartUnity.Game
                 else DrawPanoramicBackdrop(now, 0.78f);
             }
 
-            float logoY = -4f - 8f * (1f - enter) + 2f * Mathf.Sin(now * 1.6f);
-            var logo = new Rect((W - 472f) / 2, logoY, 472f, 203f);
-            if (GameUi.TitleLogo) GUI.DrawTexture(logo, GameUi.TitleLogo, ScaleMode.ScaleToFit, true);
+            float logoY = 10f - 8f * (1f - enter) + 2f * Mathf.Sin(now * 1.6f);
+            var logo = new Rect((W - 472f) / 2, logoY, 472f, 177f);
+            if (titleBanner) GUI.DrawTexture(logo, titleBanner, ScaleMode.ScaleToFit, true);
             else GameUi.OutlinedText(logo, "ちいカート", 68, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
             TitleButton(TitleAction.Korean, new Rect(20, 22, 86, 42), "한국어");
