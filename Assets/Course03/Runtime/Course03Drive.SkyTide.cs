@@ -40,13 +40,28 @@ namespace KartUnity.Courses
             if (!route.Flight) return;
             float lip=route.Lip;
             float launch=route.Ramp(lip,Lateral);
-            if (!Gliding && previous<=lip && Distance>lip && Distance-previous<3 && Speed>=8 && !Spinning && launch>.23f)
+            // Ramp height is discontinuous at the lip (.68*side at it, 0 past it), like Jump.Height:
+            // keep the height continuous across the boundary instead of snapping one step.
+            if (!Gliding && previous<=lip && Distance>lip && Distance-previous<3 && launch>.23f)
             {
+                // Forward flight starts like the Jump path at any speed: fast and not spinning
+                // earns the full kick; a slow/spinning crossing leaves the lip at launch height
+                // with no lift and settles onto the road through the gravity step below.
                 glideHeight=launch;
-                lift=route.Kick;
+                lift=(Speed>=8 && !Spinning)?route.Kick:0f;
                 Drifting=false;
                 driftCharge=hop=0;
-                fovKick=Max(fovKick,4);
+                if(lift>0) fovKick=Max(fovKick,4);
+            }
+            if (!Gliding && previous>lip && Distance<=lip && launch>.23f)
+            {
+                // Grounded kart reaching the lip's back face from the road below: stop at the
+                // face (like the Jump path) instead of popping .68m up onto the ramp top.
+                Distance=previous;
+                Lateral=Vector3.Dot(transform.position-course.Sample(Distance),Vector3.Cross(Vector3.up,course.Forward(Distance)).normalized);
+                pos=transform.position;
+                Speed=0f;
+                return;
             }
             if (!Gliding) { pos.y+=route.Ramp(Distance,Lateral); return; }
             // Height relative to the downhill ribbon keeps landings on the right deck.
@@ -57,6 +72,16 @@ namespace KartUnity.Courses
                 gravity+=9f*InverseLerp(-1.7f,-3.1f,Lateral);
             glideHeight=Max(0,glideHeight+(lift-.5f*gravity*dt)*dt);
             lift-=gravity*dt;
+            // Touchdown behind the lip is judged against the ramp height here (like the Jump
+            // path's reverseLip landing), so settling onto the ramp after glide decay does not
+            // snap up by Ramp(Distance) in one step when glideHeight reaches 0.
+            if(Distance<=lip && glideHeight<=route.Ramp(Distance,Lateral))
+            {
+                float rampHere=route.Ramp(Distance,Lateral);
+                glideHeight=0;
+                pos.y+=rampHere;
+                return;
+            }
             // An exit funnel settles a boosted kart smoothly before the next overhead feature.
             // Reverse-crossing behind the lip keeps the ballistic glideHeight (like the Jump
             // path in Arc): it decays to 0 through the gravity step above instead of snapping
