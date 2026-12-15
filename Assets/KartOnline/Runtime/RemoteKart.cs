@@ -20,7 +20,7 @@ namespace KartUnity.Online
         public float boostLeft, boostCap, spinLeft, shieldLeft, rocketLeft, cloudLeft, stallLeft, lapTime, driftCharge;
         public byte item, reserveItem, dashCharges;
         public sbyte driftDir;
-        public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64;
+        public const byte LapStarted = 1, Drifting = 2, Boosting = 16, Spinning = 32, Shield = 64, BehindStart = 128;
         public const byte FxRocket = 1, FxCloud = 2, FxDraft = 4, FxGlide = 8, FxDive = 16;
         public const byte FxTrick = 32, FxTrickRoll = 64, FxTrickRight = 128;   // a jump trick is playing: roll or flat spin, which way
         public int DriftTier => (flags >> 2) & 3;
@@ -71,7 +71,7 @@ namespace KartUnity.Online
         public Vector3 Velocity => Quaternion.Euler(0, shownHeading, 0) * Vector3.forward * shownSpeed;
         public float Weight => weight;
         public float Progress => Received == 0 ? -1e4f : !course ? Latest.distance
-            : Latest.Has(KartNetState.LapStarted) ? Latest.laps * course.Length + Latest.distance : Latest.distance - course.Length;
+            : Latest.Has(KartNetState.LapStarted) ? Latest.laps * course.Length + Latest.distance - (Latest.Has(KartNetState.BehindStart) ? course.Length : 0f) : Latest.distance - course.Length;
         public float Station => Latest.distance;
         public float Side => Latest.lateral;
         public bool Rocket => Latest.HasFx(KartNetState.FxRocket);

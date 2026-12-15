@@ -53,6 +53,7 @@ namespace KartUnity.Courses
         public int CompletedLaps { get; private set; }
         public float LastLap { get; private set; }
         public bool LapStarted { get; private set; }
+        public bool BehindStart => behindStart;
         public int NextCheckpoint { get; private set; }
         public float Timer { get; private set; }
         public int BoostCount { get; private set; }          // boost pads taken
@@ -1002,7 +1003,7 @@ namespace KartUnity.Courses
         // boost, rocket, bubble, spin, cloud, held items or the running lap time (B4).
         public void Adopt(Vector3 position, float headingDegrees, float speed, float distance, int laps, bool lapStarted, int nextCheckpoint,
             float boostLeft, float boostCapSaved, float spinLeft, float shieldLeft, float rocketLeft, float cloudLeft, float stallLeft,
-            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash)
+            float lapTimer, float savedDriftCharge, bool drifting, int savedDriftDir, Course03Item item, Course03Item reserveItem, int dash, bool behindStartSaved = false)
         {
             fallSpeed = 0f;
             if (course.HasLedges && position.y > course.Sample(distance).y + .05f)
@@ -1033,7 +1034,7 @@ namespace KartUnity.Courses
             waterDepth = route.Depth(distance,course.Sample(distance).y);
             transform.position = position; heading = headingDegrees; Speed = speed; Distance = distance;
             segment = Mathf.FloorToInt(Mathf.Repeat(distance, course.Length) / course.Length * course.Count) % course.Count;
-            CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = false;
+            CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = behindStartSaved;
             Drifting = drifting; driftCharge = drifting ? savedDriftCharge : 0f; driftDir = drifting ? savedDriftDir : 0;
             boostRemaining = boostLeft; boostCap = boostCapSaved;
             spinRemaining = spinLeft; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;

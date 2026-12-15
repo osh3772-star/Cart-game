@@ -355,7 +355,7 @@ namespace KartUnity.Online
                     if (s.hasState) s.kart.Adopt(last.position, last.heading, last.speed, last.distance, last.laps, last.Has(KartNetState.LapStarted), last.nextCheckpoint,
                         last.boostLeft, last.boostCap, last.spinLeft, last.shieldLeft, last.rocketLeft, last.cloudLeft, last.stallLeft,
                         last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
-                        (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges);
+                        (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges, last.Has(KartNetState.BehindStart));
                 }
                 else { s.cpu = false; s.name = ""; readyMask &= (byte)~(1 << i); }
             }
@@ -846,6 +846,7 @@ namespace KartUnity.Online
         {
             byte flags = 0;
             if (k.LapStarted) flags |= KartNetState.LapStarted;
+            if (k.BehindStart) flags |= KartNetState.BehindStart;
             if (k.Drifting) flags |= (byte)(KartNetState.Drifting | (k.DriftTier << 2));
             if (k.Boosting) flags |= KartNetState.Boosting;
             if (k.Spinning) flags |= KartNetState.Spinning;
@@ -896,7 +897,7 @@ namespace KartUnity.Online
 
         void NoteCross(Slot s, KartNetState state) { if (s.crossAt < 0 && state.laps >= laps) s.crossAt = state.time; }
 
-        float Progress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance : s.last.distance - course.Length;
+        float Progress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance - (s.last.Has(KartNetState.BehindStart) ? course.Length : 0f) : s.last.distance - course.Length;
 
         void HostStandings(double now)
         {
