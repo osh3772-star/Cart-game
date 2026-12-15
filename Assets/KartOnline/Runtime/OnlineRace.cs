@@ -52,7 +52,7 @@ namespace KartUnity.Online
         public double HostNow => Net && !Net.IsServer ? LocalNow + clockOffset : LocalNow;
 
         const ulong NoOwner = ulong.MaxValue;
-        const int WireRevision = 11; // Kart state carries pending (still-rolling) item grants for takeover.
+        const int WireRevision = 12; // Kart state carries pending (still-rolling) item grants for takeover; balloon target is a signed sbyte (-1 = straight flight).
         const float SendInterval = 1f / 30f;
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
@@ -449,9 +449,10 @@ namespace KartUnity.Online
             m.RegisterNamedMessageHandler("bs", (sender, r) =>
             {
                 if (!AcceptHostMessage("bs", sender)) return;
-                r.ReadValueSafe(out int id); r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out int target);
+                r.ReadValueSafe(out int id); r.ReadValueSafe(out byte shooter); r.ReadValueSafe(out sbyte target);
                 r.ReadValueSafe(out float station); r.ReadValueSafe(out float lateral); r.ReadValueSafe(out float t0);
-                if (shooter >= maxSlots || target >= maxSlots) { Debug.LogWarning($"[Online] ignoring 'bs' with out-of-range slot shooter={shooter} target={target}"); return; }
+                // target -1 means "nobody ahead": straight flight, spawned on every peer.
+                if (shooter >= maxSlots || target < -1 || target >= maxSlots) { Debug.LogWarning($"[Online] ignoring 'bs' with out-of-range slot shooter={shooter} target={target}"); return; }
                 if (State == Phase.Countdown || State == Phase.Racing || State == Phase.Results) items.SpawnBalloon(id, shooter, target, station, lateral, t0);
             });
             m.RegisterNamedMessageHandler("br", (sender, r) => { if (!AcceptHostMessage("br", sender)) return; r.ReadValueSafe(out int id); items.RemoveBalloon(id); });
@@ -1324,7 +1325,7 @@ namespace KartUnity.Online
             items.SpawnBalloon(id, slot, target, station, lateral, t0);
             ToClients("bs", (ref FastBufferWriter w) =>
             {
-                w.WriteValueSafe(id); w.WriteValueSafe((byte)slot); w.WriteValueSafe(target);
+                w.WriteValueSafe(id); w.WriteValueSafe((byte)slot); w.WriteValueSafe((sbyte)target);
                 w.WriteValueSafe(station); w.WriteValueSafe(lateral); w.WriteValueSafe(t0);
             });
         }
