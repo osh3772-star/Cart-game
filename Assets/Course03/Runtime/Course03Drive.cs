@@ -270,7 +270,7 @@ namespace KartUnity.Courses
             flight = launchHeight = trickTime = 0f;
             glideHeight = lift = waterDepth = 0f;
             StopTrick();
-            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; hop = 0f;
+            Drifting = false; driftCharge = 0f; spinRemaining = 0f; spinAngle = 0f; spinDurationHit = spinFrom = spinTarget = 0f; hop = 0f;
             boostRemaining = 0f; stallRemaining = 2.0f; lastValidTimer = 0f; wrongWayGrace = 0f;
             behindStart = false;   // a respawn never carries the reversed-across-the-line residue
         }
@@ -572,7 +572,7 @@ namespace KartUnity.Courses
                     }
                 }
             }
-            if (spinRemaining > 0f) { spinRemaining = Mathf.Max(0f, spinRemaining - dt); spinAngle += 720f * dt; } else spinAngle = 0f;
+            StepSpin(dt);   // designed eased spin ending on a whole turn (no 144/72 degree snap)
 
             lastValidTimer -= dt;
             if (!Airborne && Mathf.Abs(Lateral) <= asphalt && !float.IsNaN(Speed) && !float.IsInfinity(Speed) && lastValidTimer <= 0f)
@@ -981,7 +981,15 @@ namespace KartUnity.Courses
 
         void Spin(float seconds, float keep)
         {
-            spinRemaining = Mathf.Max(spinRemaining, seconds); Speed *= keep;
+            // Continue from the currently displayed angle (a re-hit must not restart from zero)
+            // and target the nearest whole number of turns, so StepSpin ends exactly on a
+            // multiple of 360 degrees instead of snapping the remainder away.
+            spinFrom = spinAngle;
+            spinDurationHit = Mathf.Max(spinRemaining, seconds);
+            spinRemaining = spinDurationHit;
+            spinTarget = Mathf.Round((spinFrom + 720f * seconds) / 360f) * 360f;
+            if (spinTarget <= spinFrom) spinTarget += 360f;
+            Speed *= keep;
             Drifting = false; driftCharge = 0f;
         }
 
@@ -1056,7 +1064,7 @@ namespace KartUnity.Courses
             CompletedLaps = laps; LapStarted = lapStarted; NextCheckpoint = Mathf.Max(1, nextCheckpoint); behindStart = behindStartSaved;
             Drifting = drifting; driftCharge = drifting ? savedDriftCharge : 0f; driftDir = drifting ? savedDriftDir : 0;
             boostRemaining = boostLeft; boostCap = boostCapSaved;
-            spinRemaining = spinLeft; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
+            spinRemaining = spinLeft; spinDurationHit = spinFrom = spinTarget = spinAngle = 0f; shieldRemaining = shieldLeft; rocketRemaining = rocketLeft;
             cloudRemaining = cloudLeft; stallRemaining = stallLeft;
             CurrentItem = item; ReserveItem = reserveItem; dashCharges = dash;
             Timer = lapTimer;
