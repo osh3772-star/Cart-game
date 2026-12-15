@@ -101,6 +101,7 @@ namespace KartUnity.Online
         int lanScanAttempts;
         string lanJoinAddress;
         ushort lanScanFirst, lanScanPort, lanScanLast;
+        ushort lanDefaultPort = 7777;   // configured scan base, captured at Awake before any scan/host run pollutes lanPort
         double lanScanDeadline;
 
         // Host statistics for tests and the results file.
@@ -120,6 +121,7 @@ namespace KartUnity.Online
             playerName = Arg("-kart-name") ?? PlayerPrefs.GetString("kart.name", "Player" + UnityEngine.Random.Range(10, 99));
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             if (ushort.TryParse(Arg("-kart-port"), out ushort port)) lanPort = port;
+            lanDefaultPort = lanPort;
             trace = Flag("-kart-trace");
             // Shared effect dots and the water balloon look (not set in the scenes).
             if (sparkMaterial) Course03Fx.material = sparkMaterial;
@@ -224,9 +226,11 @@ namespace KartUnity.Online
         {
             EnsureNetwork();
             address = (address ?? "").Trim();
-            // The host falls back to lanPort+1..+9 when its first port is taken, so scan the same
+            // The host falls back to base+1..+9 when its first port is taken, so scan the same
             // range instead of only the base port. An explicit "ip:port" starts the scan there.
-            ushort basePort = lanPort;
+            // Always start from the configured default: lanPort itself is left at the last scanned
+            // or hosted port, which would shift every later scan off a default-port host.
+            ushort basePort = lanDefaultPort;
             int colon = address.LastIndexOf(':');
             if (colon > 0 && ushort.TryParse(address.Substring(colon + 1), out ushort p) && p > 0) { basePort = p; address = address.Substring(0, colon); }
             lanJoinAddress = address; lanScanFirst = lanScanPort = basePort;
