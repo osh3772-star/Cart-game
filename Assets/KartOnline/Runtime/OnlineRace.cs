@@ -874,6 +874,7 @@ namespace KartUnity.Online
         {
             Debug.Log("[Online] race end: " + string.Join(", ", standings.Select(e => $"P{e.Item1 + 1}{(e.Item2 ? " " + e.Item3.ToString("0.00") : " dnf")}")));
             State = Phase.Results;
+            resultsFocus = 0;   // results open on their first row, not on the row Enter picked last race
             resultsShownAt = Time.unscaledTime;
             BuildPodium();
             foreach (var s in slots) if (s.kart) { if (s.kart.humanInput) s.kart.raceBanner = null; s.kart.showHud = false; s.kart.frozen = true; }
@@ -2402,6 +2403,7 @@ namespace KartUnity.Online
         void SetPaused(bool on)
         {
             if (on == paused) return;
+            if (on) pauseFocus = 0;   // every pause opens on Resume (계속하기), never on the row the last pause left focused
             bool local = LocalPause;
             paused = on;
             KartAudio.SetPaused(on);

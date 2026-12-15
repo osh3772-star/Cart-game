@@ -125,6 +125,7 @@ namespace KartUnity.Online
 
         void LobbyReset()
         {
+            lobbyFocus = 0;   // the lobby reopens on its first row, not on a map/laps row from the last visit
             for (int i = 0; i < cpuRolled.Length; i++) cpuRolled[i] = false;   // fresh CPUs for every round
             readyMask = 1; // host P1 is always ready by default
             showLobbySound = false;
