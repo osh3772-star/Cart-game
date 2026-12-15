@@ -65,6 +65,7 @@ namespace KartUnity.Online
             public bool hasState; public KartNetState last;
             public bool finished; public float finishTime;
             public int validatedLaps; public bool sawFinalCheckpoint; // host: lap claims checked against the final checkpoint
+            public float observedDrive;             // host: forward progress actually observed in stepOk steps since the first packet (a late first packet at the line must not anchor a lap by itself)
             public int sawFinalAtSurplus = -1;       // host: raw laps ahead of validatedLaps when the final checkpoint was sighted
             public bool finishCredited;              // host: finish credited only when validatedLaps reaches the race lap count
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
@@ -820,7 +821,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.sTokens = 30; s.sTokenAt = -1; s.hasPlausibleProgress = false; s.plausibleProgress = 0f;
+                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.observedDrive = 0f; s.sTokens = 30; s.sTokenAt = -1; s.hasPlausibleProgress = false; s.plausibleProgress = 0f;
                 s.sawFinalAtSurplus = -1; s.finishCredited = false; s.rocketActiveUntil = -1;
                 s.progressCredit = 25f; s.progressCreditAt = -1; cloudActiveUntil = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
@@ -1475,7 +1476,7 @@ namespace KartUnity.Online
                         slot.finishCredited = true;
                 }
                 if (s.laps > slot.validatedLaps) s.laps = (byte)slot.validatedLaps;
-                if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState
+                if (s.nextCheckpoint >= Course03Drive.CheckpointCount && len > 0f && slot.hasState && slot.observedDrive >= .5f * len
                     && s.Has(KartNetState.LapStarted) && !s.Has(KartNetState.BehindStart)
                     && s.distance > .85f * len && s.laps == slot.validatedLaps
                     && slot.last.Has(KartNetState.LapStarted) && !slot.last.Has(KartNetState.BehindStart)
@@ -1569,6 +1570,8 @@ namespace KartUnity.Online
                 // negative bucket that must refill at legal speed before any lap claim can
                 // validate, so a fresh client cannot forge a lap in a few packets from a
                 // teleported first state (the old unconditional pass banked a free 25 m).
+                // A late first packet can still pass on elapsed allowance alone, so it banks no
+                // observedDrive: the final-checkpoint sighting requires .5 lap of observed driving.
                 float progress = StateProgress(cur, len);
                 float legal = MaxLegalSpeed * Mathf.Max(0f, (float)(cur.time - startHostTime)) + 25f;
                 slot.progressCredit = Mathf.Clamp(legal - progress, -10000f, 50f);
@@ -1588,6 +1591,7 @@ namespace KartUnity.Online
             float delta = StateProgress(cur, len) - StateProgress(slot.last, len);
             bool ok = delta >= -10f && delta <= slot.progressCredit;
             slot.progressCredit = Mathf.Clamp(slot.progressCredit - delta, -10000f, 50f);
+            if (ok && delta > 0f) slot.observedDrive += delta;
             return ok;
         }
 
