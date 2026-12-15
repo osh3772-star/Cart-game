@@ -311,6 +311,14 @@ namespace KartUnity.Game
                 if (!rig) continue;
                 rig.transform.localPosition = new Vector3(xs[i], 0f, zs[i]);
                 rig.transform.localRotation = Quaternion.Euler(0f, yaws[i], 0f);
+                if (i == 0)
+                {
+                    // D1-VARIANT hero: lead kart close-up in the lower-left foreground,
+                    // ~2.3x scale (plus camera proximity) with a -14deg diagonal drift lean.
+                    rig.transform.localScale = Vector3.one * 2.3f;
+                    rig.transform.localPosition = new Vector3(-2.85f, -0.60f, 1.25f);
+                    rig.transform.localRotation = Quaternion.Euler(0f, 36f, -14f);
+                }
                 rig.SetBodyColor(ParadePaints[i]);
                 paradeRigs[i] = rig;
                 paradeRestPos[i] = rig.transform.localPosition;
@@ -748,10 +756,14 @@ namespace KartUnity.Game
             // Live 3D 4-kart parade stage across lower-center of the frame (clickable to greet!)
             float paradeY = 232f + (1f - enter) * 26f;
             float[] sx = { 256f, 496f, 752f, 998f };
-            float[] sy = { 566f, 578f, 578f, 566f };
+            float[] sy = { 596f, 578f, 578f, 566f }; // hero (i==0) sits lower: foregrounded/scaled in 3D
             if (shadow)
             {
-                for (int i = 0; i < 4; i++) GUI.DrawTexture(new Rect(sx[i] - 96f, sy[i] - 18f, 192f, 36f), shadow);
+                for (int i = 0; i < 4; i++)
+                {
+                    float sw = i == 0 ? 300f : 192f;
+                    GUI.DrawTexture(new Rect(sx[i] - sw * 0.5f, sy[i] - 18f, sw, i == 0 ? 48f : 36f), shadow);
+                }
             }
             if (titleView) GUI.DrawTexture(new Rect(0f, paradeY, W, 456f), titleView, ScaleMode.ScaleToFit, true);
 
@@ -760,7 +772,9 @@ namespace KartUnity.Game
             {
                 for (int i = 0; i < 4; i++)
                 {
-                    var hit = new Rect(sx[i] - 96f, sy[i] - 190f, 192f, 196f);
+                    var hit = i == 0
+                        ? new Rect(sx[i] - 175f, sy[i] - 261f, 350f, 272f) // hero is close-up: keep its greet area in step
+                        : new Rect(sx[i] - 96f, sy[i] - 190f, 192f, 196f);
                     if (GUI.Button(hit, GUIContent.none, GUIStyle.none))
                     {
                         paradeClickHopAt[i] = now;
