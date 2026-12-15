@@ -194,8 +194,16 @@ namespace KartUnity.Online
             Fail(GameLoc.T("로컬 레이스를 시작하지 못했습니다", "ローカルレースを開始できませんでした"));
         }
 
+        bool NameReady()
+        {
+            if (!string.IsNullOrWhiteSpace(playerName)) return true;
+            Status = GameLoc.T("닉네임을 입력한 뒤 방을 만들어 주세요.", "ニックネームを入力してからルームを作成してください。");
+            return false;
+        }
+
         public void HostLan()
         {
+            if (!NameReady()) return;
             EnsureNetwork();
             for (ushort p = lanPort; p < lanPort + 10; p++)
             {
@@ -242,6 +250,7 @@ namespace KartUnity.Online
 
         public async void HostOnline()
         {
+            if (!NameReady()) return;
             int gen = ++connectGeneration;
             State = Phase.Connecting; Status = GameLoc.T("온라인 방을 만드는 중...", "オンラインルームを作成中...");
             if (!await SignIn()) return;
