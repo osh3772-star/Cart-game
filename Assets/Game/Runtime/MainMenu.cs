@@ -630,6 +630,25 @@ namespace KartUnity.Game
                 if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.JoystickButton13)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle - 1); }
                 if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.JoystickButton14)) { garageTab = 0; Choose(GameSession.Driver, GameSession.Vehicle + 1); }
                 if (Input.GetKeyDown(KeyCode.Tab)) { GameSession.Mode = TabModes[(Tab(GameSession.Mode) + 1) % 3]; GameSession.Save(); KartAudio.PlayUiClick(); }
+                // Laps (dpad up/down) and CPU level (pad west/north): drawn only outside Online, like the buttons.
+                if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.DownArrow)))
+                {
+                    int[] lapChoices = { 1, 3, 5 };
+                    int li = System.Array.IndexOf(lapChoices, GameSession.Laps);
+                    if (li < 0) li = 0;
+                    li = (li + (Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.UpArrow) ? -1 : 1) + lapChoices.Length) % lapChoices.Length;
+                    GameSession.Laps = lapChoices[li]; GameSession.Save(); KartAudio.PlayUiClick();
+                }
+                if (GameSession.Mode != GameMode.Online && (Input.GetKeyDown(KeyCode.JoystickButton2) || Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Comma) || Input.GetKeyDown(KeyCode.Period)))
+                {
+                    int step = Input.GetKeyDown(KeyCode.JoystickButton3) || Input.GetKeyDown(KeyCode.Period) ? 1 : -1;
+                    int count = GameSession.Mode == GameMode.Local ? 3 : 4;   // Local has no TimeAttack button
+                    int cur = GameSession.Mode == GameMode.TimeAttack ? 3 : Mathf.Clamp(GameSession.CpuLevel, 0, 2);
+                    int next = ((cur + step) % count + count) % count;
+                    if (next == 3) GameSession.Mode = GameMode.TimeAttack;
+                    else { GameSession.CpuLevel = next; if (GameSession.Mode == GameMode.TimeAttack) GameSession.Mode = GameMode.Solo; }
+                    GameSession.Save(); KartAudio.PlayUiClick();
+                }
                 if (Input.GetKeyDown(KeyCode.Z) || Input.GetKeyDown(KeyCode.X))
                 {
                     var entries = CourseCatalog.Courses;
