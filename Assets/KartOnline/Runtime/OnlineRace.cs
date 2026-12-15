@@ -357,7 +357,9 @@ namespace KartUnity.Online
                         last.lapTime, last.driftCharge, last.Has(KartNetState.Drifting), last.driftDir,
                         (Course03Item)last.item, (Course03Item)last.reserveItem, last.dashCharges, last.Has(KartNetState.BehindStart));
                 }
-                else { s.cpu = false; s.name = ""; readyMask &= (byte)~(1 << i); }
+                // In Results the departed slot keeps its last known name so the results table does not
+                // show a blank; the name is cleared when the room returns to the lobby (BackToLobbyLocal).
+                else { s.cpu = false; if (State != Phase.Results) s.name = ""; readyMask &= (byte)~(1 << i); }
             }
             BroadcastRoster();
         }
@@ -695,7 +697,7 @@ namespace KartUnity.Online
             DestroyPodium();
             ClearKarts();
             items.ClearHazards();   // balloons only fly during a race; none may wait in the lobby
-            for (int i = 0; i < maxSlots; i++) if (slots[i].cpu && slots[i].owner == NoOwner) { slots[i].cpu = false; slots[i].name = ""; }
+            for (int i = 0; i < maxSlots; i++) if (slots[i].owner == NoOwner) { slots[i].cpu = false; slots[i].name = ""; }
             if (mode == GameMode.Local) for (int i = 1; i < maxSlots; i++) if (slots[i].local) { slots[i] = new Slot(); }
             LobbyReset();
             State = Phase.Lobby;
