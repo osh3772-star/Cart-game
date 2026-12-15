@@ -68,6 +68,7 @@ namespace KartUnity.Online
             public int sawFinalAtSurplus = -1;       // host: raw laps ahead of validatedLaps when the final checkpoint was sighted
             public bool finishCredited;              // host: finish claim credited at validatedLaps == laps-1 (dropped-crossing surplus carried in)
             public float progressCredit = 25f; public double progressCreditAt = -1; // host: cumulative-progress token bucket (see ProgressCreditOk)
+            public double sTokens = 30, sTokenAt = -1; // host: per-slot s arrival token bucket (design rate is 30/s; see AdmitStatePacket)
             public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
             public bool local;                       // local multiplayer: another person on this PC
@@ -776,7 +777,7 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++)
             {
                 var s = slots[i];
-                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false;
+                s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.sTokens = 30; s.sTokenAt = -1;
                 s.sawFinalAtSurplus = -1; s.finishCredited = false;
                 s.progressCredit = 25f; s.progressCreditAt = -1; cloudActiveUntil = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
@@ -1262,6 +1263,19 @@ namespace KartUnity.Online
             return true;
         }
 
+        // Per-slot arrival rate limit for s packets (host clock): honest clients send 30/s, so a
+        // 30-token burst refilling at 45/s admits jitter but drops floods before pose math or relay.
+        bool AdmitStatePacket(Slot slot)
+        {
+            double now = LocalNow;
+            if (slot.sTokenAt < 0) { slot.sTokenAt = now; slot.sTokens = 30.0; }
+            slot.sTokens = Math.Min(30.0, slot.sTokens + (now - slot.sTokenAt) * 45.0);
+            slot.sTokenAt = now;
+            if (slot.sTokens < 1.0) return false;
+            slot.sTokens -= 1.0;
+            return true;
+        }
+
         void ReceiveState(ulong sender, KartNetState s)
         {
             if (s.slot >= maxSlots) return;
@@ -1286,6 +1300,8 @@ namespace KartUnity.Online
             if (IsHost)
             {
                 if (slot.owner != sender) return;
+                if (!AdmitStatePacket(slot)) return;
+                if (slot.hasState && s.time <= slot.last.time) return;   // duplicate/replayed timestamps never store or relay
                 // A lap counts only when the final checkpoint was sighted in an EARLIER packet than
                 // the lap claim, so one forged packet cannot satisfy both halves at once. Both the
                 // sighting and the claim must also be progress-consistent with the previous accepted
