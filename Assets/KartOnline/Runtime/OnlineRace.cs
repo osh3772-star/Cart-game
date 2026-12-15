@@ -1231,7 +1231,8 @@ namespace KartUnity.Online
 
             if (State == Phase.Connecting)
             {
-                if (cancel) { KartAudio.PlayUiBack(); Leave(); }   // Leave raises connectGeneration, invalidating the async attempt
+                // The overlay's only button is the focused cancel button, so confirm (A/Enter) activates it too.
+                if (cancel || confirm) { KartAudio.PlayUiBack(); Leave(); }   // Leave raises connectGeneration, invalidating the async attempt
                 return;
             }
 
@@ -2696,6 +2697,7 @@ namespace KartUnity.Online
                 GameUi.Fill(new Rect(cIn.center.x - 40f + d * 18f, cIn.y + 168f + wave, 10f, 10f), GameUi.BuntingPalette[d % GameUi.BuntingPalette.Length], 5f);
             }
 
+            GameUi.Text(new Rect(cIn.x, cIn.yMax - 64f, cIn.width, 20f), GameLoc.T("Esc / 패드 B 키로도 취소할 수 있어요", "Esc / パッドBキーでもキャンセルできます"), 12, GameUi.Muted, true, TextAnchor.MiddleCenter);
             if (GameUi.ButtonEx(new Rect(cIn.center.x - 84f, cIn.yMax - 40f, 168f, 40f), GameLoc.T("연결 취소", "接続キャンセル"), GameUi.Cream, GameUi.Ink, 14, true, 20f, focused: true))
             { KartAudio.PlayUiBack(); Leave(); }
         }
