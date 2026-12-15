@@ -121,7 +121,16 @@ namespace KartUnity.Online
             for (int i = 0; i < maxSlots; i++) slots[i] = new Slot();
             Application.runInBackground = true;
             if (Application.isBatchMode) Application.targetFrameRate = 60;   // headless test peers
-            playerName = Arg("-kart-name") ?? PlayerPrefs.GetString("kart.name", "Player" + UnityEngine.Random.Range(10, 99));
+            if (Arg("-kart-name") is string argName) playerName = argName;
+            else if (PlayerPrefs.HasKey("kart.name")) playerName = PlayerPrefs.GetString("kart.name");
+            else
+            {
+                // Save the generated default once: reading it with a random default but never
+                // writing it re-rolled the name on every launch until the player edited it.
+                playerName = "Player" + UnityEngine.Random.Range(10, 99);
+                PlayerPrefs.SetString("kart.name", playerName);
+                PlayerPrefs.Save();
+            }
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             if (ushort.TryParse(Arg("-kart-port"), out ushort port)) lanPort = port;
             lanDefaultPort = lanPort;
