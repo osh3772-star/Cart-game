@@ -1265,9 +1265,9 @@ namespace KartUnity.Online
             if (s.slot >= maxSlots) return;
             // A far-future timestamp would freeze this kart in RemoteKart.Push, which only accepts
             // monotonically increasing times: every later honest packet looks out of order until the
-            // clock catches up. A far-past timestamp is the mirror forgery: it becomes crossAt and
-            // the broadcast finishTime, so a constant negative offset would finish with a bogus time
-            // on every screen. Drop out-of-window times here (1 s of slack above for clock-estimate
+            // clock catches up. A far-past timestamp is the mirror forgery. Finish times no longer
+            // read it (crossAt is host-observed); the window still drops out-of-window times (
+            // 1 s of slack above for clock-estimate
             // error, a wider 10 s below for transit delay on top of it) so the next honest packet
             // resumes the kart; the host applies this before relaying.
             if (double.IsNaN(s.time) || double.IsInfinity(s.time) || s.time > HostNow + 1.0 || s.time < HostNow - 10.0)
@@ -1366,7 +1366,7 @@ namespace KartUnity.Online
                 { slot.sawFinalCheckpoint = true; slot.sawFinalAtSurplus = rawLaps - slot.validatedLaps; }
                 while (slot.unackedGrantSent.Count > 0 && s.time >= slot.unackedGrantSent.Peek()) slot.unackedGrantSent.Dequeue();
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
-                if (slot.finishCredited && slot.crossAt < 0) slot.crossAt = s.time;
+                if (slot.finishCredited && slot.crossAt < 0) slot.crossAt = HostNow;   // host-observed, never the claimed time
                 if (slot.remote) slot.remote.Push(s);
                 ToClients("s", (ref FastBufferWriter w) => WriteState(ref w, s), NetworkDelivery.UnreliableSequenced, sender);
             }
@@ -1377,7 +1377,9 @@ namespace KartUnity.Online
             }
         }
 
-        void NoteCross(Slot s, KartNetState state) { if (s.crossAt < 0 && state.laps >= laps) s.crossAt = state.time; }
+        // Finish time is when the host observed the crossing packet, not the claimed state time:
+        // a constant negative offset on s.time must not forge an early finishTime.
+        void NoteCross(Slot s, KartNetState state) { if (s.crossAt < 0 && state.laps >= laps) s.crossAt = HostNow; }
 
         float Progress(Slot s) => !s.hasState ? -1e4f : s.last.Has(KartNetState.LapStarted) ? s.last.laps * course.Length + s.last.distance - (s.last.Has(KartNetState.BehindStart) ? course.Length : 0f) : s.last.distance - course.Length;
 
@@ -1431,7 +1433,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 if (!s.Active || s.finished || !s.hasState || (s.last.laps < laps && !s.finishCredited)) continue;
-                s.finished = true; s.finishTime = Mathf.Max(0f, (float)((s.crossAt >= 0 ? s.crossAt : s.last.time) - startHostTime));
+                s.finished = true; s.finishTime = Mathf.Max(0f, (float)((s.crossAt >= 0 ? s.crossAt : now) - startHostTime));
                 if (firstFinish < 0) firstFinish = now;
             }
             standings = Enumerable.Range(0, maxSlots).Where(i => slots[i].Active)
