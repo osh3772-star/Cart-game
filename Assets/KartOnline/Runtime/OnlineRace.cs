@@ -1096,9 +1096,12 @@ namespace KartUnity.Online
             if (s.slot >= maxSlots) return;
             // A far-future timestamp would freeze this kart in RemoteKart.Push, which only accepts
             // monotonically increasing times: every later honest packet looks out of order until the
-            // clock catches up. Drop out-of-window times here (1 s of slack for clock-estimate error)
-            // so the next honest packet resumes the kart; the host applies this before relaying.
-            if (double.IsNaN(s.time) || double.IsInfinity(s.time) || s.time > HostNow + 1.0)
+            // clock catches up. A far-past timestamp is the mirror forgery: it becomes crossAt and
+            // the broadcast finishTime, so a constant negative offset would finish with a bogus time
+            // on every screen. Drop out-of-window times here (1 s of slack above for clock-estimate
+            // error, a wider 10 s below for transit delay on top of it) so the next honest packet
+            // resumes the kart; the host applies this before relaying.
+            if (double.IsNaN(s.time) || double.IsInfinity(s.time) || s.time > HostNow + 1.0 || s.time < HostNow - 10.0)
             {
                 Debug.LogWarning($"[Online] ignoring 's' for slot {s.slot} from client {sender}: time {s.time:0.00} outside window (now {HostNow:0.00})");
                 return;
@@ -1208,7 +1211,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 if (!s.Active || s.finished || !s.hasState || (s.last.laps < laps && !s.finishCredited)) continue;
-                s.finished = true; s.finishTime = (float)((s.crossAt >= 0 ? s.crossAt : s.last.time) - startHostTime);
+                s.finished = true; s.finishTime = Mathf.Max(0f, (float)((s.crossAt >= 0 ? s.crossAt : s.last.time) - startHostTime));
                 if (firstFinish < 0) firstFinish = now;
             }
             standings = Enumerable.Range(0, maxSlots).Where(i => slots[i].Active)
