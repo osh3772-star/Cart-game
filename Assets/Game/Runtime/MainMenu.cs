@@ -60,6 +60,7 @@ namespace KartUnity.Game
         float titleEnteredAt, hubEnteredAt;
         int hubFocus; // 0=싱글, 1=로컬 멀티, 2=온라인, 3=종합 도감, 4=조작법, 5=사운드·설정
         float hubStickX, hubStickY;   // previous gamepad stick axes, for edge-triggered menu moves
+        bool hubStickHold, hubModalWasOpen;   // after a modal closes, ignore stick edges until the stick recenters
         int titleSceneIdx, titlePrevIdx = -1;
         float titleSceneTimer;
         Texture2D titleBgCur, titleBgPrev;
@@ -673,24 +674,35 @@ namespace KartUnity.Game
             return true;
         }
 
+        void PrimeHubStick()
+        {
+            hubStickX = Input.GetAxisRaw("Horizontal");
+            hubStickY = Input.GetAxisRaw("Vertical");
+        }
+
         void UpdateHub(float dt)
         {
             titleSceneTimer += dt;
             if (titleSceneTimer >= 7.5f) LoadTitleBackdrop(titleSceneIdx + 1);
 
-            if (HandleCommonModalKeys()) return;
-            if (ModalOpen) return;
+            if (HandleCommonModalKeys()) { hubStickHold = true; PrimeHubStick(); hubModalWasOpen = ModalOpen; return; }
+            if (ModalOpen) { PrimeHubStick(); hubModalWasOpen = true; return; }
+            if (hubModalWasOpen) { hubStickHold = true; hubModalWasOpen = false; }
 
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) { ReturnToTitle(); return; }
 
             int row = hubFocus / 3, col = hubFocus % 3;
             // Gamepad: dpad buttons 13/14 (left/right) and 11/12 (up/down) under the legacy input
             // manager, plus left-stick flicks (edge-triggered against the previous frame's axes).
+            // A modal that closed while the stick was tilted primes the previous axes and holds
+            // stick edges off until the stick recenters, so the held tilt cannot jump hub focus.
             float stickX = Input.GetAxisRaw("Horizontal"), stickY = Input.GetAxisRaw("Vertical");
-            bool padLeft = Input.GetKeyDown(KeyCode.JoystickButton13) || (stickX < -.6f && hubStickX >= -.6f);
-            bool padRight = Input.GetKeyDown(KeyCode.JoystickButton14) || (stickX > .6f && hubStickX <= .6f);
+            if (hubStickHold && Mathf.Abs(stickX) <= .6f && Mathf.Abs(stickY) <= .6f) hubStickHold = false;
+            bool stickLive = !hubStickHold;
+            bool padLeft = Input.GetKeyDown(KeyCode.JoystickButton13) || (stickLive && stickX < -.6f && hubStickX >= -.6f);
+            bool padRight = Input.GetKeyDown(KeyCode.JoystickButton14) || (stickLive && stickX > .6f && hubStickX <= .6f);
             bool padVertical = Input.GetKeyDown(KeyCode.JoystickButton11) || Input.GetKeyDown(KeyCode.JoystickButton12)
-                || (Mathf.Abs(stickY) > .6f && Mathf.Abs(hubStickY) <= .6f);
+                || (stickLive && Mathf.Abs(stickY) > .6f && Mathf.Abs(hubStickY) <= .6f);
             hubStickX = stickX; hubStickY = stickY;
             bool moved = false;
             if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) || padLeft) { col = (col + 2) % 3; moved = true; }
