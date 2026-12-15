@@ -72,6 +72,7 @@ namespace KartUnity.Online
             public bool lastStepOk = true;              // host: last relayed state passed ProgressCreditOk (an implausible jump has not)
             public float plausibleProgress; public bool hasPlausibleProgress; // host: last stepOk progress; standings clamp here while a jump is in debt
             public double crossAt = -1;              // time of the first state past the last lap (finish precision ~1 state)
+            public double rocketActiveUntil = -1;    // host: expiry of the host-validated remote Rocket activation window (see ReceiveState)
             public bool local;                       // local multiplayer: another person on this PC
             public KeyScheme keys = KeyScheme.All;   // local multiplayer: which keys drive it (None = phone only)
             public bool phoneSeen; public double phoneLost = -1;
@@ -789,7 +790,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i];
                 s.finished = false; s.hasState = false; s.crossAt = -1; s.validatedLaps = 0; s.sawFinalCheckpoint = false; s.sTokens = 30; s.sTokenAt = -1; s.hasPlausibleProgress = false; s.plausibleProgress = 0f;
-                s.sawFinalAtSurplus = -1; s.finishCredited = false;
+                s.sawFinalAtSurplus = -1; s.finishCredited = false; s.rocketActiveUntil = -1;
                 s.progressCredit = 25f; s.progressCreditAt = -1; cloudActiveUntil = -1;
                 if (i < KartField.SlotDrivers.Length) KartField.SlotDrivers[i] = Mathf.Clamp(s.driver, 0, KartRoster.DriverNames.Length - 1);
                 if (!s.Active) continue;
@@ -1439,6 +1440,48 @@ namespace KartUnity.Online
                     && slot.last.laps == slot.validatedLaps
                     && stepOk)
                 { slot.sawFinalCheckpoint = true; slot.sawFinalAtSurplus = rawLaps - slot.validatedLaps; }
+                // A remote FxRocket claim is gameplay, not cosmetics: victims ram-spin off
+                // RemoteKart.Rocket and RocketFielded pins item rolls while any kart reads
+                // Rocket. Validate it against the host's own grant record, like HostCloud
+                // guards its issuance timer: only the packet that spends a host-granted
+                // Rocket (previous accepted state still reported it held, this one reports
+                // it used) opens a fixed host-clock window of at most the legal 4 s, and
+                // later packets pass only inside that window with a consistent, in-window
+                // rocketLeft. The window is never refreshed by later packets, so a client
+                // cannot extend it by re-reporting rocketLeft. Anything else (no grant,
+                // fx/rocketLeft disagreeing, expired window) is stripped before the state
+                // is stored, pushed to the remote kart, or relayed.
+                {
+                    static int ReportedRocket(KartNetState st)
+                    {
+                        int n = 0;
+                        if ((Course03Item)st.item == Course03Item.Rocket) n++;
+                        if ((Course03Item)st.reserveItem == Course03Item.Rocket) n++;
+                        if ((Course03Item)st.pendingItem == Course03Item.Rocket) n++;
+                        if ((Course03Item)st.pendingReserveItem == Course03Item.Rocket) n++;
+                        return n;
+                    }
+                    bool fxRocket = s.HasFx(KartNetState.FxRocket);
+                    float rocketLeft = Mathf.Clamp(s.rocketLeft, 0f, 4f);
+                    if (!fxRocket && rocketLeft <= 0f) { s.rocketLeft = 0f; slot.rocketActiveUntil = -1; }
+                    else
+                    {
+                        bool consistent = fxRocket && rocketLeft > 0f;
+                        bool spendsGrant = consistent && slot.hasState && ReportedRocket(slot.last) > 0 && ReportedRocket(s) == 0
+                            && grantedBySlot.TryGetValue(s.slot, out var heldRocket) && heldRocket.Contains(Course03Item.Rocket);
+                        bool inWindow = consistent && HostNow <= slot.rocketActiveUntil
+                            && rocketLeft <= (float)(slot.rocketActiveUntil - HostNow) + 1f;
+                        if (spendsGrant) slot.rocketActiveUntil = HostNow + rocketLeft;
+                        if (spendsGrant || inWindow) s.rocketLeft = rocketLeft;
+                        else
+                        {
+                            Debug.LogWarning($"[Online] stripping unvalidated FxRocket claim for slot {s.slot} from client {sender}: fxRocket={fxRocket} rocketLeft={s.rocketLeft:0.00}");
+                            s.fx = (byte)(s.fx & ~KartNetState.FxRocket);
+                            s.rocketLeft = 0f;
+                            slot.rocketActiveUntil = -1;
+                        }
+                    }
+                }
                 bool hadPrev = slot.hasState; var prevState = slot.last;
                 slot.last = s; slot.hasState = true; NoteCross(slot, s);
                 PruneConsumedGrants(s.slot, prevState, hadPrev, s);
