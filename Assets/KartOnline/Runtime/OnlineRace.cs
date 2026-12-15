@@ -1334,12 +1334,30 @@ namespace KartUnity.Online
         // small tolerance. (Position-vs-distance consistency is checked in ReceiveState.)
         bool ProgressCreditOk(Slot slot, KartNetState cur, float len)
         {
-            if (!slot.hasState) { slot.progressCredit = 25f; slot.progressCreditAt = cur.time; return true; }
+            if (!slot.hasState)
+            {
+                // First packet: anchor the bucket at the start line instead of trusting the
+                // claim. Legal progress by now is race elapsed * MaxLegalSpeed at the claimed
+                // time, plus the 25 m grid allowance; a first packet claiming more seeds a
+                // negative bucket that must refill at legal speed before any lap claim can
+                // validate, so a fresh client cannot forge a lap in a few packets from a
+                // teleported first state (the old unconditional pass banked a free 25 m).
+                float progress = StateProgress(cur, len);
+                float legal = MaxLegalSpeed * Mathf.Max(0f, (float)(cur.time - startHostTime)) + 25f;
+                slot.progressCredit = Mathf.Clamp(legal - progress, -10000f, 50f);
+                slot.progressCreditAt = cur.time;
+                return progress <= legal;
+            }
             double dt = cur.time - slot.last.time;
             if (dt <= 0) return false;
-            if (slot.progressCreditAt < 0 || cur.time < slot.progressCreditAt) slot.progressCredit = 25f;
-            else slot.progressCredit = Mathf.Min(50f, slot.progressCredit + MaxLegalSpeed * (float)(cur.time - slot.progressCreditAt));
-            slot.progressCreditAt = cur.time;
+            // Never reset the bucket to a fresh allowance: a claimed time at/behind the
+            // anchor earns nothing, and the anchor never moves backward.
+            if (slot.progressCreditAt < 0) slot.progressCreditAt = cur.time;
+            else if (cur.time > slot.progressCreditAt)
+            {
+                slot.progressCredit = Mathf.Min(50f, slot.progressCredit + MaxLegalSpeed * (float)(cur.time - slot.progressCreditAt));
+                slot.progressCreditAt = cur.time;
+            }
             float delta = StateProgress(cur, len) - StateProgress(slot.last, len);
             bool ok = delta >= -10f && delta <= slot.progressCredit;
             slot.progressCredit = Mathf.Clamp(slot.progressCredit - delta, -10000f, 50f);
