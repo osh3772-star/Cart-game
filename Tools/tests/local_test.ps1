@@ -13,7 +13,7 @@ if (Test-Path $W) { Remove-Item -Recurse -Force $W }
 New-Item -ItemType Directory $W | Out-Null
 $phones = if ($Scenario -eq 'drop') { 3 } else { 2 }
 $a = @('-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720', '-kart-local', '-kart-local-phones', "$phones",
-       '-kart-phone-steer-assist', '-kart-laps', "$Laps", '-kart-results', "`"$W\local.json`"", '-kart-quit',
+       '-kart-phone-steer-assist', '-kart-laps', "$Laps", '-kart-wait-for-cpus', '-kart-results', "`"$W\local.json`"", '-kart-quit',
        '-kart-shot', "`"$W\split.bmp`"", '-kart-shot-delay', '24', '-kart-shot-stay', '-logFile', "`"$W\game.log`"")
 $game = Start-Process -FilePath $Exe -ArgumentList $a -PassThru
 $py = @("`"$PSScriptRoot\fake_phones.py`"", '--log', "`"$W\game.log`"", '--phones', "$phones", '--seconds', '200') + $(if ($Scenario -eq 'drop') { @('--drop-after', '15') } else { @() })

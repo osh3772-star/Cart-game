@@ -54,7 +54,7 @@ namespace KartUnity.Online
         const ulong NoOwner = ulong.MaxValue;
         const int WireRevision = 14; // Propeller clock and the host's course fall rule.
         const float SendInterval = 1f / 30f;
-        const float MaxLegalSpeed = 38f;   // fastest legal combo (26.3 top + ~9.5 boost, bump clamp top+10) plus slack
+        const float MaxLegalSpeed = 38f;   // fastest legal combo (24.8 top + ~9.5 boost, bump clamp top+10) plus slack
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
         class Slot
@@ -127,6 +127,8 @@ namespace KartUnity.Online
             rocketGrantProbe = () => grantedBySlot.Values.Any(held => held.Contains(Course03Item.Rocket));
             Course03Items.RocketGrantHeld = rocketGrantProbe;
             trace = Flag("-kart-trace");
+            // Automated completion trials must observe every CPU, even after all human slots finish.
+            waitForCpus = Flag("-kart-wait-for-cpus") && Arg("-kart-results") != null;
             // Shared effect dots and the water balloon look (not set in the scenes).
             if (sparkMaterial) Course03Fx.material = sparkMaterial;
             if (items) { if (!items.balloonMesh) items.balloonMesh = bubbleMesh; if (!items.balloonMaterial) items.balloonMaterial = bubbleMaterial; }
@@ -141,7 +143,7 @@ namespace KartUnity.Online
         }
 
         GameMode mode = GameMode.Online;
-        bool fromMenu, autostartLocal, paused, trace;
+        bool fromMenu, autostartLocal, paused, trace, waitForCpus;
         double pausedAt;
         int lastCountdownTick = 4, lastTrackedLap, lastTrackedRank = -1, prevLobbyCount;
         bool countdownGoPlayed;
@@ -1479,7 +1481,7 @@ namespace KartUnity.Online
             WriteFn write = (ref FastBufferWriter w) => { w.WriteValueSafe((byte)list.Count); foreach (var e in list) { w.WriteValueSafe((byte)e.slot); w.WriteValueSafe(e.finished); w.WriteValueSafe(e.time); } };
             bool humansDone = slots.Where(s => s.Active && !s.cpu).All(s => s.finished);
             bool allDone = slots.Where(s => s.Active).All(s => s.finished);
-            if (allDone || humansDone || (firstFinish > 0 && now - firstFinish > 20))
+            if (allDone || (humansDone && !waitForCpus) || (firstFinish > 0 && now - firstFinish > 20))
             {
                 ToClients("end", write);
                 EndRace();
@@ -1945,7 +1947,7 @@ namespace KartUnity.Online
         // CPU driving: follow a lane of the centreline, slow for corners, use items after a short wait.
         // Lanes are 1.6 m or more apart so CPUs side by side do not rub; a kart in the way is passed on the roomier side.
         // Rhythm gates and sustained gliding compress the gaps between difficulty levels.
-        static readonly float[] CpuRatios = { .72f, .835f, .93f };
+        static readonly float[] CpuRatios = { .715f, .835f, .93f };
         static readonly float[] RhythmRatios = { .65f, .775f, .90f };
         static readonly float[] SkyRatios = { .76f, .795f, .86f };
         public Func<Course03Drive, KartSlotInput> CpuPilot(int slot, float top, int level)
