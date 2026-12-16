@@ -44,7 +44,7 @@ namespace KartUnity.Courses
             accents.Hide();
             wallUntil = roughUntil = brakeUntil = debris = bumpRoll = bumpLift = 0;
             roughLast = brakingLast = false;
-            throttleNow = 0;
+            SteeringLoss = throttleNow = 0;
             prevAirborne = prevWet = false;
             Posture = default;
             lastImpact = default;
@@ -159,8 +159,11 @@ namespace KartUnity.Courses
                 if (!clean) KartImpactFx.Tyres(transform, Submerged ? BalloonColor : new Color(.95f,.9f,.78f), 5, stepVelocity);
             }
 
-            if (reactions?.Hover || !ground || (!gravel && !braking) || !Course03Fx.material || !Application.isPlaying) return;
-            debris += dt * (gravel ? 18 : 10);
+            // A light tyre wisp only when pushing against the reduced speed cap.
+            bool scrub = SteeringLoss >= .05f && throttle > 0 && !Boosting && !frozen &&
+                         Speed >= topSpeed * (1f - SteeringLoss) - .2f;
+            if (reactions?.Hover || !ground || (!gravel && !braking && !scrub) || !Course03Fx.material || !Application.isPlaying) return;
+            debris += dt * (gravel ? 18 : braking ? 10 : 6);
             if (debris < 1) return;
             debris -= 1;
             KartImpactFx.Tyres(transform, gravel ? new Color(.87f,.75f,.52f) : new Color(.85f,.88f,.92f), 1, stepVelocity);

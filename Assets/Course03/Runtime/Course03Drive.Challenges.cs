@@ -7,6 +7,7 @@ namespace KartUnity.Courses
     public partial class Course03Drive
     {
         // Progress belongs to one kart. Leave shared scenery intact in split screen.
+        public const float NearMissSeconds = 2.45f, TripleLandingSeconds = 2.45f;
         int touched, stamps, forestChain, trail, centred;
         public int Shortcuts { get; private set; }
         public int TrailMarks => trail;
@@ -114,12 +115,12 @@ namespace KartUnity.Courses
                 if(Cross(TourStage.Rock+4) && closeShave && touched==0 && !Slowed && !Rocket && immunity<=0)
                 {
                     touched=1;
-                    Award(KartUnity.Game.GameLoc.T("아슬아슬 바위 돌파!", "ギリギリ岩突破！"),BalloonColor,1.13f);
+                    Award(KartUnity.Game.GameLoc.T("아슬아슬 바위 돌파!", "ギリギリ岩突破！"),BalloonColor,NearMissSeconds,6);
                 }
             }
             if(n==10 && wasFlying && !Airborne)
             {
-                if(trick && ++forestChain==3) Award(KartUnity.Game.GameLoc.T("세 번 연속 착지!", "3連続着地！"),StarColor,1.35f,6);
+                if(trick && ++forestChain==3) Award(KartUnity.Game.GameLoc.T("세 번 연속 착지!", "3連続着地！"),StarColor,TripleLandingSeconds,6);
             }
             // The low trail has one small acceleration strip after the pods.
             // The boardwalk still requires two windmills for its longer boost.

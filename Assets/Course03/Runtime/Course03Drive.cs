@@ -109,6 +109,7 @@ namespace KartUnity.Courses
         public float SimTime { get; private set; }
         public float SlideAngle => slide;
         public float SteerInput { get; private set; }
+        public float SteeringLoss { get; private set; }
         public float BestLap { get; private set; }
         [System.NonSerialized] public int racePosition, raceTotal, raceLaps = 3;
 
@@ -168,6 +169,7 @@ namespace KartUnity.Courses
         const float BodyHalf = .55f, BodyRadius = .74f;      // a kart is two circles 1.1 m apart
         const float Bounce = .6f, MinKick = 3.5f, RocketMass = 40f;
         const float SlipNeed = 1f, SlipCooldown = 1.2f;
+        public const float MinDriftTurn = 15f, MaxDriftTurn = 95f;
         const float FullTurnLoss = .12f, DriftCapFactor = .99f;
         static readonly float[] MiniBoostSeconds = { 0f, .45f, 1.25f, 2.3f };
         static readonly float[] MiniBoostKick = { 0f, 2f, 4f, 6f };
@@ -425,9 +427,9 @@ namespace KartUnity.Courses
             if (Boosting) cap = Mathf.Max(cap, boostCap);
             // Use the same ramped input as steering so short digital taps stay gentle.
             float turn = KeyTurn(steer, input.digitalSteer, dt);
-            if (Drifting) cap *= DriftCapFactor;
-            else if (!Airborne && !Boosting && !rough && Speed > 0f)
-                cap *= 1f - FullTurnLoss * Mathf.InverseLerp(.15f, 1f, Mathf.Abs(turn)) / Mathf.Max(.8f, steering);
+            SteeringLoss = !Drifting && !Airborne && !Boosting && !rough && Speed > 0f
+                ? FullTurnLoss * Mathf.InverseLerp(.15f, 1f, Mathf.Abs(turn)) / Mathf.Max(.8f, steering) : 0f;
+            cap *= Drifting ? DriftCapFactor : 1f - SteeringLoss;
             float power = acceleration;
             if (course.Tour) cap = AdjustForTerrain(cap, ref power, dt);
             if (Submerged)
@@ -442,7 +444,7 @@ namespace KartUnity.Courses
             if (Drifting)
             {
                 float into = steer * driftDir;   // -1 counter-steer .. +1 into the turn
-                heading += driftDir * Mathf.Lerp(30f, 95f, (into + 1f) * .5f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
+                heading += driftDir * Mathf.Lerp(MinDriftTurn, MaxDriftTurn, (into + 1f) * .5f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
                 bool apex = course.Tour && course.Tour.number == 3 && TourStage.Apex(Distance,Lateral);
                 int priorTier = DriftTier;
                 driftCharge += dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (Submerged ? .8f : 1f) * (apex ? 1.5f : 1);

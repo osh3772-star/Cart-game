@@ -79,10 +79,64 @@ public static class KartFeelAudit
         }
     }
 
+    // Isolate the award on a flat straight and integrate extra distance through coast-down.
+    static void ChallengeBoost(Course03Drive k, float dt, float seconds)
+    {
+        Place(k,k.topSpeed);
+        typeof(Course03Drive).GetMethod("Award",Private).Invoke(k,new object[]{"",Color.white,seconds,6f});
+        var remaining = typeof(Course03Drive).GetField("boostRemaining",Private);
+        var accelerate = typeof(Course03Drive).GetMethod("Accelerate",Private);
+        float extra = 0;
+        for (int i=0; i*dt < 4; i++)
+        {
+            remaining.SetValue(k,Mathf.Max(0,k.BoostTime-dt));
+            accelerate.Invoke(k,new object[]{1f,false,k.Boosting ? k.BoostCap : k.topSpeed,k.acceleration,dt});
+            extra += (k.Speed-k.topSpeed)*dt;
+        }
+        Check(extra/k.topSpeed >= .55f && k.BoostCap < 38f,"challenge reward "+extra/k.topSpeed);
+        Debug.Log($"CHALLENGE {seconds:F2}s benefit={extra/k.topSpeed:F3}s cap={k.BoostCap:F2}");
+    }
+
+    // Weight has both upsides and downsides in contact. Compare the four monotone stats
+    // at their authored precision so round-off cannot hide a tied component.
+    static void Roster()
+    {
+        int count = KartRoster.DriverNames.Length * KartRoster.VehicleNames.Length;
+        var stats = new int[count,4];
+        for (int i=0; i<count; i++)
+        {
+            var s = KartRoster.For(i/KartRoster.VehicleNames.Length,i%KartRoster.VehicleNames.Length);
+            Check(s.steering >= .93999f && s.topSpeed + 10f < 38f,"course clearance or speed limit "+i);
+            stats[i,0] = Mathf.RoundToInt(s.topSpeed * 100);
+            stats[i,1] = Mathf.RoundToInt(s.acceleration * 100);
+            stats[i,2] = Mathf.RoundToInt(s.steering * 100);
+            stats[i,3] = Mathf.RoundToInt(s.driftGrip * 100);
+        }
+        int dominated = 0;
+        for (int i=0; i<count; i++)
+        for (int j=0; j<count; j++)
+        {
+            bool atLeast = true, better = false;
+            for (int n=0; n<4; n++)
+            {
+                atLeast &= stats[j,n] >= stats[i,n];
+                better |= stats[j,n] > stats[i,n];
+            }
+            if (atLeast && better) { dominated++; break; }
+        }
+        Debug.Log($"ROSTER {dominated}/{count} dominated");
+        Check(dominated <= 3,"dominated combinations "+dominated);
+    }
+
     static void Profile(Course03Drive k,int rider,int vehicle,int hz,StringBuilder result)
     {
         float dt=1f/hz;
-        if (rider == 0 && vehicle == 0) TurboCurve(k,dt);
+        if (rider == 0 && vehicle == 0)
+        {
+            TurboCurve(k,dt);
+            ChallengeBoost(k,dt,Course03Drive.NearMissSeconds);
+            ChallengeBoost(k,dt,Course03Drive.TripleLandingSeconds);
+        }
         Place(k,0,12,Course03Drive.OffRoadLimit-.001f,65);
         for (int step=0; step<2*hz; step++) k.Drive(1,-1,dt);
         Check(k.Speed>2f && k.Lateral<Course03Drive.OffRoadLimit-1,"trapped at rail");
@@ -91,7 +145,12 @@ public static class KartFeelAudit
         k.Drive(1,.15f,dt);
         Check(Mathf.Abs(k.Speed-k.topSpeed)<.001f,"small steering loss");
         k.Drive(1,1,dt);
-        Check(k.Speed<k.topSpeed,"full turn loss");
+        Check(k.Speed<k.topSpeed && k.SteeringLoss >= .05f,"full turn loss");
+        k.Drive(new KartSlotInput { throttle=1, steer=1, drift=true },dt);
+        float yaw = k.Heading;
+        k.Drive(new KartSlotInput { throttle=1, steer=-1, drift=true },dt);
+        Check(k.Drifting && k.SteeringLoss == 0 &&
+              Mathf.Abs(Mathf.DeltaAngle(yaw,k.Heading)/(k.steering*dt)-15f) < .03f,"countersteer arc");
         Place(k,0);
         float start=0;
         while(k.Speed<10 && start<4){k.Drive(1,0,dt);start+=dt;}
@@ -459,6 +518,7 @@ public static class KartFeelAudit
 
     public static void Run()
     {
+        Roster();
         var dice = new System.Random(456);
         foreach (float gap in new[] { 0f, .001f, 5f, 12f, 25f })
         {

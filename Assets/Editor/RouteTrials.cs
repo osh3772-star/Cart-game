@@ -140,7 +140,8 @@ public static class RouteTrials
                     var rock=Enter(TourStage.Rock-.58f,choice<0?-4.52f:choice==0?0:3.07f);
                     for(int j=0;j<26;j++) rock.Drive(1,0,step);
                     Expect(rock,"rock-"+choice,rock.Distance>TourStage.Rock+4 &&
-                           rock.CourseHits==(choice==0?1:0) && rock.RouteRewards==(choice==1?1:0));
+                           rock.CourseHits==(choice==0?1:0) && rock.RouteRewards==(choice==1?1:0) &&
+                           (choice!=1 || rock.BoostTime>2f));
                 }
                 break;
             case 7:
@@ -247,10 +248,58 @@ public static class RouteTrials
         Pace();
     }
 
-    // Three laps per level, same kart and line, no other racers or item boxes.
+    // Same line and optional drift inputs as hard, but no CPU pace or corner-speed policy.
+    // Estimate a turn radius from the next ten metres of horizontal tangent change.
+    static Func<Course03Drive,KartSlotInput> HumanProxy(OnlineRace race, Course03Drive kart, bool drift)
+    {
+        var follow = race.RacePilot(0, kart.topSpeed, 2, drift);
+        return k =>
+        {
+            var input = follow(k);
+            Vector3 a = k.course.Forward(k.Distance + 5), b = k.course.Forward(k.Distance + 15);
+            a.y = b.y = 0;
+            float radians = Vector3.Angle(a,b) * Mathf.Deg2Rad;
+            float radius = 10f / Mathf.Max(.001f,radians) + 3f;
+            float limit = 88f * Mathf.Deg2Rad * k.steering * radius;
+            input.throttle = k.Speed < Mathf.Min(k.topSpeed,limit) ? 1 : 0;
+            return input;
+        };
+    }
+
+    static (int ticks, int turbos, float rough, int rewards) Measure(OnlineRace race, int level, int combo = 0,
+        bool drift = true)
+    {
+        var k = new GameObject("Pace trial").AddComponent<Course03Drive>();
+        try
+        {
+            k.course = race.course;
+            k.wheels = k.frontSteering = Array.Empty<Transform>();
+            k.spawn = k.course.transform.Find("Grid/P1");
+            k.humanInput = k.showHud = false;
+            KartRoster.Apply(k, combo / KartRoster.VehicleNames.Length, combo % KartRoster.VehicleNames.Length);
+            awake.Invoke(k, null);
+            var drive = level < 3 ? race.CpuPilot(0,k.topSpeed,level) : HumanProxy(race,k,drift);
+            int ticks = 0;
+            while (ticks < 12000 && k.CompletedLaps < 3)
+            {
+                var input = drive(k);
+                k.Drive(input,1f/60f);
+                ticks++;
+            }
+            if (k.CompletedLaps != 3 || k.Falls != 0)
+                throw new InvalidOperationException($"{k.course.CourseId} level={level} combo={combo} drift={drift} laps={k.CompletedLaps} falls={k.Falls} s={k.Distance:F2}");
+            return (ticks,k.MiniBoostCount,k.OffRoadTime,k.RouteRewards);
+        }
+        finally { Object.DestroyImmediate(k.gameObject); }
+    }
+
+    // Three laps per level. No other racers or item boxes. Only ordinary drift is
+    // toggled: the same jump tricks, treasure and rhythm inputs remain available.
     public static void Pace()
     {
         int failures = 0;
+        float[] lower = { 1.20f, 1.10f, 1.03f }, upper = { 1.30f, 1.18f, 1.08f };
+        var rows = new StringBuilder("course,easy,normal,hard,HumanProxy,noDrift,miniTurbos,comboCount,fastest,slowest\n");
         try
         {
             foreach (var entry in CourseCatalog.Courses)
@@ -258,47 +307,46 @@ public static class RouteTrials
                 EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(entry.id));
                 var race = Object.FindFirstObjectByType<OnlineRace>();
                 TourStage.Mount(race.course);
-                var ticksByLevel = new int[4];
-                // The extra run disables ground drift on ordinary turns. Preserve rhythm and apex inputs.
-                int comparisons = entry.id == "course01" ? KartRoster.DriverNames.Length * KartRoster.VehicleNames.Length : 1;
-                for (int test = 0; test < 4 + comparisons; test++)
+                var reference = Measure(race,3);
+                var off = Measure(race,3,drift:false);
+                int[] laps = new int[3];
+                for (int level = 0; level < 3; level++)
                 {
-                    int level = Mathf.Min(test, 3);
-                    int combo = Mathf.Max(0, test - 4);
-                    var k = new GameObject("Pace trial").AddComponent<Course03Drive>();
-                    k.course = race.course;
-                    k.wheels = k.frontSteering = Array.Empty<Transform>();
-                    k.spawn = k.course.transform.Find("Grid/P1");
-                    k.humanInput = k.showHud = false;
-                    KartRoster.Apply(k, combo / KartRoster.VehicleNames.Length, combo % KartRoster.VehicleNames.Length);
-                    awake.Invoke(k, null);
-                    var drive = level < 3 ? race.CpuPilot(0, k.topSpeed, level) :
-                        race.RacePilot(0, k.topSpeed, 2);
-                    int ticks = 0;
-                    while (ticks < 12000 && k.CompletedLaps < 3)
+                    var data = Measure(race,level);
+                    laps[level] = data.ticks;
+                    float ratio = (float)data.ticks / reference.ticks;
+                    if (ratio < lower[level] || ratio > upper[level])
                     {
-                        var input = drive(k);
-                        if (test == 4 && !k.Airborne && entry.id != "course03" && entry.id != "course07")
-                            input.drift = false;
-                        k.Drive(input, 1f/60f);
-                        ticks++;
+                        Debug.LogWarning($"Difficulty {entry.id} level={level} {ratio:P2}");
+                        failures++;
                     }
-                    // level 3 is the full-speed reference using hard cornering and drift logic.
-                    if (test < 4)
-                    {
-                        ticksByLevel[level] = ticks;
-                        Debug.Log($"PACE {entry.id} {level} {ticks} {k.CompletedLaps} {k.Falls} {k.MiniBoostCount}");
-                    }
-                    else if (test == 4) Debug.Log($"NO_DRIFT {entry.id} {ticks}");
-                    else Debug.Log($"COMBO {entry.id} {combo} {ticks}");
-                    if (k.CompletedLaps < 3 || k.Falls != 0) failures++;
-                    Object.DestroyImmediate(k.gameObject);
+                    Debug.Log($"PACE {entry.id} {level} {data.ticks} {data.turbos} {data.rough:F2} {data.rewards}");
                 }
-                for (int level=0; level<3; level++)
-                    if (ticksByLevel[level] <= ticksByLevel[level+1]) failures++;
+                float gain = (float)off.ticks / reference.ticks - 1;
+                Debug.Log($"PROXY {entry.id} {reference.ticks} {off.ticks} {reference.turbos} {reference.rough:F2} {reference.rewards} gain={gain:P2}");
+                if (gain < .02f || (entry.id is "course07" or "course08" or "course10") && gain > .10f ||
+                    entry.id == "course01" && reference.turbos < 3) failures++;
+                int min = reference.ticks, max = min, count = 1;
+                if (entry.id == "course01" || entry.id == "course08")
+                {
+                    count = KartRoster.DriverNames.Length * KartRoster.VehicleNames.Length;
+                    for (int combo = 1; combo < count; combo++)
+                    {
+                        var data = Measure(race,3,combo);
+                        min = Mathf.Min(min,data.ticks);
+                        max = Mathf.Max(max,data.ticks);
+                        Debug.Log($"COMBO {entry.id} {combo} {data.ticks} {data.turbos} {data.rough:F2}");
+                    }
+                }
+                if (max > min * 1.05f) failures++;
+                rows.AppendLine(FormattableString.Invariant($"{entry.id},{laps[0]/60f:F3},{laps[1]/60f:F3},{laps[2]/60f:F3},{reference.ticks/60f:F3},{off.ticks/60f:F3},{reference.turbos},{count},{min/60f:F3},{max/60f:F3}"));
+                if (laps[0] <= laps[1] || laps[1] <= laps[2] || laps[2] <= reference.ticks) failures++;
             }
         }
         finally { EditorSceneManager.OpenScene(MenuAuthor.ScenePath); }
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder,"balance.csv"),rows.ToString());
+        Debug.Log(rows.ToString());
         if (failures > 0) throw new InvalidOperationException($"Pace failures {failures}");
     }
 

@@ -54,7 +54,7 @@ namespace KartUnity.Online
         const ulong NoOwner = ulong.MaxValue;
         const int WireRevision = 14; // Propeller clock and the host's course fall rule.
         const float SendInterval = 1f / 30f;
-        const float MaxLegalSpeed = 38f;   // fastest legal combo (24.8 top + ~9.5 boost, bump clamp top+10) plus slack
+        const float MaxLegalSpeed = 38f;   // fastest legal combo (24.2 top, bump clamp top+10) plus slack
         static double LocalNow => Time.realtimeSinceStartupAsDouble;
 
         class Slot
@@ -2162,24 +2162,36 @@ namespace KartUnity.Online
 
         // CPU driving: follow a lane of the centreline, slow for corners, use items after a short wait.
         // Lanes are 1.6 m or more apart so CPUs side by side do not rub; a kart in the way is passed on the roomier side.
-        // Rhythm gates and sustained gliding compress the gaps between difficulty levels.
-        static readonly float[] CpuRatios = { .715f, .835f, .93f };
-        static readonly float[] RhythmRatios = { .65f, .775f, .90f };
-        static readonly float[] SkyRatios = { .76f, .795f, .86f };
+        // Measured at 60 Hz over three laps. The opening circuits, long climbs and
+        // tight sequences need different pacing even with the same kart stats.
+        static readonly float[] CpuRatios = { .85f, .88f, .92f };
+        static readonly float[] OpeningRatios = { .82f, .845f, .91f };
+        static readonly float[] LongRatios = { .87f, .91f, .93f };
+        static readonly float[] CornerFloor = { 12.5f, 13.5f, 15f };
+        static readonly float[] CornerSpan = { 88f, 95f, 110f };
+
         public Func<Course03Drive, KartSlotInput> CpuPilot(int slot, float top, int level)
         {
-            int number = course.Tour ? course.Tour.number : 0;
-            var ratios = number == 7 ? RhythmRatios : number == 8 ? SkyRatios : CpuRatios;
-            return RacePilot(slot, top * ratios[Mathf.Clamp(level, 0, 2)], level);
+            level = Mathf.Clamp(level, 0, 2);
+            var ratios = (course.Tour ? course.Tour.number : 0) switch
+            {
+                1 or 2 => OpeningRatios,
+                4 or 5 or 6 => LongRatios,
+                _ => CpuRatios
+            };
+            return RacePilot(slot, top * ratios[level], level);
         }
 
         // Existing route probes, assist and test bots retain their original fixed-speed controller.
         Func<Course03Drive, KartSlotInput> Autopilot(int slot, float pace) => RacePilot(slot, pace, -1);
 
-        public Func<Course03Drive, KartSlotInput> RacePilot(int slot, float pace, int level)
+        public Func<Course03Drive, KartSlotInput> RacePilot(int slot, float pace, int level, bool cornerDrift = true)
         {
+            level = Mathf.Clamp(level, -1, 2);
+            int number = course.Tour ? course.Tour.number : 0;
+            bool technical = level == 2 && (number == 7 || number == 10);
             float lane = new[] { 2.4f, -2.4f, .8f, -.8f }[slot % 4];   // same side as the grid box (P1 and P3 start on the right)
-            float holding = 0f, dodge = 0f;
+            float holding = 0f, dodge = 0f, airStart = -1f, nextDrift = 0f;
             return k =>
             {
                 if (k.Rescuing) { dodge = 0; return default; }
@@ -2200,13 +2212,21 @@ namespace KartUnity.Online
                 dodge = Mathf.MoveTowards(dodge, want, 3f * Time.deltaTime);
                 float offset = Mathf.Clamp(lane + dodge, -4.6f, 4.6f);
                 if (course.Tour) offset = course.Tour.Aim(ahead, offset, k.items ? k.items.now : k.SimTime, slot, k.Distance, k.Speed);
+                // Carry boost through the sky hairpin on the inside line. The outer
+                // rail opens here and low-steering karts need room to turn in.
+                if (level >= 0 && number == 8)
+                {
+                    float inside = Mathf.SmoothStep(0,1,Mathf.Clamp01(Mathf.Min(ahead - 246f, 324f - ahead) / 20f));
+                    offset = Mathf.Lerp(offset, .6f * offset - 1.85f, inside);
+                }
                 Vector3 aim = course.Sample(ahead) + Vector3.Cross(Vector3.up, course.Forward(ahead)).normalized * offset;
                 Vector3 delta = aim - k.transform.position; delta.y = 0;
                 float steer = Mathf.Clamp(Vector3.SignedAngle(Vector3.ProjectOnPlane(k.transform.forward, Vector3.up), delta, Vector3.up) / 32f, -1f, 1f);
                 float corner = Vector3.Angle(course.Forward(k.Distance + 3), course.Forward(k.Distance + 19));
                 float target = level < 0 ? Mathf.Lerp(pace, 8.5f, Mathf.Clamp01(corner / 61f))
-                    : Mathf.Lerp(pace, 12.5f, Mathf.Clamp01(corner / 88f));
-                // Bounded rubber-banding: only a progress gap over 15% of the lap adjusts the target speed.
+                    : technical ? Mathf.Lerp(pace, 12.5f, corner / 82f)
+                    : Mathf.Lerp(pace, CornerFloor[level], corner / CornerSpan[level]);
+                // Bounded rubber-banding: hard racers get up to 8% recovery past the same 15% dead zone.
                 float rubberFactor = 1f;
                 float lapLength = course.Length;
                 if (lapLength > 0f)
@@ -2221,7 +2241,7 @@ namespace KartUnity.Online
                     float deadZone = lapLength * .15f;
                     float behindLeader = leaderProgress - k.Progress;
                     if (behindLeader > deadZone)
-                        rubberFactor = Mathf.Clamp(1f + (behindLeader - deadZone) / deadZone * .05f, .95f, 1.05f);
+                        rubberFactor = 1f + Mathf.Clamp01((behindLeader - deadZone) / deadZone) * (level == 2 ? .08f : .05f);
                     else if (behindLeader <= 0f && chaserProgress != float.NegativeInfinity && k.Progress - chaserProgress > deadZone)
                         rubberFactor = Mathf.Clamp(1f - (k.Progress - chaserProgress - deadZone) / deadZone * .05f, .95f, 1.05f);
                 }
@@ -2232,7 +2252,11 @@ namespace KartUnity.Online
                 if (use && k.CurrentItem == Course03Item.Balloon && holding <= 4f && KartField.Ahead(k) == null) use = false;   // nobody to aim at yet
                 if (use && k.CurrentItem == Course03Item.Rocket && corner >= 25f) use = false;                                  // rockets on gentle road only
                 if (use) holding = 0f;   // one press, then wait again: a triple dash keeps the item for its next charge
-                bool action=k.Airborne;
+                // Let the drift button up before pressing it in flight. A held
+                // drift at a ledge is not a fresh trick input.
+                if (!k.Airborne) airStart = -1f;
+                else if (airStart < 0) airStart = k.SimTime;
+                bool action = k.Airborne && (level <= 0 || k.SimTime - airStart >= .17f);
                 if(course.Tour && !k.steerAssist)
                 {
                     if(course.Tour.number==7)
@@ -2245,13 +2269,34 @@ namespace KartUnity.Online
                         if(action && !k.Drifting) steer=k.Distance<360?-.56f:.56f;
                     }
                 }
-                // Keep dedicated apex and rhythm button edges intact. Release on countersteer.
-                if (level > 0 && !k.Airborne && k.Speed > 9f &&
-                    (!course.Tour || (course.Tour.number != 3 && course.Tour.number != 7)))
+                // Let go before keys so each beat gets a fresh press. Leave the treasure line
+                // to the two dedicated apex manoeuvres and keep the airborne trick input.
+                // Don't launch a turbo just before the exposed hairpin.
+                bool reserved = (number == 8 && k.Distance > 191f && k.Distance < 266f) ||
+                                (number == 3 && k.Distance > 285 && k.Distance < 425) ||
+                                (number == 7 && CourseChallenges.OnKeys(k.Distance));
+                if (cornerDrift && level > 0 && !reserved && !k.Airborne && !k.Spinning && k.Speed > 9f)
                 {
                     float bend = Vector3.SignedAngle(course.Forward(k.Distance + 3), course.Forward(k.Distance + 19), Vector3.up);
-                    action |= Mathf.Abs(bend) >= (level == 2 ? 30f : 40f) &&
-                        steer * Mathf.Sign(bend) > (k.Drifting ? -.15f : .4f);
+                    float sign = Mathf.Sign(bend);
+                    if (!k.Drifting)
+                    {
+                        if ((level == 2 || (!k.Boosting && k.SimTime >= nextDrift)) && Mathf.Abs(bend) >= (level == 2 ? 18f : 24f) && steer * sign > .12f)
+                        {
+                            action = true;
+                            nextDrift = k.SimTime + 3.2f;
+                            steer = sign * Mathf.Max(.4f, Mathf.Abs(steer));
+                        }
+                    }
+                    else if (bend * k.DriftDirection > 3f && steer * k.DriftDirection > .01f && k.DriftTier < (level == 2 ? 3 : 1))
+                    {
+                        // Convert the line follower's desired yaw to the equivalent drift input.
+                        // Countersteering flattens the arc without discarding the charge.
+                        float yaw = 88f * steer * k.DriftDirection;
+                        float into = Mathf.InverseLerp(Course03Drive.MinDriftTurn, Course03Drive.MaxDriftTurn, yaw);
+                        steer = (2f * into - 1f) * k.DriftDirection;
+                        action = true;
+                    }
                 }
                 return new KartSlotInput { throttle = k.Speed < target ? 1 : 0, steer = steer, drift = action, item = use };
             };

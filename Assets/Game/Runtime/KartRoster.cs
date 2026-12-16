@@ -4,7 +4,7 @@ using KartUnity.Courses;
 namespace KartUnity.Game
 {
     // Characters, vehicles and their handling:
-    //   Chiikawa balanced; Hachiware a little faster; Usagi fastest and quick to accelerate but twitchy,
+    //   Chiikawa balanced; Hachiware a little faster; Usagi fastest but slower off the line,
     //   harder to hold a drift; Momonga slowest top speed, best acceleration, sharp steering;
     //   Shisa hearty power and stable drift grip.
     // Vehicles shift those numbers a little; the character decides most of the feel.
@@ -33,24 +33,24 @@ namespace KartUnity.Game
 
         static readonly Stats[] Drivers =
         {
-            new Stats { topSpeed = 23.40f, acceleration = 10.00f, steering = 1.05f, driftGrip = 1.05f, weight = 1.00f },
-            new Stats { topSpeed = 23.80f, acceleration = 9.60f, steering = 1.00f, driftGrip = 1.00f, weight = 1.00f },
-            new Stats { topSpeed = 24.40f, acceleration = 9.20f, steering = 1.10f, driftGrip = 0.85f, weight = 1.05f },
-            new Stats { topSpeed = 22.90f, acceleration = 11.60f, steering = 1.15f, driftGrip = 1.15f, weight = 0.92f },
-            new Stats { topSpeed = 23.60f, acceleration = 9.50f, steering = 1.00f, driftGrip = 1.12f, weight = 1.10f },
+            new Stats { topSpeed = 23.40f, acceleration = 10.20f, steering = 1.05f, driftGrip = 1.05f, weight = 1.00f },
+            new Stats { topSpeed = 23.70f, acceleration = 9.60f, steering = 1.00f, driftGrip = 1.00f, weight = 1.00f },
+            new Stats { topSpeed = 24.00f, acceleration = 9.20f, steering = 1.10f, driftGrip = 0.85f, weight = 1.05f },
+            new Stats { topSpeed = 23.00f, acceleration = 11.60f, steering = 1.15f, driftGrip = 1.15f, weight = 0.92f },
+            new Stats { topSpeed = 23.50f, acceleration = 9.50f, steering = 1.00f, driftGrip = 1.12f, weight = 1.10f },
         };
 
         static readonly Stats[] VehicleDelta =
         {
             new Stats(),                                                                                   // basic kart
-            new Stats { topSpeed = 0.30f, acceleration = -0.40f },                                          // Citrus Comet
-            new Stats { topSpeed = -0.20f, acceleration = 0.40f, driftGrip = 0.04f },                       // Berry Mallow
-            new Stats { topSpeed = 0.20f, steering = 0.08f, driftGrip = -0.08f },                           // Volt Fin (bike)
-            new Stats { topSpeed = -0.30f, acceleration = 0.80f, steering = 0.08f },                        // Honey Bun (scooter)
-            new Stats { topSpeed = -0.20f, acceleration = -0.30f, steering = -0.06f, driftGrip = 0.12f },   // Carrot Cab (pickup)
-            new Stats { topSpeed = 0.40f, acceleration = -0.50f, steering = -0.04f },                       // Moon Glider
-            new Stats { topSpeed = -0.10f, acceleration = 0.20f, driftGrip = 0.05f },                       // Pudding Wagon
-            new Stats { topSpeed = -0.20f, acceleration = 0.40f, steering = 0.06f, driftGrip = -0.03f },    // Star Candy UFO
+            new Stats { topSpeed = 0.15f, acceleration = -0.40f },                                          // Citrus Comet
+            new Stats { topSpeed = -0.10f, acceleration = 0.40f, driftGrip = 0.04f },                       // Berry Mallow
+            new Stats { topSpeed = 0.10f, steering = 0.08f, driftGrip = -0.08f },                           // Volt Fin (bike)
+            new Stats { topSpeed = -0.15f, acceleration = 0.80f, steering = 0.08f },                        // Honey Bun (scooter)
+            new Stats { topSpeed = -0.10f, acceleration = -0.30f, steering = -0.06f, driftGrip = 0.12f },   // Carrot Cab (pickup)
+            new Stats { topSpeed = 0.20f, acceleration = -0.50f, steering = -0.04f },                       // Moon Glider
+            new Stats { topSpeed = -0.05f, acceleration = 0.20f, driftGrip = 0.05f },                       // Pudding Wagon
+            new Stats { topSpeed = -0.10f, acceleration = 0.40f, steering = 0.06f, driftGrip = -0.03f },    // Star Candy UFO
         };
 
         // Weight multiplier per vehicle (same order as VehicleNames): bike and scooter light, pickup heavy.
@@ -71,7 +71,7 @@ namespace KartUnity.Game
         }
 
         // 0..1 for the menu bars.
-        public static float SpeedBar(Stats s) => Mathf.InverseLerp(22.0f, 25.0f, s.topSpeed);
+        public static float SpeedBar(Stats s) => Mathf.InverseLerp(22.5f, 24.5f, s.topSpeed);
         public static float AccelBar(Stats s) => Mathf.InverseLerp(8.5f, 12.6f, s.acceleration);
         public static float HandlingBar(Stats s) => Mathf.InverseLerp(.88f, 1.30f, s.steering);
         public static float DriftBar(Stats s) => Mathf.InverseLerp(.70f, 1.30f, s.driftGrip);
