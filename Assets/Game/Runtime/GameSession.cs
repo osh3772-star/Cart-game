@@ -37,6 +37,7 @@ namespace KartUnity.Game
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
         public static float ShakeStrength = 1f; // accessibility: 0..1 screen shake intensity
         public static bool ReduceFlash;         // accessibility: soften bright screen flashes
+        public static bool PhonesOnly;         // local lobby preset survives course switches
         public static bool Keyboard2P;          // local lobby: arrow-key second player joined
         public static readonly int[] LocalSeatDriver = { -1, -1, -1, -1 };   // local lobby seats (index 0 unused); -1 = unset
         public static readonly int[] LocalSeatVehicle = { -1, -1, -1, -1 };

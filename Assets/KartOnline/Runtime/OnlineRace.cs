@@ -819,7 +819,12 @@ namespace KartUnity.Online
 
         void StartLoadedRace()
         {
-            if (mode == GameMode.Local) ClaimLocalSlots();
+            if (mode == GameMode.Local)
+            {
+                AssignLocalPhones();
+                if (WaitingForPhones) return;
+                ClaimLocalSlots();
+            }
             for (int i = 0; i < maxSlots; i++)
                 if (!slots[i].Active && fillWithCpu)
                 {
@@ -1298,8 +1303,8 @@ namespace KartUnity.Online
                     else if (lobbyFocus >= 2) LobbyActivateAdjust();
                     else if (mode == GameMode.Local)
                     {
-                        if (lobbyFocus == 0) { KartAudio.PlayUiStart(); StartRace(); }
-                        else { KartAudio.PlayUiBack(); QuitToMenu(); }
+                        if (lobbyFocus == 0 && !WaitingForPhones) { KartAudio.PlayUiStart(); StartRace(); }
+                        else if (lobbyFocus == 1) { KartAudio.PlayUiBack(); QuitToMenu(); }
                     }
                     else if (IsHost)
                     {
@@ -2297,6 +2302,9 @@ namespace KartUnity.Online
         readonly int[] localDriver = new int[4], localVehicle = new int[4];
         readonly List<Camera> extraCameras = new List<Camera>();
         bool keyboard2;
+        bool phonesOnly;
+        int LocalPreset => phonesOnly ? 0 : keyboard2 ? 2 : 1;
+        bool WaitingForPhones => phonesOnly && localPhones.Any(p => p == 0);
         double localReadyAt = -1, autostartAt = -1;
 
         // -kart-lobby-hold <s>: tests keep the waiting room open that long once everyone is in, before auto-starting.
@@ -2306,7 +2314,8 @@ namespace KartUnity.Online
 
         void InitLocalLobby()
         {
-            keyboard2 = Flag("-kart-local-kbd2") || GameSession.Keyboard2P;
+            phonesOnly = Flag("-kart-local-four-phones") || (GameSession.PhonesOnly && !Flag("-kart-local-kbd2"));
+            keyboard2 = !phonesOnly && (Flag("-kart-local-kbd2") || GameSession.Keyboard2P);
             if (int.TryParse(Arg("-kart-laps"), out int l)) laps = Mathf.Clamp(l, 1, 9);
             localDriver[0] = GameSession.Driver; localVehicle[0] = GameSession.Vehicle;
             localPaint[0] = PaintInt(GameSession.Paint);
@@ -2342,7 +2351,7 @@ namespace KartUnity.Online
             {
                 if (!PhoneOn(p - 1)) { waitingPhones[p] = false; continue; }
                 if (waitingPhones[p] || LocalPhoneSeat(p) >= 0) continue;
-                for (int i = keyboard2 ? 2 : 1; i < Seats; i++)
+                for (int i = LocalPreset; i < Seats; i++)
                 {
                     if (localPhones[i] != 0) continue;
                     localPhones[i] = p;
@@ -2398,7 +2407,7 @@ namespace KartUnity.Online
         {
             var list = new List<int>();
             for (int i = 0; i < maxSlots; i++)
-                if (i == 0 || (i == 1 && keyboard2) || localPhones[i] > 0) list.Add(i);
+                if (i < LocalPreset || localPhones[i] > 0) list.Add(i);
             return list;
         }
 
@@ -2411,7 +2420,6 @@ namespace KartUnity.Online
 
         void ClaimLocalSlots()
         {
-            AssignLocalPhones();
             var humans = LocalHumans();
             for (int i = 0; i < maxSlots; i++)
             {
