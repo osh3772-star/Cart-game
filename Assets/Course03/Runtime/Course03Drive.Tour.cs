@@ -113,7 +113,9 @@ namespace KartUnity.Courses
             }
             // Jump height is discontinuous at the lip (Rise at/below it, 0 beyond). Crossing it
             // backward must not snap the kart by Rise in one step.
-            bool reverseLip=prev>jump.Lip && Distance<=jump.Lip;
+            // A forward lap wrap also crosses from above Lip to below it. Match
+            // the takeoff and glider checks by admitting only a local step here.
+            bool reverseLip=prev>jump.Lip && Distance<=jump.Lip && prev-Distance<3f;
             if(flight==0 && reverseLip && jump.Height(jump.Lip,Lateral)>.24f)
             {
                 // Grounded kart reaching the lip's vertical back face: stop at the face (like the

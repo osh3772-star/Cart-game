@@ -83,6 +83,16 @@ public static class RouteTrials
         if(stage.Jump.Active)
         {
             var jump=stage.Jump;
+            // A kart in the ramp lane must pass the start line both on launch
+            // and at the end of a lap, but cannot climb the vertical back face.
+            var wrap=Enter(race.course.Length-.12f,jump.Centre);
+            wrap.Adopt(wrap.Position,wrap.Heading,15,wrap.Distance,0,true,Course03Drive.CheckpointCount);
+            for(int j=0;j<3;j++) wrap.Drive(1,0,step);
+            Expect(wrap,"jump-forward-wrap",wrap.Distance<2 && wrap.Speed>0 && wrap.CompletedLaps==1);
+            var back=Enter(jump.Lip+.12f,jump.Centre);
+            back.Adopt(back.Position,back.Heading+180,15,back.Distance,0,true,1);
+            back.Drive(1,0,step);
+            Expect(back,"jump-back-face",back.Distance>jump.Lip && !back.Airborne && back.Speed==0);
             var handoff=Enter(jump.Lip-.94f,jump.Centre);
             for(int j=0;j<13;j++) handoff.Drive(1,0,step);
             bool leftLip=handoff.Airborne;
