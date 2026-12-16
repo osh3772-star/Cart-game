@@ -60,6 +60,7 @@ namespace KartUnity.Courses
         public bool BehindStart => behindStart;
         public int NextCheckpoint { get; private set; }
         public float Timer { get; private set; }
+        public float OffRoadTime { get; private set; }
         public int BoostCount { get; private set; }          // boost pads taken
         public int MiniBoostCount { get; private set; }      // drift releases that paid out
         public int ItemsUsed { get; private set; }
@@ -234,7 +235,7 @@ namespace KartUnity.Courses
             ClearCourseEffects();
             BeginCircuit();
             RouteRewards=TargetsReached=Shortcuts=0;
-            GlideTime = DiveTime = 0;
+            GlideTime = DiveTime = OffRoadTime = 0;
             glideHeight = lift = waterDepth = bubbleDebt = 0;
             bendLook = crestLook = horizonRoll = 0f;
             Distance = course.Length - 4f;
@@ -418,6 +419,7 @@ namespace KartUnity.Courses
             var cut = course.Tour ? course.Tour.Cut : default;
             bool inCut = cut.Inside(Distance,Lateral);
             bool rough = inCut ? cut.Number==1 && cut.Divided(Distance) : Mathf.Abs(Lateral)>asphalt;
+            if (rough && !Airborne && !frozen && LapStarted && CompletedLaps < raceLaps) OffRoadTime += dt;
             float cap = rough ? topSpeed * OffRoadFactor : topSpeed;
             boostRemaining = Mathf.Max(0f, boostRemaining - dt);
             if (Boosting) cap = Mathf.Max(cap, boostCap);

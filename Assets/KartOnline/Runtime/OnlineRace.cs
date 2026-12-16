@@ -111,6 +111,7 @@ namespace KartUnity.Online
         double lanScanDeadline;
 
         // Host statistics for tests and the results file.
+        int[] grantCounts;
         int claims, grants, honeySpawned, honeyHits, takeovers, balloonsThrown, balloonHits, clouds;
 
         NetworkManager Net => NetworkManager.Singleton;
@@ -859,6 +860,7 @@ namespace KartUnity.Online
             items.net = this; items.externalClock = true; items.ClearHazards(); items.now = 0f;
             standings.Clear();
             lastGrantedBySlot.Clear();
+            grantCounts = Arg("-kart-results") == null ? null : new int[Enum.GetValues(typeof(Course03Item)).Length];
             grantedBySlot.Clear();
             for (int i = 0; i < maxSlots; i++)
             {
@@ -1866,6 +1868,7 @@ namespace KartUnity.Online
             var item = Course03Items.Roll(gap, dice, exclude: exclude);   // leaders get defence, the back gets catch-up items
             lastGrantedBySlot[slot] = item;
             grants++;
+            if (grantCounts != null) grantCounts[(int)item]++;
             if (!grantedBySlot.TryGetValue(slot, out var heldItems)) grantedBySlot[slot] = heldItems = new List<Course03Item>();
             heldItems.Add(item);   // host grant record: the only ownership evidence for a remote slot
             var s = slots[slot];
@@ -2005,6 +2008,7 @@ namespace KartUnity.Online
             drive.course = course; drive.items = items; drive.spawn = spawn; drive.cameraFloor = cameraFloor;
             drive.body = visual.transform; drive.bubble = MakeBubble(root.transform);
             drive.raceSlot = slot;
+            drive.raceLaps = laps;
             drive.driverIndex = s.driver;
             KartRoster.Apply(drive, s.driver, s.vehicle);
             if (rig) drive.visualTick = rig.Tick;
@@ -2267,6 +2271,15 @@ namespace KartUnity.Online
                 sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].remote).Select(i => $"{{\"slot\":{i},\"received\":{slots[i].remote.Received},\"glide\":{slots[i].remote.GlidePackets},\"dive\":{slots[i].remote.DivePackets},\"rescue\":{slots[i].remote.RescuePackets},\"largestGap\":{slots[i].remote.LargestGap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}")));
                 var k = localSlot >= 0 ? slots[localSlot].kart : null;
                 sb.Append($"],\"itemsGranted\":{(k ? k.ItemsGranted : 0)},\"itemsUsed\":{(k ? k.ItemsUsed : 0)},\"honeyHits\":{(k ? k.HoneyHits : 0)},\"laps\":{(k ? k.CompletedLaps : 0)}");
+                sb.Append(",\"driving\":[");
+                sb.Append(string.Join(",", Enumerable.Range(0, maxSlots).Where(i => slots[i].kart).Select(i =>
+                {
+                    var driver = slots[i].kart;
+                    return FormattableString.Invariant($"{{\"slot\":{i},\"offRoadSeconds\":{driver.OffRoadTime:F3},\"falls\":{driver.Falls},\"miniTurbos\":{driver.MiniBoostCount}}}");
+                })));
+                sb.Append("]");
+                if (IsHost && grantCounts != null)
+                    sb.Append(",\"grantedItems\":{").Append(string.Join(",", grantCounts.Select((count,i) => $"\"{(Course03Item)i}\":{count}"))).Append("}");
                 if (k) sb.Append(FormattableString.Invariant($",\"course\":\"{course.CourseId}\",\"falls\":{k.Falls},\"fallsEnabled\":{(course.FallsEnabled ? 1 : 0)},\"diveSeconds\":{k.DiveTime:F3},\"glideSeconds\":{k.GlideTime:F3},\"rewards\":{k.RouteRewards},\"targets\":{k.TargetsReached},\"landings\":{k.CleanLandings}"));
                 sb.Append($",\"bumps\":{(k ? k.Bumps : 0)},\"startBoosts\":{(k ? k.StartBoosts : 0)},\"startStalls\":{(k ? k.StartStalls : 0)},\"slipBoosts\":{(k ? k.SlipBoosts : 0)}");
                 sb.Append($",\"balloonHits\":{(k ? k.BalloonHits : 0)},\"cloudHits\":{(k ? k.CloudHits : 0)},\"rocketRams\":{(k ? k.RocketRams : 0)}");
