@@ -48,12 +48,12 @@ namespace KartUnity.Online
         static readonly LobbyEmote[,] Table =
         {
             {   // original1: small and timid; no taunt in character, so the strongest real reaction (refusal) takes the slot
-                new LobbyEmote("인사", "あいさつ", "응!", "わっ！", LobbyMotion.Wave, LobbyFx.None, 1.3f, 0f, "original1_lobby_greet"),
-                new LobbyEmote("기쁨", "よろこび", "와아~!", "わあ〜", LobbyMotion.JoyJump, LobbyFx.Sparkle, 1.5f, 0f, "original1_lobby_joy"),
+                new LobbyEmote("인사", "あいさつ", "응!", "フッ！", LobbyMotion.Wave, LobbyFx.None, 1.3f, 0f, "original1_lobby_greet"),
+                new LobbyEmote("기쁨", "よろこび", "와아~!", "ふふっ！", LobbyMotion.JoyJump, LobbyFx.Sparkle, 1.5f, 0f, "original1_lobby_joy"),
                 new LobbyEmote("놀람", "おどろき", "으아?!", "うわっ！", LobbyMotion.Startle, LobbyFx.Exclaim, 1.1f, 0f, "original1_lobby_surprise"),
                 new LobbyEmote("거부", "イヤイヤ", "싫어! 싫어! 싫어!", "イヤ！イヤ！イヤ！", LobbyMotion.Refuse, LobbyFx.Steam, 2.2f, 0f, "original1_refuse"),
-                new LobbyEmote("울먹임", "泣き顔", "으으… 으아앙…", "わあ……あ……", LobbyMotion.Cry, LobbyFx.Tears, 2.0f, 0f, "original1_lobby_cry"),
-                new LobbyEmote("먹방 흉내", "もぐもぐ", "(볼 빵빵)", "(ほっぺぷくぷく)", LobbyMotion.Puff, LobbyFx.None, 1.8f, 0f, "original1_lobby_puff_01", "original1_lobby_puff_02"),
+                new LobbyEmote("울먹임", "泣き顔", "으으응…", "わあ……あ……", LobbyMotion.Cry, LobbyFx.Tears, 2.0f, 0f, "original1_lobby_cry"),
+                new LobbyEmote("먹방 흉내", "もぐもぐ", "(볼 빵빵)", "(ほっぺぷくぷく)", LobbyMotion.Puff, LobbyFx.None, 1.8f, 0f, "original1_lobby_puff_01"),
             },
             {   // original2: friendly greeting, catchphrase on surprise, contented chuckle instead of taunt, photo call before shutter
                 new LobbyEmote("인사", "あいさつ", "좋은 아침!", "おはよう〜！", LobbyMotion.Greet, LobbyFx.None, 1.5f, 0f, "original2_lobby_greet"),
@@ -80,12 +80,12 @@ namespace KartUnity.Online
                 new LobbyEmote("활공 자랑", "かっくう", "(활공!)", "(かっくう！)", LobbyMotion.Glide, LobbyFx.Wind, 2.6f, 0f, "original4_lobby_glide"),
             },
             {   // shisa: earnest and polite ramen assistant; cheerful encouragement takes the taunt slot
-                new LobbyEmote("인사", "あいさつ", "안녕하세요!", "こんにちは！", LobbyMotion.Greet, LobbyFx.None, 1.4f, 0f, "shisa_idle_01"),
-                new LobbyEmote("기쁨", "よろこび", "최고예요~!", "最高です〜！", LobbyMotion.Cheer, LobbyFx.Sparkle, 1.5f, 0f, "shisa_win_01"),
-                new LobbyEmote("놀람", "おどろき", "어라?!", "あら？！", LobbyMotion.Wonder, LobbyFx.ExclaimQuestion, 1.2f, 0f, "shisa_hit_01"),
-                new LobbyEmote("응원", "おうえん", "파이팅!", "ファイト！", LobbyMotion.Shout, LobbyFx.Burst, 1.5f, 0f, "shisa_start_01"),
-                new LobbyEmote("스승님!", "師匠！", "스승님!", "師匠！", LobbyMotion.JoyJump, LobbyFx.Hearts, 1.6f, 0f, "shisa_item_01"),
-                new LobbyEmote("라멘 서빙", "ラーメン", "(라멘 뚝딱!)", "(ラーメンできた！)", LobbyMotion.SpinShow, LobbyFx.Sparkle, 1.8f, 0f, "shisa_boost_01"),
+                new LobbyEmote("부르기", "あいさつ", "저기요!", "お疲れ様でーす！", LobbyMotion.Greet, LobbyFx.None, 2.2f, 0f, "shisa_idle_01"),
+                new LobbyEmote("기쁨", "よろこび", "열심히 했거든요!", "頑張りました！", LobbyMotion.Cheer, LobbyFx.Sparkle, 1.9f, 0f, "shisa_win_01"),
+                new LobbyEmote("놀람", "おどろき", "뜨거워!", "聞いてないです！", LobbyMotion.Wonder, LobbyFx.ExclaimQuestion, 1.6f, 0f, "shisa_wonder_01"),
+                new LobbyEmote("대답", "お返事", "네!", "はーい！", LobbyMotion.Shout, LobbyFx.Burst, 1.2f, 0f, "shisa_start_01"),
+                new LobbyEmote("잘 먹었습니다", "お師匠", "맛있게 잘 먹었습니다!", "お師匠！", LobbyMotion.JoyJump, LobbyFx.Hearts, 1.6f, 0f, "shisa_master_01"),
+                new LobbyEmote("라멘 사랑", "ラーメン", "로의 라멘 너무너무 좋아해요!", "郎のラーメンが好きなんです！", LobbyMotion.SpinShow, LobbyFx.Sparkle, 2.6f, 0f, "shisa_ramen_01"),
             },
         };
 

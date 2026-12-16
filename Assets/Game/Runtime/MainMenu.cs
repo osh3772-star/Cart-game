@@ -142,7 +142,15 @@ namespace KartUnity.Game
             "星屑をまきながら滑るように浮かぶ不思議なホバーUFOです。\n素早い加速と軽快なコーナリングでどんなコースも華麗に駆け抜けます。",
         };
         static string[] VehicleBios => GameLoc.IsJa ? VehicleBiosJa : VehicleBiosKo;
-        static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "guideCry", "item" };
+        static readonly string[] EmoteVoiceTags = { "idle", "win", "hit", "lose", "start", "item" };
+
+        static void PreviewGuideEmote(int driver, int key)
+        {
+            if (driver == 0 || driver == 4)
+                KartAudio.PreviewLobbyVoice(LobbyEmotes.Get(driver, key).clips);
+            else
+                KartAudio.PlayDriverVoice(driver, EmoteVoiceTags[key % EmoteVoiceTags.Length], 1, 0.25f);
+        }
         static string CpuName(int i) => i == 0 ? GameLoc.T("쉬움", "かんたん") : i == 1 ? GameLoc.T("보통", "ふつう") : GameLoc.T("어려움", "むずかしい");
         static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join", "-kart-online-menu" };
 
@@ -630,7 +638,7 @@ namespace KartUnity.Game
                         guideEmote = Mathf.Clamp(guideEmote, 0, LobbyEmotes.Keys - 1);
                         activeEmoteIdx = guideEmote; activeEmoteAt = Time.unscaledTime;
                         KartAudio.PlayUiClick();
-                        KartAudio.PlayDriverVoice(d, EmoteVoiceTags[guideEmote % EmoteVoiceTags.Length], 1, 0.25f);
+                        PreviewGuideEmote(d, guideEmote);
                     }
                     else if (guideTab == 2)
                     {
@@ -1964,7 +1972,7 @@ namespace KartUnity.Game
                     activeEmoteIdx = k;
                     activeEmoteAt = Time.unscaledTime;
                     KartAudio.PlayUiClick();
-                    KartAudio.PlayDriverVoice(d, EmoteVoiceTags[k % EmoteVoiceTags.Length], 1, 0.25f);
+                    PreviewGuideEmote(d, k);
                 }
             }
 

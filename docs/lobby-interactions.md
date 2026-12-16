@@ -57,6 +57,11 @@ The clips are cut from broadcast audio, so they are never committed: `Assets/Str
 `original1_…` – `original4_…`). A missing clip only silences that key. Two keys have no clip yet and look for
 `original1_refuse.wav` and `original3_rap.wav` there. A build made on a PC that has the clips contains them.
 
+After exporting the base pack, run `python Tools/prepare_driver1_voice.py "<path-to-voice-pack>"` with
+FFmpeg on PATH. This prepares the Korean sigh, whimper and dash and Japanese greeting locally.
+The Japanese laugh from `original1_lobby_puff_02.wav` now plays for joy and wins.
+Driver 1 never falls back across languages. Its encyclopedia buttons use the same clips as the lobby.
+
 A check of every clip (cut-offs, lines that do not match the key, background left in) and replacement candidates
 is in the design folder: `docs-work/lobby-voice-audit.html`.
 

@@ -467,15 +467,26 @@ namespace KartUnity.Audio
 
             int d = Mathf.Clamp(driver, 0, 4) + 1;
             string prefix = d == 5 ? "shisa" : $"original{d}";
-            if (eventKey == "guideCry")
+            if (d == 1)
             {
-                eventKey = "start";
-                if (d == 1 && IsJapanese)
+                // Choose by action so removed variants and food sounds cannot enter the idle pool.
+                string name = eventKey switch
                 {
-                    var cry = LoadLocalVoice("original1_lobby_cry");
-                    if (cry) PlayVoiceClip(cry, priority);
-                    return;
+                    "idle" => "original1_lobby_greet",
+                    "win" => "original1_lobby_joy",
+                    "lose" => "original1_lose_01",
+                    "hit" => "original1_hit_01",
+                    "start" => IsJapanese ? "original1_boost_01" : "original1_lobby_greet",
+                    "boost" or "overtake" => IsJapanese ? "original1_boost_01" : "original1_dash",
+                    "item" => "original1_lobby_puff_01",
+                    _ => null
+                };
+                if (name != null)
+                {
+                    var clip = LoadLocalVoice(name);
+                    if (clip) PlayVoiceClip(clip, priority);
                 }
+                return;
             }
             var variants = new List<AudioClip>(2);
             var c1 = LoadLocalVoice($"{prefix}_{eventKey}_01") ?? (d == 5 ? LoadLocalVoice($"original5_{eventKey}_01") : null);
@@ -486,6 +497,19 @@ namespace KartUnity.Audio
 
             var pick = variants[UnityEngine.Random.Range(0, variants.Count)];
             PlayVoiceClip(pick, priority);
+        }
+
+        public static void PreviewLobbyVoice(string[] clips)
+        {
+            var audio = Instance;
+            if (!audio || audio.headless || !audio.voiceSource || VoiceGain <= 0.0001f) return;
+            foreach (string name in clips)
+            {
+                var clip = audio.LoadLocalVoice(name);
+                if (!clip) continue;
+                audio.PlayVoiceClip(clip, 1);
+                return;
+            }
         }
 
         void PlayVoiceClip(AudioClip pick, int priority)
@@ -501,22 +525,73 @@ namespace KartUnity.Audio
             DuckBgm(Mathf.Min(pick.length + 0.15f, 3.0f), -6.5f);
         }
 
-        // Resolves StreamingAssets/lobby-voice/{VoiceLang}/{clipName}.wav, falling back to ja/ then legacy flat root.
+        // Reviewed slots stay silent even if an older external pack is installed.
+        static bool RemovedVoice(string lang, string name)
+        {
+            switch (lang + "/" + name)
+            {
+                case "ja/original1_boost_02":
+                case "ja/original1_start_01":
+                case "ja/original2_boost_01":
+                case "ja/original2_boost_02":
+                case "ja/original2_lobby_joy_02":
+                case "ja/original2_lobby_shout":
+                case "ja/original2_overtake_01":
+                case "ja/original2_start_01":
+                case "ja/original3_boost_01":
+                case "ja/original3_idle_02":
+                case "ja/original3_lobby_greet_02":
+                case "ja/original3_lobby_taunt_02":
+                case "ja/original3_overtake_01":
+                case "ja/original4_boost_01":
+                case "ja/original4_boost_02":
+                case "ja/original4_idle_02":
+                case "ja/original4_lobby_glide":
+                case "ko/original1_boost_01":
+                case "ko/original1_lobby_puff_02":
+                case "ko/original1_overtake_01":
+                case "ko/original1_start_01":
+                case "ko/original1_win_01":
+                case "ko/original2_boost_02":
+                case "ko/original3_hit_01":
+                case "ko/original3_idle_02":
+                case "ko/original3_overtake_01":
+                case "ko/original3_item_01":
+                case "ko/original3_lobby_joy_01":
+                case "ko/original4_lobby_glide":
+                case "ko/shisa_lose_01":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public static string ResolveVoicePath(string clipName)
         {
+            if (RemovedVoice(VoiceLang, clipName)) return null;
             string root = Path.Combine(Application.streamingAssetsPath, "lobby-voice");
-            // Also cover older voice packs installed separately from the game.
-            if (IsJapanese)
+            // Keep both language packs separate. Old installs may still contain rejected takes.
+            if (clipName.StartsWith("original1_", StringComparison.Ordinal))
             {
-                if (clipName == "original1_start_01") clipName = "original1_boost_02";
-                else if (clipName == "original1_idle_01" || clipName == "original1_lobby_greet")
-                    clipName = "original1_lobby_joy";
+                string take = (VoiceLang, clipName) switch
+                {
+                    (LangJa, "original1_lobby_greet" or "original1_idle_01") => "original1_hello",
+                    (LangJa, "original1_lobby_joy" or "original1_win_01") => "original1_lobby_puff_02",
+                    (LangJa, "original1_overtake_01") => "original1_boost_01",
+                    (LangJa, "original1_item_01") => "original1_lobby_puff_01",
+                    (LangKo, "original1_lose_01") => "original1_sigh",
+                    (LangKo, "original1_lobby_cry") => "original1_whimper",
+                    _ => clipName
+                };
+                string local = Path.Combine(root, VoiceLang, take + ".wav");
+                return File.Exists(local) ? local : null;
             }
             string file = clipName + ".wav";
             string primary = Path.Combine(root, VoiceLang, file);
             if (File.Exists(primary)) return primary;
             if (VoiceLang != LangJa)
             {
+                if (RemovedVoice(LangJa, clipName)) return null;
                 string jaPath = Path.Combine(root, LangJa, file);
                 if (File.Exists(jaPath)) return jaPath;
             }
