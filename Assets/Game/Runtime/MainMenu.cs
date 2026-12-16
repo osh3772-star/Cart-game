@@ -332,7 +332,18 @@ namespace KartUnity.Game
                         .OrderBy(file => file, System.StringComparer.OrdinalIgnoreCase));
             }
             catch (System.Exception ex) { Debug.LogWarning($"Title backgrounds: {ex.Message}"); }
-            KartAudio.PlayMenuBgm();
+            var saved = PlayerPrefs.GetString(TitleChoice, "");
+            int savedIndex = titleFiles.FindIndex(path => Path.GetFileName(path) == saved);
+            if (savedIndex >= 0) SelectTitle(savedIndex + 1);
+        }
+
+        const string TitleChoice = "kart.title.background";
+        string ThemeKey => titleIndex == 0 ? "Gentle" : Path.GetFileNameWithoutExtension(titleFiles[titleIndex - 1]);
+
+        // Scene loading starts the menu deck after Awake. Apply the selected track afterwards.
+        void Start()
+        {
+            if (shellState == ShellState.Title) KartAudio.PlayTitleTheme(ThemeKey);
         }
 
         void LoadTitleBackdrop(int nextIdx)
@@ -441,6 +452,7 @@ namespace KartUnity.Game
             GameTransition.QuickFade(() =>
             {
                 shellState = ShellState.Hub;
+                KartAudio.PlayMenuBgm();
                 hubEnteredAt = Time.unscaledTime;
                 RestoreHubFocus();
                 showSound = showControls = showItemGuide = false;
@@ -494,6 +506,7 @@ namespace KartUnity.Game
             GameTransition.QuickFade(() =>
             {
                 shellState = ShellState.Title;
+                KartAudio.PlayTitleTheme(ThemeKey);
                 titleEnteredAt = Time.unscaledTime;
                 titleFocus = TitleAction.Start;
                 showSound = showControls = showItemGuide = false;
@@ -669,40 +682,48 @@ namespace KartUnity.Game
             }
         }
 
+        bool SelectTitle(int next)
+        {
+            Texture2D image = null;
+            if (next > 0)
+            {
+                string file = titleFiles[next - 1];
+                try
+                {
+                    image = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    if (!image.LoadImage(File.ReadAllBytes(file), true))
+                        throw new InvalidDataException("Invalid image");
+                }
+                catch (System.Exception ex)
+                {
+                    if (image) Destroy(image);
+                    Debug.LogWarning($"Skipping {file}: {ex.Message}");
+                    return false;
+                }
+            }
+            if (customTitle) Destroy(customTitle);
+            customTitle = image;
+            titleIndex = next;
+            return true;
+        }
+
         void CycleTitle(int step)
         {
-            if (ModalOpen || GameTransition.Busy || titleFiles.Count == 0) return;
-            int next = titleIndex;
-            while (true)
+            if (ModalOpen || GameTransition.Busy) return;
+            while (titleFiles.Count > 0)
             {
                 int count = titleFiles.Count + 1;
-                next = (next + step + count) % count;
-                if (next == titleIndex) return;
-                Texture2D image = null;
-                if (next > 0)
+                int next = (titleIndex + step + count) % count;
+                if (SelectTitle(next))
                 {
-                    string file = titleFiles[next - 1];
-                    try
-                    {
-                        image = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                        if (!image.LoadImage(File.ReadAllBytes(file), true))
-                            throw new InvalidDataException("Invalid image");
-                    }
-                    catch (System.Exception ex)
-                    {
-                        if (image) Destroy(image);
-                        Debug.LogWarning($"Skipping {file}: {ex.Message}");
-                        titleFiles.RemoveAt(next - 1);
-                        if (next < titleIndex) titleIndex--;
-                        if (step > 0) next--;
-                        continue;
-                    }
+                    KartAudio.PlayTitleTheme(ThemeKey);
+                    KartAudio.PlayUiSelect();
+                    PlayerPrefs.SetString(TitleChoice, next == 0 ? "" : Path.GetFileName(titleFiles[next - 1]));
+                    PlayerPrefs.Save();
+                    return;
                 }
-                if (customTitle) Destroy(customTitle);
-                customTitle = image;
-                titleIndex = next;
-                KartAudio.PlayUiSelect();
-                return;
+                titleFiles.RemoveAt(next - 1);
+                if (next < titleIndex) titleIndex--;
             }
         }
 
@@ -1119,7 +1140,14 @@ namespace KartUnity.Game
             if (background)
             {
                 GUI.color = Color.white;
-                GUI.DrawTexture(new Rect(0, 0, W, H), background, ScaleMode.ScaleAndCrop, false);
+                var screen = new Rect(0, 0, W, H);
+                if (ThemeKey == "C14")
+                {
+                    // Keep the campfire above Start in the taller campsite artwork.
+                    float visible = Mathf.Min(1f, H * background.width / (float)(W * background.height));
+                    GUI.DrawTextureWithTexCoords(screen, background, new Rect(0, 0, 1, visible), false);
+                }
+                else GUI.DrawTexture(screen, background, ScaleMode.ScaleAndCrop, false);
             }
             else
             {
@@ -1146,6 +1174,7 @@ namespace KartUnity.Game
 
             float logoY = 10f - 8f * (1f - enter) + 2f * Mathf.Sin(now * 1.6f);
             var logo = new Rect((W - 472f) / 2, logoY, 472f, 177f);
+            if (ThemeKey == "A5") logo = new Rect(W - 340, 12, 324, 122);
             if (titleBanner) GUI.DrawTexture(logo, titleBanner, ScaleMode.ScaleToFit, true);
             else GameUi.OutlinedText(logo, "ちいカート", 68, GameUi.Sun, GameUi.Cocoa, TextAnchor.MiddleCenter, 4f);
 
@@ -1164,8 +1193,8 @@ namespace KartUnity.Game
             string hint = titleMouse ? GameLoc.T("클릭해서 시작", "クリックでスタート")
                 : titlePad ? GameLoc.T("LB RB 선택    A 결정", "LB RB 選択    A 決定")
                 : GameLoc.T("Tab 선택    Enter 결정", "Tab 選択    Enter 決定");
-            if (gallery && !titleMouse) hint = GameLoc.T("◀ ▶ 배경    ", "◀ ▶ 背景    ") + hint;
-            float hintWidth = gallery && !titleMouse ? 322 : 212;
+            if (gallery && !titleMouse) hint = GameLoc.T("◀ ▶ 배경·음악    ", "◀ ▶ 背景・音楽    ") + hint;
+            float hintWidth = gallery && !titleMouse ? 380 : 212;
             var hintRect = new Rect((W - hintWidth) / 2, H - 42, hintWidth, 30);
             GameUi.Fill(hintRect, GameUi.WithAlpha(GameUi.Cocoa, .9f), 15f);
             GameUi.Text(hintRect, hint, 15, Color.white, true, TextAnchor.MiddleCenter);

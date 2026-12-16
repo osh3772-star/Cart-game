@@ -281,6 +281,14 @@ namespace KartUnity.Audio
         }
 
         // ------------------------------------------------------------------ BGM API
+        public static void PlayTitleTheme(string key)
+        {
+            if (!Enabled) return;
+            var clip = Resources.Load<AudioClip>("TitleThemes/" + key);
+            if (clip) Instance.SwitchBgm(BgmState.Menu, clip, key, .55f);
+            else PlayMenuBgm();
+        }
+
         public static void PlayMenuBgm()
         {
             if (!Instance) return;
