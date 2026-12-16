@@ -573,7 +573,7 @@ namespace KartUnity.Game
                 else OpenEncyclopedia(guideTab);
                 return true;
             }
-            if (Input.GetKeyDown(KeyCode.F3) || PadKeyDown(KeyCode.JoystickButton10)) { showSound = !showSound; showControls = showItemGuide = false; KartAudio.PlayUiClick(); return true; }
+            if (Input.GetKeyDown(KeyCode.F3) || PadKeyDown(KeyCode.JoystickButton10)) { showSound = !showSound; if (showSound) KartAudioUi.BeginModal(); showControls = showItemGuide = false; KartAudio.PlayUiClick(); return true; }
             if (showItemGuide)
             {
                 if (Input.GetKeyDown(KeyCode.Q) || PadKeyDown(KeyCode.JoystickButton4)) { guideTab = (guideTab + 3) % 4; KartAudio.PlayUiClick(); return true; }

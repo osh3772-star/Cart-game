@@ -100,7 +100,7 @@ namespace KartUnity.Courses
                     {
                         stamps|=bit;
                         if(stamps==3) openedAt=SimTime;
-                        driftCharge+=.49f;
+                        ChargeDrift(.49f);
                         Award(stamps==3?KartUnity.Game.GameLoc.T("보물상자 열기 성공!", "宝箱オープン成功！"):KartUnity.Game.GameLoc.T("단풍 열쇠 1 / 2", "紅葉の鍵 1 / 2"),HoneyColor,stamps==3?.97f:0);
                     }
                 }

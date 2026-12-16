@@ -37,6 +37,17 @@ namespace KartUnity.Game
         public static int CpuLevel = 1;         // 0 easy, 1 normal, 2 hard
         public static float ShakeStrength = 1f; // accessibility: 0..1 screen shake intensity
         public static bool ReduceFlash;         // accessibility: soften bright screen flashes
+        // Local seat order, independent of character, input device and CPU takeover.
+        static readonly bool[] assist = new bool[4];
+        public static bool AssistFor(int seat) => (uint)seat < assist.Length && assist[seat];
+        public static void SetAssist(int seat, bool on)
+        {
+            if ((uint)seat >= assist.Length) return;
+            assist[seat] = on;
+            PlayerPrefs.SetInt(Key + "assist." + seat, on ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
         public static bool PhonesOnly;         // local lobby preset survives course switches
         public static bool Keyboard2P;          // local lobby: arrow-key second player joined
         public static readonly int[] LocalSeatDriver = { -1, -1, -1, -1 };   // local lobby seats (index 0 unused); -1 = unset
@@ -61,6 +72,7 @@ namespace KartUnity.Game
             Keyboard2P = PlayerPrefs.GetInt(Key + "kbd2p", 0) != 0;
             for (int i = 0; i < 4; i++)
             {
+                assist[i] = PlayerPrefs.GetInt(Key + "assist." + i, 0) != 0;
                 int d = PlayerPrefs.GetInt(Key + "seatDriver" + i, -1);
                 LocalSeatDriver[i] = d < 0 ? -1 : Mathf.Clamp(d, 0, KartRoster.DriverNames.Length - 1);
                 int v = PlayerPrefs.GetInt(Key + "seatVehicle" + i, -1);

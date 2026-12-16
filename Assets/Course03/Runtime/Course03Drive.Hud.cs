@@ -662,6 +662,9 @@ namespace KartUnity.Courses
                 Ui.DrawRibbon(finR, "★  FINISH!  ★", narrow ? 28 : 40);
             }
 
+            if (AssistEnabled)
+                Ui.OutlinedText(new Rect(cx - 100, h - 28f, 200, 20f), GameLoc.T("보조 조향 · 최대 2단", "アシスト · 最大2段"),
+                    narrow ? 11 : 13, Ui.MintSoft, Ui.Cocoa, Middle, 1.6f);
             // Segmented 3-Tier Pastel Drift Charge Gauge
             if (Drifting)
             {
@@ -671,10 +674,11 @@ namespace KartUnity.Courses
                 float tierFlash = Mathf.Clamp01(1f - (Time.unscaledTime - driftTierFlashTime) / 0.28f);
                 Color barCol = TierColor[Mathf.Max(1, tier)];
                 Ui.HudBox(bg, 11f, tier > 0 ? barCol : Ui.Cocoa);
-                float charge = Mathf.Clamp01(driftCharge / 2.6f);
+                float full = AssistEnabled ? 1.6f : 2.6f;
+                float charge = Mathf.Clamp01(DriftCharge / full);
                 Ui.Fill(new Rect(bg.x + 5f, bg.y + 4f, (bg.width - 10f) * charge, 14f), Color.Lerp(barCol, Color.white, tierFlash * 0.45f), 7f);
-                Ui.Fill(new Rect(bg.x + 5f + (bg.width - 10f) * (0.8f / 2.6f), bg.y + 3f, 2f, 16f), Ui.Cocoa, 1f);
-                Ui.Fill(new Rect(bg.x + 5f + (bg.width - 10f) * (1.6f / 2.6f), bg.y + 3f, 2f, 16f), Ui.Cocoa, 1f);
+                Ui.Fill(new Rect(bg.x + 5f + (bg.width - 10f) * (0.8f / full), bg.y + 3f, 2f, 16f), Ui.Cocoa, 1f);
+                if (!AssistEnabled) Ui.Fill(new Rect(bg.x + 5f + (bg.width - 10f) * (1.6f / full), bg.y + 3f, 2f, 16f), Ui.Cocoa, 1f);
                 string tierLabel = tier >= 3 ? "★★★ ULTRA" : tier == 2 ? "★★ SUPER" : tier == 1 ? "★ MINI" : "DRIFT";
                 Ui.OutlinedText(new Rect(cx - 90f, bg.y - 24f, 180f, 22f), tierLabel, 14, tier > 0 ? barCol : Ui.Cream, Ui.Cocoa, Middle, 1.8f);
             }
@@ -724,7 +728,7 @@ namespace KartUnity.Courses
             Submerged ? GameLoc.T("잠수 추진!", "水中推進！") :
             Airborne ? GameLoc.T("점프 액션!", "ジャンプアクション！") :
             Boosting ? GameLoc.T("부스트!", "ブースト！") :
-            Drifting ? GameLoc.T("드리프트 ", "ドリフト ") + new string('★', DriftTier + 1) :
+            Drifting ? GameLoc.T("드리프트 ", "ドリフト ") + new string('★', DriftTier) :
             LookingBack ? GameLoc.T("뒤 보는 중", "後方確認中") :
             Drafting ? GameLoc.T("슬립스트림!", "スリップストリーム！") : "";
     }

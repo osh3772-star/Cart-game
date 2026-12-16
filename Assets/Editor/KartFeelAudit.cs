@@ -128,6 +128,50 @@ public static class KartFeelAudit
         Check(dominated <= 3,"dominated combinations "+dominated);
     }
 
+    static void Assist(Course03Drive k)
+    {
+        var seats = (bool[])typeof(GameSession).GetField("assist", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        var original = (bool[])seats.Clone();
+        try
+        {
+            k.humanInput = true;
+            for (int seat = 0; seat < 4; seat++) seats[seat] = seat == 2;
+            for (k.assistSeat = -1; k.assistSeat < 4; k.assistSeat++)
+                Check(k.AssistEnabled == (k.assistSeat == 2), "seat assist " + k.assistSeat);
+            k.assistSeat = 2;
+            k.humanInput = false;
+            Check(!k.AssistEnabled, "CPU takeover assist");
+            k.humanInput = true;
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float Turn(float x, float steer, float station=12)
+                {
+                    Place(k, 18, station, x*side, 8*side);
+                    float before=k.Heading;
+                    k.Drive(1,steer*side,1f/60f);
+                    return side * Mathf.DeltaAngle(before,k.Heading);
+                }
+                Check(Mathf.Abs(Turn(0,0)) < .001f && Turn(0,1)>1, "assist touched middle");
+                Check(Turn(4.9f,0) < -.1f && Turn(4.9f,-1)<-1, "assist at verge");
+                Check(Mathf.Abs(Turn(4.9f,0,71)) < .001f || side<0, "assist blocked shortcut");
+            }
+            Place(k,18);
+            var drift=new KartSlotInput{throttle=1,steer=1,drift=true};
+            k.Drive(drift,1f/60f);
+            typeof(Course03Drive).GetMethod("ChargeDrift", Private).Invoke(k,new object[]{3f});
+            Check(k.DriftTier==2 && k.DriftCharge==1.6f, "assist charge");
+            k.Drive(1,0,1f/60f);
+            Check(k.LastMiniTier==2 && k.MiniBoostCount==1, "assist release");
+        }
+        finally
+        {
+            Array.Copy(original,seats,4);
+            k.assistSeat=-1;
+            k.humanInput=false;
+            Place(k,0);
+        }
+    }
+
     static void Profile(Course03Drive k,int rider,int vehicle,int hz,StringBuilder result)
     {
         float dt=1f/hz;
@@ -546,6 +590,7 @@ public static class KartFeelAudit
                 var k=Create(race,driver,vehicle);
                 foreach(int hz in new[]{30,60,120,144}) { Profile(k,driver,vehicle,hz,data); count++; }
                 Reactions(k,driver,vehicle);
+                if(driver==0 && vehicle==0) Assist(k);
                 Object.DestroyImmediate(k.gameObject);
             }
             Network(race);

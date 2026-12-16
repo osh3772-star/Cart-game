@@ -16,8 +16,8 @@ namespace KartUnity.Audio
 
         // Keyboard/gamepad focus for the modal rows: 0-3 volumes, 4 shake, 5 mute, 6 flash,
         // 7 language KO, 8 language JA. Modal-only actions follow the visual column order.
-        const int Test = 9, Display = 10, Close = 11;
-        static readonly int[] ModalOrder = { 0, 1, 2, 3, 5, Test, 7, 8, Display, 4, 6, Close };
+        const int Test = 9, Display = 10, Close = 11, Assist = 12;
+        static readonly int[] ModalOrder = { 0, 1, 2, 3, 5, Test, 7, 8, Display, 4, 6, Assist, Assist + 1, Assist + 2, Assist + 3, Close };
         static int kbFocus = -1;
         static int kbFrame = -1, modalFrame = -1, inlineFrame = -1;
         static bool ModalActive => modalFrame == Time.frameCount;
@@ -109,6 +109,11 @@ namespace KartUnity.Audio
             if (left || right)
             {
                 if (kbFocus == Display) ChangeDisplay(right);
+                else if (kbFocus >= Assist)
+                {
+                    kbFocus = Assist + (kbFocus - Assist + (right ? 1 : 3)) % 4;
+                    KartAudio.PlayUiClick();
+                }
                 else if (kbFocus == 7 || kbFocus == 8)
                 {
                     kbFocus = right ? 8 : 7;
@@ -119,6 +124,7 @@ namespace KartUnity.Audio
             }
             if (confirm)
             {
+                if (kbFocus >= Assist) ToggleAssist(kbFocus - Assist);
                 switch (kbFocus)
                 {
                     case 5: ToggleMute(); break;
@@ -298,13 +304,20 @@ namespace KartUnity.Audio
             KartAudio.PlayUiClick();
         }
 
+        static void ToggleAssist(int seat)
+        {
+            kbFocus = Assist + seat;
+            GameSession.SetAssist(seat, !GameSession.AssistFor(seat));
+            KartAudio.PlayUiSelect();
+        }
+
         public static bool DrawModal(float uiW = 1280f, float uiH = 720f)
         {
-            bool entering = modalFrame != Time.frameCount;
+            bool entering = modalFrame < 0 || modalFrame < Time.frameCount - 1;
             modalFrame = Time.frameCount;
             if (entering) kbFocus = 0;   // every entry restarts at Master: a stale focus (e.g. the Close row) would otherwise fire on the opening confirm key in this same frame
             if (HandleModalKeys()) return false;
-            var r = new Rect((uiW - 904) / 2, (uiH - 548) / 2, 904, 548);
+            var r = new Rect((uiW - 904) / 2, (uiH - 628) / 2, 904, 628);
             GameUi.Fill(new Rect(-2000, -2000, 6000, 6000), GameUi.Scrim);
             GameUi.CardBox(r, null, 28f, null, 8f);
             GameUi.DrawRibbon(new Rect(r.center.x - 156, r.y - 16, 312, 56), GameLoc.T("설정", "設定"), 23);
@@ -334,6 +347,18 @@ namespace KartUnity.Audio
             DrawShake(x, y + 196, width, 54);
             string flash = GameSession.ReduceFlash ? GameLoc.T("번쩍임 줄이기   켜짐", "点滅軽減   ON") : GameLoc.T("번쩍임 줄이기   꺼짐", "点滅軽減   OFF");
             if (GameUi.ButtonEx(new Rect(x, y + 262, width, 42), flash, GameSession.ReduceFlash ? GameUi.Mint : GameUi.Cream, GameUi.Ink, 15, true, 18, focused: kbFocus == 6)) ToggleFlash();
+            var row = new Rect(area.x, left.yMax + 10, area.width, 70);
+            GameUi.Fill(row, GameUi.MintSoft, 18);
+            GameUi.Text(new Rect(row.x + 18, row.y + 7, 332, 26), GameLoc.T("보조 조향  ·  오프라인", "ハンドルアシスト  ·  オフライン"), 17, GameUi.Ink, true);
+            GameUi.BodyText(new Rect(row.x + 18, row.y + 34, 340, 24), GameLoc.T("길 가장자리에서 보정 · 미니터보 최대 2단", "コース端で補正 · ミニターボは2段階まで"), 13, GameUi.Ink, true);
+            float bw = (row.width - 374) / 4;
+            for (int seat = 0; seat < 4; seat++)
+            {
+                bool on = GameSession.AssistFor(seat);
+                string label = $"P{seat + 1}   " + (on ? "ON" : "OFF");
+                if (GameUi.ButtonEx(new Rect(row.x + 360 + seat * bw, row.y + 13, bw - 6, 44), label, on ? GameUi.Mint : GameUi.Cream,
+                    GameUi.Ink, 15, true, 18, focused: kbFocus == Assist + seat)) ToggleAssist(seat);
+            }
             float by = area.yMax - 46;
             GameUi.BodyText(new Rect(area.x + 8, by, area.width - 200, 46), GameLoc.T("↑ ↓  항목 이동     ◀ ▶  조절     Enter / A  선택     자동 저장", "↑ ↓  項目移動     ◀ ▶  調整     Enter / A  決定     自動保存"), 14, GameUi.Muted, true);
             if (!GameUi.ButtonEx(new Rect(area.xMax - 170, by, 170, 46), GameLoc.T("닫기", "閉じる"), GameUi.Sun, GameUi.Ink, 17, true, 22, focused: kbFocus == Close)) return true;

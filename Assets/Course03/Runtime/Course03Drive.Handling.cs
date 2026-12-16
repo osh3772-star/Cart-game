@@ -18,6 +18,26 @@ namespace KartUnity.Courses
             waitingToUse = driftWasHeld = itemWasHeld = false; phoneItemPresses = 0;
         }
 
+        // Keep the driver's line through forks. Only soften an outward input and
+        // add a small return near a boundary, never steer through the next bend.
+        float AssistAtEdge(float turn, float asphalt, SideRoute cut)
+        {
+            if ((course.HasFork && HillFork.Active(Distance)) ||
+                (cut.Enabled && cut.Side * Lateral > 0 && Distance >= cut.Start - 7f && Distance <= cut.End + 3f))
+                return turn;
+            float edge = Min(asphalt, course.HasLedges ? course.HalfWidth(Distance) - .85f :
+                course.Fenced(Distance) ? FencedLimit : OffRoadLimit);
+            float side = Sign(Lateral), offset = Abs(Lateral);
+            if (offset < edge - 1.65f || turn * side <= -.36f) return turn;
+            Vector3 forward = course.Forward(Distance);
+            Vector3 aim = Quaternion.Euler(0, heading, 0) * Vector3.forward;
+            if (Vector3.Dot(forward, aim) < .2f) return turn;
+            float outward = side * Vector3.Dot(aim, Vector3.Cross(Vector3.up, forward).normalized) * Speed;
+            float risk = InverseLerp(edge - 1.4f, edge, offset + Clamp(outward * .24f, -1.5f, .9f));
+            float corrected = Lerp(turn * side, -.36f, risk);
+            return side * Min(turn * side, corrected);
+        }
+
         // Average the linear turn-in ramp over this time step. Tapping for 50 ms
         // changes the heading equally at 30 and 144 Hz. The first step still
         // turns, a countersteer bites sooner, and release has no tail.

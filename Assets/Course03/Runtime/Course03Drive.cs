@@ -36,6 +36,8 @@ namespace KartUnity.Courses
         public Material sparkMaterial;
         // Who drives: a person on this PC (keyboard, gamepad, phone) or an autopilot (CPU kart).
         public bool humanInput = true;
+        [System.NonSerialized] public int assistSeat = -1;
+        public bool AssistEnabled => humanInput && !steerAssist && KartUnity.Game.GameSession.AssistFor(assistSeat);
         public KeyScheme keys = KeyScheme.All;               // split screen: which keys this slot listens to
         public bool compactHud;                              // split screen: no help box or QR in the slot's view
         [System.NonSerialized] public string slotLabel;      // split screen: "P2" tag in the slot's view
@@ -76,8 +78,14 @@ namespace KartUnity.Courses
         public int SlipBoosts { get; private set; }
         public bool Boosting => boostRemaining > 0f;
         public bool Drifting { get; private set; }
-        public int DriftTier => !Drifting ? 0 : driftCharge >= 2.6f ? 3 : driftCharge >= 1.6f ? 2 : driftCharge >= .8f ? 1 : 0;
-        public float DriftCharge => driftCharge;
+        public int DriftTier => !Drifting ? 0 : driftCharge >= 2.6f && !AssistEnabled ? 3 : driftCharge >= 1.6f ? 2 : driftCharge >= .8f ? 1 : 0;
+        public float DriftCharge => AssistEnabled ? Mathf.Min(1.6f, driftCharge) : driftCharge;
+        public int LastMiniTier { get; private set; }
+        void ChargeDrift(float amount)
+        {
+            driftCharge += amount;
+            if (AssistEnabled) driftCharge = Mathf.Min(1.6f, driftCharge);
+        }
         public int DriftDirection => driftDir;
         public bool LookingBack { get; private set; }
         public bool Spinning => spinRemaining > 0f;
@@ -248,6 +256,7 @@ namespace KartUnity.Courses
             fallSpeed = 0f;
             Speed = roll = Timer = LastLap = steeringVisual = 0f;
             CompletedLaps = BoostCount = MiniBoostCount = ItemsUsed = HoneyHits = ShieldBlocks = PodRolls = 0; BestLap = 0f;
+            LastMiniTier = 0;
             Bumps = BalloonHits = CloudHits = RocketRams = StartBoosts = StartStalls = SlipBoosts = 0;
             boostRemaining = driftCharge = slide = hop = spinRemaining = spinAngle = shieldRemaining = rollRemaining = 0f;
             rocketRemaining = cloudRemaining = stallRemaining = slipCharge = slipCooldown = wobble = trauma = fovKick = ramGuardUntil = hitInvulnUntil = 0f;
@@ -407,7 +416,7 @@ namespace KartUnity.Courses
                 Drifting = false;
                 if (tier > 0)
                 {
-                    Boost(MiniBoostSeconds[tier], 5f, MiniBoostKick[tier]); MiniBoostCount++;
+                    Boost(MiniBoostSeconds[tier], 5f, MiniBoostKick[tier]); MiniBoostCount++; LastMiniTier = tier;
                     if (humanInput)
                     {
                         KartAudio.PlaySfx(KartAudio.Clips?.boostMini, 0.80f + tier * 0.05f, 0.94f + tier * 0.08f, 0.03f);
@@ -427,6 +436,8 @@ namespace KartUnity.Courses
             if (Boosting) cap = Mathf.Max(cap, boostCap);
             // Use the same ramped input as steering so short digital taps stay gentle.
             float turn = KeyTurn(steer, input.digitalSteer, dt);
+            if (AssistEnabled && !Drifting && !Airborne && !Spinning && !frozen && Speed > 3f)
+                turn = AssistAtEdge(turn, asphalt, cut);
             SteeringLoss = !Drifting && !Airborne && !Boosting && !rough && Speed > 0f
                 ? FullTurnLoss * Mathf.InverseLerp(.15f, 1f, Mathf.Abs(turn)) / Mathf.Max(.8f, steering) : 0f;
             cap *= Drifting ? DriftCapFactor : 1f - SteeringLoss;
@@ -447,7 +458,7 @@ namespace KartUnity.Courses
                 heading += driftDir * Mathf.Lerp(MinDriftTurn, MaxDriftTurn, (into + 1f) * .5f) * steering * (Submerged ? .85f : Gliding ? .88f : 1f) * dt;
                 bool apex = course.Tour && course.Tour.number == 3 && TourStage.Apex(Distance,Lateral);
                 int priorTier = DriftTier;
-                driftCharge += dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (Submerged ? .8f : 1f) * (apex ? 1.5f : 1);
+                ChargeDrift(dt * Mathf.Lerp(.7f, 1.3f, (into + 1f) * .5f) * driftGrip * (Submerged ? .8f : 1f) * (apex ? 1.5f : 1));
                 if (DriftTier > priorTier)
                 {
                     Cue(DriftTier == 3 ? KartCue.Spark3 : DriftTier == 2 ? KartCue.Spark2 : KartCue.Spark1);
