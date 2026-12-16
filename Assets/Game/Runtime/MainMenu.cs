@@ -1811,7 +1811,7 @@ namespace KartUnity.Game
         void DrawGuideItemsTab(Rect body)
         {
             GameUi.BodyText(new Rect(body.x, body.y, body.width, 22),
-                GameLoc.T("별사탕 상자를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요!  주 슬롯 + 예비 슬롯 최대 2개 보관 가능!", "こんぺいとうボックスを通過すると順位に応じたアイテムがルーレットで出ます！メイン＋予備で最大2個保持可能！"), 13, GameUi.Muted, true);
+                GameLoc.T("별사탕 상자에서 나오는 아이템은 1등과의 거리에 따라 달라져요. 주 슬롯과 예비 슬롯에 1개씩 보관할 수 있어요.", "こんぺいとうボックスから出るアイテムは先頭との距離で変わります。メインと予備に1個ずつ持てます。"), 13, GameUi.Muted, true);
 
             Course03Item[] order = { Course03Item.Dash, Course03Item.TripleDash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.Rocket, Course03Item.Cloud };
             float startY = body.y + 28f;

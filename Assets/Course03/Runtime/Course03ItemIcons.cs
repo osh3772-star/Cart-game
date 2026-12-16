@@ -36,18 +36,18 @@ namespace KartUnity.Courses
             Course03Item.Balloon => GameLoc.T("앞선 라이벌을 자동으로 추적해\n펑! 터지는 유도 물풍선을 발사해요.", "前方のライバルを自動追尾して\nパシャッ！と割れる誘導水風船を発射します。"),
             Course03Item.Rocket => GameLoc.T("4초간 무적 로켓 질주! 부딪히는 상대를\n모두 튕겨내는 최강 역전 아이템이에요!", "4秒間無敵のロケット疾走！ぶつかる相手を\nみんな弾き飛ばす最強の逆転アイテムです！"),
             Course03Item.Cloud => GameLoc.T("내 앞을 달리는 모든 라이벌 머리 위에\n3초간 감속 먹구름을 띄워요!", "自分より前を走る全ライバルの頭上に\n3秒間減速の雨雲を浮かべます！"),
-            _ => GameLoc.T("별사탕 아이템 박스를 통과하면 순위에 맞춘 아이템이 룰렛으로 뽑혀요.", "こんぺいとうアイテムボックスを通過すると順位に応じたアイテムがルーレットで出ます。")
+            _ => GameLoc.T("1등과의 거리에 따라 별사탕 상자의 아이템 확률이 달라져요.", "先頭との距離で、こんぺいとうボックスのアイテムの出やすさが変わります。")
         };
 
         public static string DropBand(Course03Item item) => item switch
         {
-            Course03Item.Bubble => GameLoc.T("선두 · 방어", "上位 · 防御"),
-            Course03Item.Honey => GameLoc.T("선두 · 함정", "上位 · 罠"),
-            Course03Item.Dash => GameLoc.T("전 순위", "全順位"),
-            Course03Item.Balloon => GameLoc.T("중위 · 추격", "中位 · 追撃"),
-            Course03Item.TripleDash => GameLoc.T("중·하위 역전", "中・下位逆転"),
-            Course03Item.Cloud => GameLoc.T("하위 · 광역", "下位 · 全体"),
-            Course03Item.Rocket => GameLoc.T("하위 · 필살기", "下位 · 必殺技"),
+            Course03Item.Bubble => GameLoc.T("접전 · 방어", "接戦 · 防御"),
+            Course03Item.Honey => GameLoc.T("접전 · 함정", "接戦 · 罠"),
+            Course03Item.Dash => GameLoc.T("모든 구간", "どの距離でも"),
+            Course03Item.Balloon => GameLoc.T("추격 중", "追走中"),
+            Course03Item.TripleDash => GameLoc.T("한 바퀴의 12% 차↑", "1周の12%差以上"),
+            Course03Item.Cloud => GameLoc.T("추격 · 광역", "追走 · 全体"),
+            Course03Item.Rocket => GameLoc.T("한 바퀴의 12% 차↑", "1周の12%差以上"),
             _ => ""
         };
 
