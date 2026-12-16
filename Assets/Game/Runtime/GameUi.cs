@@ -640,13 +640,14 @@ namespace KartUnity.Game
             GUI.color = prevC;
         }
 
-        // Per-driver tight square UV crops (trims empty transparent border around driver_0..3.png so faces render 1.35x larger & sharper!)
+        // Per-driver tight square UV crops (trims empty transparent border around driver_0..4.png so faces render 1.35x larger & sharper!)
         static readonly Rect[] DriverPortraitUVs =
         {
             new Rect(0.14f, 0.14f, 0.72f, 0.72f), // driver_0
             new Rect(0.12f, 0.12f, 0.76f, 0.76f), // driver_1
             new Rect(0.08f, 0.16f, 0.80f, 0.80f), // driver_2 (keeps tall bunny ears up to top 0.04!)
             new Rect(0.12f, 0.12f, 0.78f, 0.78f), // driver_3 (keeps fluffy tail!)
+            new Rect(0.12f, 0.13f, 0.77f, 0.77f), // driver_4: centre Shisa with the mane inside the crop
         };
 
         // Expressive Circular Character Face Portrait Medallion!

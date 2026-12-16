@@ -69,7 +69,7 @@ namespace KartUnity.Courses
         {
             if (!FeedbackEnabled || (activePad == 0 && !PhoneDriving)) return;
             if (haptics.Start(cue, strength * rumbleStrength, out int ms, out bool echo) && PhoneDriving && phone)
-                phone.Pulse(slot, ms, echo, haptics.Priority);
+                phone.Pulse(PhoneSlot, ms, echo, haptics.Priority);
         }
 
         void UpdateRumble()
@@ -85,7 +85,7 @@ namespace KartUnity.Courses
         void StopRumble()
         {
             if (runningMotor) KartGamepad.Rumble(activePad, 0, 0);
-            if (haptics.Playing && phone && PhoneDriving) phone.ClearPulse(slot);
+            if (haptics.Playing && phone && PhoneDriving) phone.ClearPulse(PhoneSlot);
             haptics = default;
             runningMotor = false;
         }

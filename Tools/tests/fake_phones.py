@@ -59,6 +59,7 @@ class Phone(threading.Thread):
         super().__init__(daemon=True)
         self.index, self.scheme, self.port, self.seconds, self.drop_at, self.emote_every = index, scheme, port, seconds, drop_at, emote_every
         self.slot, self.sent, self.states, self.lobby, self.emotes, self.driver, self.error = 0, 0, 0, 0, 0, None, None
+        self.seat = None
         self.pulses = {}
 
     def run(self):
@@ -104,7 +105,9 @@ class Phone(threading.Thread):
                             self.pulses[label] = self.pulses.get(label, 0) + 1
                         elif op == 1 and b'"lobby"' in data:
                             self.lobby += 1; in_lobby = True
-                            self.driver = json.loads(data).get('driver')
+                            msg = json.loads(data)
+                            self.driver = msg.get('driver')
+                            self.seat = msg.get('seat')
                 except (socket.timeout, ssl.SSLWantReadError, BlockingIOError):
                     pass
                 time.sleep(1 / 30)
@@ -120,6 +123,7 @@ def main():
     ap.add_argument('--seconds', type=float, default=150)
     ap.add_argument('--drop-after', type=float, default=0)
     ap.add_argument('--emote-every', type=float, default=0)
+    ap.add_argument('--expect-seats', help='Expected player seats in phone order, e.g. 3,4 with -kart-local-kbd2')
     a = ap.parse_args()
     scheme, port = find_address(a.log, 60)
     print(f'phone server {scheme} port {port}', flush=True)
@@ -132,8 +136,13 @@ def main():
     for p in phones:
         p.join()
     for p in phones:
-        print(json.dumps({'phone': p.index, 'slot': p.slot, 'sent': p.sent, 'states': p.states, 'lobby': p.lobby, 'driver': p.driver,
+        print(json.dumps({'phone': p.index, 'slot': p.slot, 'seat': p.seat, 'sent': p.sent, 'states': p.states, 'lobby': p.lobby, 'driver': p.driver,
                           'emotes': p.emotes, 'pulses': p.pulses, 'dropped': bool(p.drop_at), 'error': p.error}), flush=True)
+
+    if a.expect_seats:
+        seats = [p.seat for p in phones]
+        if seats != [int(n) for n in a.expect_seats.split(',')] or any(p.error for p in phones):
+            raise SystemExit(f'Expected seats {a.expect_seats}, received {seats}')
 
 
 if __name__ == '__main__':

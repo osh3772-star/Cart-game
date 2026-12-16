@@ -109,7 +109,7 @@ namespace KartUnity.Online
         {
             if (!stage) stage = LobbyStage.Create(catalog, racerPrefab);
             stage.SetLive(true);
-            if (mode == GameMode.Local) lobbyHumans = LocalHumans();
+            if (mode == GameMode.Local) { AssignLocalPhones(); lobbyHumans = LocalHumans(); }
             int nowPeople = mode == GameMode.Local ? lobbyHumans.Count : slots.Count(s => s.owner != NoOwner);
             if (prevLobbyCount > 0 && nowPeople > prevLobbyCount) KartAudio.PlaySfx(KartAudio.Clips?.lobbyJoin, 0.80f);
             prevLobbyCount = nowPeople;
@@ -204,10 +204,10 @@ namespace KartUnity.Online
             if (!lobbyTestPressed && mine >= 0 && int.TryParse(Arg("-kart-lobby-press"), out int testKey)) { lobbyTestPressed = true; PressEmote(mine, testKey - 1); }
             if (!phone) return;
             if (IsHost && mode == GameMode.Online) HostPhoneSeats();
-            // Local: phone P(n) is seat n. Online: P1 is this PC's player; P2+ get a host-claimed seat on the host PC only.
+            // Local: use the assigned seat. Online: P1 is this PC's player; P2+ get a host-claimed seat on the host PC only.
             for (int p = 1; p <= Course03PhonePad.MaxSlots; p++)
             {
-                int slot = mode == GameMode.Local ? p - 1 : p == 1 ? localSlot : IsHost ? HostPhoneSeat(p) : -1;
+                int slot = mode == GameMode.Local ? LocalPhoneSeat(p) : p == 1 ? localSlot : IsHost ? HostPhoneSeat(p) : -1;
                 while (phone.TryTakeEmote(p, out int key)) PressEmote(slot, key);
                 var seat = SeatOf(slot);
                 double cool = slot >= 0 && slot < Seats ? Math.Max(0, LobbyEmotes.Cooldown - (LocalNow - lastPress[slot])) : 0;
@@ -553,7 +553,7 @@ namespace KartUnity.Online
             string title = local ? GameLoc.T("휴대폰으로 참가", "スマホで参加") : GameLoc.T("휴대폰 핸들 연결", "スマホハンドル接続");
             if (GameUi.IconPhone) GUI.DrawTexture(new Rect(r.x, r.y, 24, 24), GameUi.IconPhone, ScaleMode.ScaleToFit, true);
             GameUi.Text(new Rect(r.x + 30, r.y, r.width - 30, 24), title, 16, GameUi.Ink, true);
-            float side = local ? 144 : 116;
+            float side = local ? 128 : 116;
             var qr = new Rect(r.x, r.y + 32, side, side);
             bool hasQr = running && phone.Qr;
             if (hasQr)
@@ -564,7 +564,7 @@ namespace KartUnity.Online
             string help = !running ? GameLoc.T("휴대폰 연결을 사용할 수 없어요", "スマホ接続は利用できません")
                 : !hasQr ? GameLoc.T("같은 Wi-Fi에서 아래 주소를 열어 주세요", "同じWi-Fiで下のURLを開いてください")
                 : count > 0 && !local ? GameLoc.T("대기방에서 리액션\n레이스에서 조향", "待機室でリアクション\nレースでハンドル操作")
-                : local ? GameLoc.T("같은 Wi-Fi에서\nQR을 스캔하면\n자동 참가해요", "同じWi-Fiで\nQRを読み取ると\n自動参加します")
+                : local ? GameLoc.T("같은 Wi-Fi에서\n모두 이 QR로\n빈자리에 참가", "同じWi-Fiで\n全員このQRから\n空席に参加")
                 : GameLoc.T("같은 Wi-Fi에서\nQR을 스캔하세요", "同じWi-Fiで\nQRを読み取ります");
             float left = hasQr ? qr.xMax + 8 : r.x;
             GameUi.WrappedText(new Rect(left, qr.y + 2, r.xMax - left, side - 40), help, 13, GameUi.Ink, true, TextAnchor.MiddleCenter);
@@ -573,12 +573,25 @@ namespace KartUnity.Online
             GameUi.Chip(new Rect(left, qr.yMax - 34, r.xMax - left, 30), status, count > 0 ? GameUi.Mint : GameUi.SunSoft, GameUi.Ink, 13);
             if (running) GameUi.Text(new Rect(r.x, qr.yMax + 4, r.width, 22), phone.LoopbackOnly ? GameLoc.T("폰 주소 연결 불가 (127.0.0.1) · 같은 와이파이 확인", "接続不可のアドレス (127.0.0.1) · 同じWi-Fiを確認") : phone.Address, 12, GameUi.Ink, true, TextAnchor.MiddleCenter);   // W19-7: a loopback-only address is unreachable from a phone, warn instead of showing it as normal
             if (!local) return;
-            GameUi.BodyText(new Rect(r.x, qr.yMax + 30, r.width, 22), GameLoc.T("휴대폰이 연결된 자리", "スマホ接続状況"), 13, GameUi.Muted, true, TextAnchor.MiddleCenter);
-            float w = (r.width - 15) / 4;
-            for (int i = 0; i < 4; i++)
+            GameUi.BodyText(new Rect(r.x, qr.yMax + 26, r.width, 18),
+                GameLoc.T("자리 선택 · 기기 변경    × 참가 해제", "席を選んで切替    × 参加解除"),
+                11, GameUi.Muted, true, TextAnchor.MiddleCenter);
+            float w = (r.width - 6) / 2;
+            for (int i = 0; i < Seats; i++)
             {
-                bool on = running && PhoneOn(i);
-                GameUi.Chip(new Rect(r.x + i * (w + 5), r.yMax - 32, w, 30), on ? $"P{i + 1} ON" : $"P{i + 1}", on ? GameUi.Mint : GameUi.Card, on ? GameUi.Ink : GameUi.Muted, 12);
+                string label = localPhones[i] > 0 ? DeviceLabel(i) :
+                    i == 0 ? (keyboard2 ? "WASD" : GameLoc.T("키보드 · 패드", "キー・パッド")) :
+                    i == 1 && keyboard2 ? GameLoc.T("방향키", "矢印キー") : "CPU";
+                var button = new Rect(r.x + (i % 2) * (w + 6), r.yMax - 56 + (i / 2) * 30, w, 26);
+                if (localPhones[i] > 0 || (i == 1 && keyboard2))
+                {
+                    button.width -= 28;
+                    if (GameUi.Button(new Rect(button.xMax + 2, button.y, 26, 26), "×", GameUi.Cream, GameUi.Ink, 15, true, 9f))
+                        CycleLocalDevice(i, true);
+                }
+                if (GameUi.Button(button, $"P{i + 1}  {label}", localPhones[i] > 0 ? GameUi.Mint :
+                    label == "CPU" ? GameUi.Card : GameUi.Cream, GameUi.Ink, 12, true, 9f))
+                    CycleLocalDevice(i);
             }
         }
 
@@ -643,7 +656,7 @@ namespace KartUnity.Online
             GameSession.Laps = laps; GameSession.Save();
         }
 
-        void ToggleKeyboard2P() { keyboard2 = !keyboard2; GameSession.Keyboard2P = keyboard2; GameSession.Save(); KartAudio.PlayUiClick(); }
+        void ToggleKeyboard2P() { keyboard2 = !keyboard2; AssignLocalPhones(); lobbyHumans = LocalHumans(); GameSession.Keyboard2P = keyboard2; GameSession.Save(); KartAudio.PlayUiClick(); }
 
         void ToggleCpuFill() { fillWithCpu = !fillWithCpu; GameSession.FillWithCpu = fillWithCpu; GameSession.Save(); BroadcastRoster(); KartAudio.PlayUiClick(); }
 

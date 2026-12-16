@@ -2011,7 +2011,8 @@ namespace KartUnity.Online
             drive.chaseCamera = human ? chaseCamera : null;
             if (mode == GameMode.Local && human)
             {
-                drive.slot = slot + 1;                 // phone P(n) drives slot n
+                drive.slot = slot + 1;
+                drive.localPhone = localPhones[slot];
                 drive.keys = s.keys;
                 drive.chaseCamera = SlotCamera(slot);
                 drive.steerAssist = Flag("-kart-phone-steer-assist");
@@ -2272,7 +2273,7 @@ namespace KartUnity.Online
                     {
                         var kk = slots[i].kart; var cam = kk.chaseCamera;
                         string rect = cam ? $"[{cam.rect.x:0.##},{cam.rect.y:0.##},{cam.rect.width:0.##},{cam.rect.height:0.##}]".Replace(',', ';') : "null";
-                        return $"{{\"slot\":{i + 1},\"bumps\":{kk.Bumps},\"person\":{(kk.humanInput || slots[i].phoneSeen ? "true" : "false")},\"phoneMessages\":{(phone ? phone.Messages(i + 1) : 0)},\"keys\":\"{slots[i].keys}\",\"view\":\"{rect}\",\"finished\":{(slots[i].finished ? "true" : "false")},\"time\":{slots[i].finishTime.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}";
+                        return $"{{\"slot\":{i + 1},\"bumps\":{kk.Bumps},\"person\":{(kk.humanInput || slots[i].phoneSeen ? "true" : "false")},\"phoneMessages\":{(phone && localPhones[i] > 0 ? phone.Messages(localPhones[i]) : 0)},\"keys\":\"{slots[i].keys}\",\"view\":\"{rect}\",\"finished\":{(slots[i].finished ? "true" : "false")},\"time\":{slots[i].finishTime.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)}}}";
                     })));
                     sb.Append("]}");
                 }
@@ -2323,6 +2324,56 @@ namespace KartUnity.Online
             Status = "";
         }
 
+        // Phone connection numbers are stable across reconnects. Player seats are independent.
+        readonly int[] localPhones = new int[Course03PhonePad.MaxSlots];
+        readonly bool[] waitingPhones = new bool[Course03PhonePad.MaxSlots + 1];
+
+        int LocalPhoneSeat(int device) => Array.IndexOf(localPhones, device);
+
+        void AssignLocalPhones(bool racing = false)
+        {
+            if (!racing)
+            {
+                for (int i = 0; i < Seats; i++)
+                    if (localPhones[i] > 0 && (!PhoneOn(localPhones[i] - 1) || (i == 1 && keyboard2)))
+                        localPhones[i] = 0;
+            }
+            for (int p = 1; p <= Course03PhonePad.MaxSlots; p++)
+            {
+                if (!PhoneOn(p - 1)) { waitingPhones[p] = false; continue; }
+                if (waitingPhones[p] || LocalPhoneSeat(p) >= 0) continue;
+                for (int i = keyboard2 ? 2 : 1; i < Seats; i++)
+                {
+                    if (localPhones[i] != 0) continue;
+                    localPhones[i] = p;
+                    break;
+                }
+                // Four phones can play together. Never displace a keyboard during a race.
+                if (!racing && !keyboard2 && localPhones[0] == 0 && LocalPhoneSeat(p) < 0)
+                    localPhones[0] = p;
+            }
+        }
+
+        void CycleLocalDevice(int seat, bool release = false)
+        {
+            int previous = localPhones[seat];
+            int next = previous + 1;
+            while (next <= Course03PhonePad.MaxSlots && !PhoneOn(next - 1)) next++;
+            if (release || next > Course03PhonePad.MaxSlots) next = 0;
+            if (seat == 1 && keyboard2)
+            {
+                keyboard2 = GameSession.Keyboard2P = false;
+                GameSession.Save();
+            }
+            int other = next > 0 ? LocalPhoneSeat(next) : -1;
+            if (other >= 0) localPhones[other] = previous;
+            else if (previous > 0) waitingPhones[previous] = true;
+            if (next > 0) waitingPhones[next] = false;
+            localPhones[seat] = next;
+            lobbyHumans = LocalHumans();
+            KartAudio.PlayUiClick();
+        }
+
         bool PhoneOn(int slot) => phone && phone.TryGetInput(slot + 1, out _);
 
         // A phone that connects (or reconnects seatless) while an online race is already running
@@ -2332,11 +2383,12 @@ namespace KartUnity.Online
         // dead controller. Seated phones keep driving from their kart state, untouched.
         void PhoneRaceWaitNotice()
         {
-            if (mode != GameMode.Online || !phone || (State != Phase.Countdown && State != Phase.Racing)) return;
+            if ((mode != GameMode.Online && mode != GameMode.Local) || !phone || (State != Phase.Countdown && State != Phase.Racing)) return;
+            if (mode == GameMode.Local) AssignLocalPhones(true);
             for (int p = 1; p <= Course03PhonePad.MaxSlots; p++)
             {
-                int slot = p == 1 ? localSlot : IsHost ? HostPhoneSeat(p) : -1;
-                if (slot >= 0 && slot < Seats && slots[slot].Active) continue;
+                int slot = mode == GameMode.Local ? LocalPhoneSeat(p) : p == 1 ? localSlot : IsHost ? HostPhoneSeat(p) : -1;
+                if (slot >= 0 && slot < Seats && (mode == GameMode.Local || slots[slot].Active)) continue;
                 phone.SetRawState(p, "{\"type\":\"lobby\",\"slot\":" + p + ",\"seat\":0,\"driver\":-1,\"cool\":0,\"racing\":1}");
             }
         }
@@ -2346,19 +2398,20 @@ namespace KartUnity.Online
         {
             var list = new List<int>();
             for (int i = 0; i < maxSlots; i++)
-                if (i == 0 || (i == 1 && keyboard2) || PhoneOn(i)) list.Add(i);
+                if (i == 0 || (i == 1 && keyboard2) || localPhones[i] > 0) list.Add(i);
             return list;
         }
 
         string DeviceLabel(int i)
         {
-            bool p = PhoneOn(i);
+            if (localPhones[i] > 0) return GameLoc.T($"휴대폰 {localPhones[i]}", $"スマホ {localPhones[i]}");
             string keys = i == 0 ? (keyboard2 ? GameLoc.T("키보드 WASD", "キーボード WASD") : GameLoc.T("키보드 · 패드", "キーボード · パッド")) : i == 1 && keyboard2 ? GameLoc.T("키보드 방향키", "キーボード 矢印") : null;
-            return keys != null && p ? keys + GameLoc.T(" + 휴대폰", " + スマホ") : keys ?? (p ? GameLoc.T("휴대폰", "スマホ") : null);
+            return keys;
         }
 
         void ClaimLocalSlots()
         {
+            AssignLocalPhones();
             var humans = LocalHumans();
             for (int i = 0; i < maxSlots; i++)
             {
@@ -2368,8 +2421,8 @@ namespace KartUnity.Online
                 s.driver = localDriver[i]; s.vehicle = localVehicle[i];
                 s.paint = localPaint[i] != 0 ? localPaint[i] : PaintInt(i == 0 ? GameSession.Paint : KartRoster.PaintPresets[i * 2 % KartRoster.PaintPresets.Length]);
                 s.name = $"P{i + 1} {KartRoster.DriverNames[s.driver]}";
-                s.keys = i == 0 ? (keyboard2 ? KeyScheme.LeftKeys : KeyScheme.All) : i == 1 && keyboard2 ? KeyScheme.ArrowKeys : KeyScheme.None;
-                s.phoneSeen = PhoneOn(i); s.phoneLost = -1;
+                s.keys = localPhones[i] > 0 ? KeyScheme.None : i == 0 ? (keyboard2 ? KeyScheme.LeftKeys : KeyScheme.All) : i == 1 && keyboard2 ? KeyScheme.ArrowKeys : KeyScheme.None;
+                s.phoneSeen = localPhones[i] > 0; s.phoneLost = -1;
             }
             Debug.Log($"[Local] people in P{string.Join(",P", humans.Select(h => h + 1))}, phones {(phone ? phone.ConnectedCount : 0)}");
         }
@@ -2410,7 +2463,7 @@ namespace KartUnity.Online
             {
                 var s = slots[i]; var k = s.kart;
                 if (!k) continue;
-                bool phoneHere = PhoneOn(s.seatPhone > 0 ? s.seatPhone - 1 : i);   // an online host phone seat's race index need not equal its phone number
+                bool phoneHere = mode == GameMode.Local ? localPhones[i] > 0 && PhoneOn(localPhones[i] - 1) : PhoneOn(s.seatPhone > 0 ? s.seatPhone - 1 : i);   // an online host phone seat's race index need not equal its phone number
                 // A phone that joins mid-race to a seat the CPU started on (no phone in the
                 // lobby, so ClaimLocalSlots left it a fresh Slot with keys=All and SpawnDrive
                 // gave it phone=null) takes that seat over — it must not sit connected-but-dead.
@@ -2420,7 +2473,7 @@ namespace KartUnity.Online
                 {
                     if (mode == GameMode.Local && i > 0 && s.cpu && !s.local && !k.humanInput && (State == Phase.Racing || State == Phase.Countdown) && phoneHere)
                     {
-                        k.humanInput = true; k.phone = phone; k.slot = i + 1; k.keys = KeyScheme.None;
+                        k.humanInput = true; k.phone = phone; k.slot = i + 1; k.localPhone = localPhones[i]; k.keys = KeyScheme.None;
                         k.autopilot = k.steerAssist ? Autopilot(i, 17f) : null;
                         k.showHud = true;
                         s.keys = KeyScheme.None; s.cpu = false; s.local = true; s.owner = Net.LocalClientId; s.phoneSeen = true; s.phoneLost = -1;

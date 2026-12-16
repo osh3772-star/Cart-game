@@ -22,6 +22,9 @@ namespace KartUnity.Courses
         public Course03Items items;
         public Course03PhonePad phone;
         public int slot = 1;
+        // -1 follows the default player number, 0 means keyboard only.
+        [System.NonSerialized] public int localPhone = -1;
+        int PhoneSlot => localPhone < 0 ? slot : localPhone;
         public Camera chaseCamera;
         public Collider[] cameraFloor;
         public Transform[] wheels;
@@ -274,8 +277,8 @@ namespace KartUnity.Courses
             // Count phone item taps before ReadDrivingFrame snapshots (and zeroes) them:
             // the frame API collapses several taps into one edge, so the first tap rides
             // input.item below and the rest join the phoneItemPresses buffer (W14-2).
-            int phoneTaps = humanInput && phone ? phone.ConsumeItemPresses(slot) : 0;
-            PhoneDriving = humanInput && phone && phone.ReadDrivingFrame(slot, out fromPhone, out driftEdge, out itemEdge);
+            int phoneTaps = humanInput && PhoneSlot > 0 && phone ? phone.ConsumeItemPresses(PhoneSlot) : 0;
+            PhoneDriving = humanInput && PhoneSlot > 0 && phone && phone.ReadDrivingFrame(PhoneSlot, out fromPhone, out driftEdge, out itemEdge);
             if (PhoneDriving)
             {
                 input = KartSlotInput.Merge(input, fromPhone);
@@ -287,7 +290,7 @@ namespace KartUnity.Courses
                 if (phoneTaps > 1) phoneItemPresses += phoneTaps - 1;   // extra taps in the same frame ride the buffer (W14-2); the first rides input.item above
                 // A shake (strong enough) or a swipe up on the phone is a trick input; taken even while frozen so it
                 // cannot fire later.
-                if (phone.TakeTrickGesture(slot, shakeThreshold, out var flick) && !frozen) TriggerJumpTrick(flick);
+                if (phone.TakeTrickGesture(PhoneSlot, shakeThreshold, out var flick) && !frozen) TriggerJumpTrick(flick);
             }
             if (humanInput && helpKeyOwner && Input.GetKeyDown(KeyCode.JoystickButton10)) ToggleManualHelp();   // pad L3 opens the help sheet, like F1 — pad Back stays the respawn key, so the two must not share a button; primary local kart only (W18-2)
             if (steerAssist && humanInput && autopilot != null) { input.steer = autopilot(this).steer; input.digitalSteer = false; }
@@ -302,12 +305,12 @@ namespace KartUnity.Courses
                 Drive(input, dt);
                 remaining -= dt;
             }
-            if (humanInput && phone && Time.unscaledTime - stateSent > .2f)
+            if (humanInput && PhoneSlot > 0 && phone && Time.unscaledTime - stateSent > .2f)
             {
                 stateSent = Time.unscaledTime;
                 string mainState = Rolling ? "rolling" : CurrentItem == Course03Item.None ? "" : CurrentItem.ToString().ToLowerInvariant();
                 string resState = ReserveRolling ? "rolling" : ReserveItem == Course03Item.None ? "" : ReserveItem.ToString().ToLowerInvariant();
-                phone.SetState(slot, mainState, CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, resState, dashCharges);
+                phone.SetState(PhoneSlot, mainState, CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, resState, dashCharges);
             }
         }
 
