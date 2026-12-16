@@ -267,7 +267,7 @@ public static class RouteTrials
     }
 
     static (int ticks, int turbos, float rough, int rewards) Measure(OnlineRace race, int level, int combo = 0,
-        bool drift = true)
+        bool drift = true, int[] splits = null)
     {
         var k = new GameObject("Pace trial").AddComponent<Course03Drive>();
         try
@@ -280,17 +280,45 @@ public static class RouteTrials
             awake.Invoke(k, null);
             var drive = level < 3 ? race.CpuPilot(0,k.topSpeed,level) : HumanProxy(race,k,drift);
             int ticks = 0;
-            while (ticks < 12000 && k.CompletedLaps < 3)
+            int total = splits?.Length ?? 3;
+            k.raceLaps = total;
+            while (ticks < total * 4000 && k.CompletedLaps < total)
             {
                 var input = drive(k);
+                int prior = k.CompletedLaps;
                 k.Drive(input,1f/60f);
                 ticks++;
+                if (splits != null && prior < k.CompletedLaps) splits[prior] = ticks;
             }
-            if (k.CompletedLaps != 3 || k.Falls != 0)
+            if (k.CompletedLaps != total || k.Falls != 0)
                 throw new InvalidOperationException($"{k.course.CourseId} level={level} combo={combo} drift={drift} laps={k.CompletedLaps} falls={k.Falls} s={k.Distance:F2}");
             return (ticks,k.MiniBoostCount,k.OffRoadTime,k.RouteRewards);
         }
         finally { Object.DestroyImmediate(k.gameObject); }
+    }
+
+    // Explicit authoring step. Normal audits never rewrite shipped medal times.
+    public static void BakeMedals()
+    {
+        const string path = "Assets/Game/Resources/TrialTimes.csv";
+        var rows = new StringBuilder();
+        rows.AppendLine("course,lap1,lap2,lap3,lap4,lap5,lap6,lap7,lap8,lap9");
+        try
+        {
+            foreach (var entry in CourseCatalog.Courses)
+            {
+                EditorSceneManager.OpenScene(MeadowAuthor.ScenePath(entry.id));
+                var race = Object.FindFirstObjectByType<OnlineRace>();
+                TourStage.Mount(race.course);
+                var splits = new int[9];
+                Measure(race,3,splits:splits);
+                rows.AppendLine(entry.id + "," + string.Join(",",splits));
+            }
+        }
+        finally { EditorSceneManager.OpenScene(MenuAuthor.ScenePath); }
+        File.WriteAllText(path,rows.ToString().Replace("\r\n","\n"));
+        UnityEditor.AssetDatabase.ImportAsset(path, UnityEditor.ImportAssetOptions.ForceSynchronousImport);
+        Debug.Log("BAKED MEDAL REFERENCE 60 Hz\n" + rows);
     }
 
     // Three laps per level. No other racers or item boxes. Only ordinary drift is
@@ -308,6 +336,8 @@ public static class RouteTrials
                 var race = Object.FindFirstObjectByType<OnlineRace>();
                 TourStage.Mount(race.course);
                 var reference = Measure(race,3);
+                if (Mathf.Abs(TimeTrial.Target(entry.id,3,TimeTrial.Medal.Gold) * 60 - reference.ticks) > 1)
+                    throw new InvalidOperationException("Medal reference out of date on " + entry.id + ". Run RouteTrials.BakeMedals after reviewing the handling change.");
                 var off = Measure(race,3,drift:false);
                 int[] laps = new int[3];
                 for (int level = 0; level < 3; level++)

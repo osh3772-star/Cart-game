@@ -916,6 +916,14 @@ namespace KartUnity.Game
             Outline(r, WithAlpha(Cocoa, 0.78f), 1.5f, rad);
         }
 
-        public static string Time(float seconds) => seconds <= 0f ? "--:--.--" : $"{(int)(seconds / 60)}:{seconds % 60:00.00}";
+        public static int Centiseconds(float seconds) =>
+            !(seconds > 0) ? 0 : seconds >= 21474836 ? int.MaxValue : Mathf.FloorToInt(seconds * 100f + .5f);
+
+        public static string Time(float seconds)
+        {
+            if (!(seconds > 0)) return "--:--.--";
+            int cs = Centiseconds(seconds);
+            return $"{cs / 6000}:{cs / 100 % 60:00}.{cs % 100:00}";
+        }
     }
 }

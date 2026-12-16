@@ -10,7 +10,7 @@ namespace KartUnity.Courses
     //    (blue, orange, pink). Releasing gives a mini-boost that grows with the spark tier. Grass does not cancel it.
     //  - items: drive through a star-candy pod to roll an item (odds depend on race position); the item button uses it.
     //    Dash, Bubble (shield), Honey (puddle behind), Balloon (homing water balloon), Rocket (4 s ram), Cloud (slows
-    //    every kart ahead), TripleDash.
+    //    every kart ahead), TripleDash and the ricocheting Sasumata.
     //  - bumps: karts push each other (two circles per kart, heavier karts win), a rocket spins whatever it touches.
     //  - slipstream: stay right behind a kart for a second for a boost. Start dash: press the throttle in the last
     //    0.6 s of the countdown; pressing it too early spins the wheels.
@@ -37,6 +37,8 @@ namespace KartUnity.Courses
         // Who drives: a person on this PC (keyboard, gamepad, phone) or an autopilot (CPU kart).
         public bool humanInput = true;
         [System.NonSerialized] public int assistSeat = -1;
+        [System.NonSerialized] public int lesson = -1;
+        [System.NonSerialized] public bool timeTrial;
         public bool AssistEnabled => humanInput && !steerAssist && KartUnity.Game.GameSession.AssistFor(assistSeat);
         public KeyScheme keys = KeyScheme.All;               // split screen: which keys this slot listens to
         public bool compactHud;                              // split screen: no help box or QR in the slot's view
@@ -71,6 +73,7 @@ namespace KartUnity.Courses
         public int PodRolls { get; private set; }            // item rolls started by driving through a pod
         public int Bumps { get; private set; }               // kart-to-kart contacts that bounced
         public int BalloonHits { get; private set; }
+        public int SasumataHits { get; private set; }
         public int CloudHits { get; private set; }
         public int RocketRams { get; private set; }          // karts spun by this kart's rocket
         public int StartBoosts { get; private set; }
@@ -182,10 +185,10 @@ namespace KartUnity.Courses
         static readonly float[] MiniBoostSeconds = { 0f, .45f, 1.25f, 2.3f };
         static readonly float[] MiniBoostKick = { 0f, 2f, 4f, 6f };
         static readonly Color[] TierColor = { new Color(1f, 1f, 1f), new Color(.45f, .75f, 1f), new Color(1f, .62f, .25f), new Color(1f, .45f, .85f) };
-        static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시" };
-        static readonly string[] ItemNamesJa = { "-", "ダッシュ", "バブル", "ハチミツ", "水風船", "ロケットキャンディ", "雨雲", "トリプルダッシュ" };
+        static readonly string[] ItemNamesKo = { "-", "대시", "버블", "꿀", "물풍선", "로켓 사탕", "먹구름", "트리플 대시", "사스마타" };
+        static readonly string[] ItemNamesJa = { "-", "ダッシュ", "バブル", "ハチミツ", "水風船", "ロケットキャンディ", "雨雲", "トリプルダッシュ", "さすまた" };
         public static string[] ItemNames => KartUnity.Game.GameLoc.IsJa ? ItemNamesJa : ItemNamesKo;
-        static readonly Color[] ItemColors = { Color.white, new Color(1f, .8f, .45f), new Color(.65f, .9f, 1f), new Color(1f, .85f, .4f), new Color(.55f, .8f, 1f), new Color(1f, .55f, .75f), new Color(.72f, .74f, .84f), new Color(1f, .72f, .35f) };
+        static readonly Color[] ItemColors = { Color.white, new Color(1f, .8f, .45f), new Color(.65f, .9f, 1f), new Color(1f, .85f, .4f), new Color(.55f, .8f, 1f), new Color(1f, .55f, .75f), new Color(.72f, .74f, .84f), new Color(1f, .72f, .35f), new Color(1f, .63f, .79f) };
         static readonly Color HoneyColor = new Color(1f, .8f, .3f), BalloonColor = new Color(.5f, .78f, 1f), RocketColor = new Color(1f, .5f, .72f), CloudColor = new Color(.55f, .6f, .72f), StarColor = new Color(1f, .93f, .55f);
 
         int segment;
@@ -257,7 +260,7 @@ namespace KartUnity.Courses
             Speed = roll = Timer = LastLap = steeringVisual = 0f;
             CompletedLaps = BoostCount = MiniBoostCount = ItemsUsed = HoneyHits = ShieldBlocks = PodRolls = 0; BestLap = 0f;
             LastMiniTier = 0;
-            Bumps = BalloonHits = CloudHits = RocketRams = StartBoosts = StartStalls = SlipBoosts = 0;
+            Bumps = BalloonHits = SasumataHits = CloudHits = RocketRams = StartBoosts = StartStalls = SlipBoosts = 0;
             boostRemaining = driftCharge = slide = hop = spinRemaining = spinAngle = shieldRemaining = rollRemaining = 0f;
             rocketRemaining = cloudRemaining = stallRemaining = slipCharge = slipCooldown = wobble = trauma = fovKick = ramGuardUntil = hitInvulnUntil = 0f;
             bumpVelocity = stepVelocity = Vector3.zero; contactUntil.Clear(); ramUntil.Clear(); Drafting = false;
@@ -308,7 +311,7 @@ namespace KartUnity.Courses
             if (steerAssist && humanInput && autopilot != null) { input.steer = autopilot(this).steer; input.digitalSteer = false; }
             if (input.reset && (items == null || items.net == null)) { ResetRun(); return; }   // no teleporting back online
             SelectDevice(input);
-            WatchStart(input);
+            if (lesson <= 0) WatchStart(input);
             if (frozen) { input.throttle = 0f; input.drift = false; input.item = false; }
             float remaining = Mathf.Min(Time.deltaTime, .15f);
             while (remaining > .00001f)
@@ -320,11 +323,14 @@ namespace KartUnity.Courses
             if (humanInput && PhoneSlot > 0 && phone && Time.unscaledTime - stateSent > .2f)
             {
                 stateSent = Time.unscaledTime;
-                string mainState = Rolling ? "rolling" : CurrentItem == Course03Item.None ? "" : CurrentItem.ToString().ToLowerInvariant();
-                string resState = ReserveRolling ? "rolling" : ReserveItem == Course03Item.None ? "" : ReserveItem.ToString().ToLowerInvariant();
+                string mainState = Rolling ? "rolling" : PhoneItem(CurrentItem);
+                string resState = ReserveRolling ? "rolling" : PhoneItem(ReserveItem);
                 phone.SetState(PhoneSlot, mainState, CurrentItem != Course03Item.None && !Rolling, DriftTier, Boosting, resState, dashCharges);
             }
         }
+
+        string PhoneItem(Course03Item item) => item == Course03Item.None ? "" :
+            item == Course03Item.Sasumata && driverIndex == 2 ? "staff" : item.ToString().ToLowerInvariant();
 
         // ------------------------------------------------------------------ start dash
         // During the countdown remember when the throttle went down; at GO a late press pays out, an early one stalls.
@@ -586,7 +592,7 @@ namespace KartUnity.Courses
                 transform.SetPositionAndRotation(transform.position, Quaternion.LookRotation(Vector3.ProjectOnPlane(Quaternion.Euler(0, heading, 0) * Vector3.forward, normal), normal));
             }
 
-            if (items && !Airborne)
+            if (items && !timeTrial && !Airborne)
             {
                 if (items.net != null) { if (CanTakeItem) foreach (int podIndex in items.Touch(Distance, Lateral, itemNow)) items.net.ClaimPod(this, podIndex); }
                 else if (CanTakeItem)
@@ -608,7 +614,7 @@ namespace KartUnity.Courses
             // A homing balloon closes on the kart's actual position, so its proximity
             // hit applies mid-air too (pods and honey stay grounded above). A hit taken
             // while airborne spins the kart, and Trick() then pays no landing boost.
-            if (items && !frozen && !Protected)
+            if (items && !timeTrial && !frozen && !Protected)
             {
                 int balloon = items.HitBalloon(raceSlot, position);
                 if (balloon >= 0)
@@ -797,6 +803,12 @@ namespace KartUnity.Courses
                     if (humanInput) KartAudio.PlaySfx(c?.itemHoneyDrop, 0.85f, 1f, 0.06f);
                     else KartAudio.PlaySfxWorld(c?.itemHoneyDrop, transform.position, 0.55f);
                     break;
+                case Course03Item.Sasumata:
+                    if (items && items.net != null) items.net.RequestSasumata(this, LookingBack);
+                    else if (items) items.ThrowSasumata(raceSlot, driverIndex, Distance, Lateral, Heading, LookingBack);
+                    if (humanInput) KartAudio.PlaySfx(c?.itemBalloonThrow, .84f, 1.24f, .05f);
+                    else KartAudio.PlaySfxWorld(c?.itemBalloonThrow, transform.position, .55f, 1.24f);
+                    break;
                 case Course03Item.Balloon:
                     float station = Distance + 2.5f, lateral = Mathf.Clamp(Lateral, -6f, 6f);
                     if (items && items.net != null) items.net.RequestBalloon(this, station, lateral);
@@ -849,6 +861,9 @@ namespace KartUnity.Courses
                     break;
                 case Course03Item.Honey:
                     Course03Fx.Burst(transform.position - transform.forward * 1.4f + Vector3.up * .3f, HoneyColor, 10, 3.2f, .38f, .45f, 1.8f, 8f);
+                    break;
+                case Course03Item.Sasumata:
+                    Course03Fx.Burst(center + transform.forward * (LookingBack ? -1.25f : 1.25f), KartUnity.Game.SasumataModels.Tint(driverIndex), 10, 3.5f, .28f, .34f, 1.5f, 4f);
                     break;
                 case Course03Item.Balloon:
                     Course03Fx.Burst(transform.position + transform.forward * 1.4f + Vector3.up * .75f, BalloonColor, 12, 4.2f, .34f, .38f, 1.5f, 4f);
@@ -987,6 +1002,13 @@ namespace KartUnity.Courses
                     Hit(KartUnity.Game.GameLoc.T("꿀에 걸렸다!", "ハチミツにハマった！"), HoneyColor, .5f);
                     if (humanInput) { KartAudio.PlaySfx(c?.itemHoneyHit, 0.90f); KartAudio.PlaySfx(c?.itemSpinOut, 0.65f); }
                     else KartAudio.PlaySfxWorld(c?.itemHoneyHit, at, 0.65f);
+                    break;
+                case Course03Hit.Sasumata:
+                    Spin(1.1f, .35f); SasumataHits++;
+                    Contact(KartContact.Balloon, side);
+                    Hit(KartUnity.Game.GameLoc.T("사스마타!", "さすまた！"), ItemColors[(int)Course03Item.Sasumata], .6f);
+                    if (humanInput) { KartAudio.PlaySfx(c?.propHit, .88f, 1.15f); KartAudio.PlaySfx(c?.itemSpinOut, .62f); }
+                    else KartAudio.PlaySfxWorld(c?.propHit, at, .68f, 1.15f);
                     break;
                 case Course03Hit.Balloon:
                     Spin(1.2f, .3f); BalloonHits++;

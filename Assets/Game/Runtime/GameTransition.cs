@@ -153,7 +153,7 @@ namespace KartUnity.Game
                 targetScenery = Resources.Load<Texture2D>("Scenery/" + cur.id);
                 targetSymbol = Resources.Load<Texture2D>("Symbols/" + cur.id);
             }
-            if (GameSession.FromMenu && GameSession.Mode == GameMode.Online && sceneName != "menu")
+            if (GameSession.FromMenu && SoloSeries.Course == null && GameSession.Mode == GameMode.Online && sceneName != "menu")
             {
                 targetCourse = null;
                 targetSymbol = GameUi.IconGlobe;

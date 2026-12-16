@@ -117,8 +117,8 @@ namespace KartUnity.Courses
                 // 5. Studio Tactile HUD Instruments
                 DrawTopLeftMapAndTimer(w, h);
                 DrawAnalogSpeedometer(w, h, open);
-                DrawItemSlots(w, h);
-                DrawRankAndLap(w, h, open);
+                if (!timeTrial) DrawItemSlots(w, h);
+                if (lesson < 0) DrawRankAndLap(w, h, open);
                 DrawCountdownSignal(w, h);
                 DrawFeedback(w, h);
                 DrawAssistance(w, h, open);
@@ -156,11 +156,11 @@ namespace KartUnity.Courses
             GUI.color = new Color(1f, 1f, 1f, fade);
 
             Ui.Fill(new Rect(popR.x + sz * 0.08f, popR.y + sz * 0.08f, sz * 0.84f, sz * 0.84f), Ui.WithAlpha(Ui.Cream, 0.94f * fade), sz * 0.35f);
-            var tex = Course03ItemIcons.Get(diegeticItem);
+            var tex = Course03ItemIcons.Get(diegeticItem,driverIndex);
             if (tex) GUI.DrawTexture(new Rect(popR.x + sz * 0.15f, popR.y + sz * 0.15f, sz * 0.70f, sz * 0.70f), tex, ScaleMode.ScaleToFit, true);
             if (Ui.SlotFrame) GUI.DrawTexture(popR, Ui.SlotFrame, ScaleMode.StretchToFill, true);
 
-            Ui.OutlinedText(new Rect(sx - 56f, popR.yMax + 2f, 112f, 20f), ItemNames[(int)diegeticItem] + "!", compactHud ? 12 : 15, Ui.Sun, Ui.WithAlpha(Ui.Cocoa, fade), Middle, 1.8f);
+            Ui.OutlinedText(new Rect(sx - 56f, popR.yMax + 2f, 112f, 20f), ItemTitle(diegeticItem) + "!", compactHud ? 12 : 15, Ui.Sun, Ui.WithAlpha(Ui.Cocoa, fade), Middle, 1.8f);
             GUI.color = Color.white;
         }
 
@@ -186,7 +186,8 @@ namespace KartUnity.Courses
                 GUI.DrawTexture(new Rect(bR.x + 2f, bR.y + 2f, bSz - 4f, bSz - 4f), courseBadge, ScaleMode.ScaleToFit, true);
                 Ui.Outline(bR, Ui.Cocoa, 1.4f, 7f);
             }
-            Ui.Text(new Rect(timerPill.x + (narrow ? 40f : 45f), timerPill.y, 70f, pillH), Timer.ToString("0.00") + GameLoc.T("초", "秒"), narrow ? 13 : 15, Ui.Ink, true);
+            string time = timeTrial && lesson < 0 ? Ui.Time(raceClock) : Timer.ToString("0.00") + GameLoc.T("초", "秒");
+            Ui.Text(new Rect(timerPill.x + (narrow ? 40f : 45f), timerPill.y, 70f, pillH), time, narrow ? 13 : 15, Ui.Ink, true);
             string gateTxt = LapStarted ? $"CP {NextCheckpoint - 1}/{CheckpointCount - 1}" : "READY";
             Ui.BodyText(new Rect(timerPill.xMax - 68f, timerPill.y, 56f, pillH), gateTxt, 12, Ui.Muted, true, Right);
 
@@ -345,9 +346,10 @@ namespace KartUnity.Courses
             if (slot1Live)
             {
                 string cap = Rolling ? GameLoc.T("룰렛 중…", "ルーレット中…")
-                           : hasActive ? (CurrentItem == Course03Item.TripleDash ? GameLoc.T($"트리플 대시 ×{dashCharges}", $"トリプルダッシュ ×{dashCharges}") : ItemNames[(int)CurrentItem])
+                           : hasActive ? (CurrentItem == Course03Item.TripleDash ? GameLoc.T($"트리플 대시 ×{dashCharges}", $"トリプルダッシュ ×{dashCharges}") : ItemTitle(CurrentItem))
                            : ShieldTime > 0f ? GameLoc.T($"버블 {ShieldTime:0.0}초", $"バブル {ShieldTime:0.0}秒")
                            : GameLoc.T($"로켓 {rocketRemaining:0.0}초", $"ロケット {rocketRemaining:0.0}秒");
+                if (hasActive && CurrentItem == Course03Item.Sasumata) cap += LookingBack ? "  ▼" : "  ▲";
                 Ui.Chip(new Rect(mainRect.center.x - 56f, mainRect.yMax + 3f, 112f, 24f), cap, Ui.SunSoft, Ui.Ink, narrow ? 11 : 12);
             }
 
@@ -383,10 +385,13 @@ namespace KartUnity.Courses
                 DrawHudSparkRing(resRect.center, s2 * (0.50f + 0.36f * UiEase.OutCubic(u)), slot2LockColor, 1f - u, 6);
             }
             if (slot2Live)
-                Ui.Chip(new Rect(resRect.center.x - 36f, mainRect.yMax + 4f, 72f, 22f), ReserveRolling ? "…" : ItemNames[(int)ReserveItem], Ui.MintSoft, Ui.Ink, 11);
+                Ui.Chip(new Rect(resRect.center.x - 36f, mainRect.yMax + 4f, 72f, 22f), ReserveRolling ? "…" : ItemTitle(ReserveItem), Ui.MintSoft, Ui.Ink, 11);
         }
 
-        static void DrawSlotContents(Rect r, Course03Item held, bool rolling, float remaining, int seed)
+        string ItemTitle(Course03Item item) => item == Course03Item.Sasumata && driverIndex == 2
+            ? GameLoc.T("토벌봉", "討伐棒") : ItemNames[(int)item];
+
+        void DrawSlotContents(Rect r, Course03Item held, bool rolling, float remaining, int seed)
         {
             float pad = r.width * 0.18f;
             var inner = new Rect(r.x + pad, r.y + pad, r.width - pad * 2f, r.height - pad * 2f);
@@ -402,13 +407,13 @@ namespace KartUnity.Courses
                 for (int offset = -1; offset <= 1; offset++)
                 {
                     int itemId = 1 + ((baseIdx + offset) % count + count) % count;
-                    var tex = Course03ItemIcons.Get((Course03Item)itemId);
+                    var tex = Course03ItemIcons.Get((Course03Item)itemId,driverIndex);
                     if (tex) GUI.DrawTexture(new Rect(0, (offset - frac) * cellH, inner.width, cellH), tex, ScaleMode.ScaleToFit);
                 }
                 GUI.EndGroup();
                 return;
             }
-            var icon = Course03ItemIcons.Get(held);
+            var icon = Course03ItemIcons.Get(held,driverIndex);
             if (icon)
             {
                 if (held == Course03Item.None) GUI.color = new Color(1f, 1f, 1f, 0.52f);
@@ -568,7 +573,7 @@ namespace KartUnity.Courses
             if (stage == 4 && popAge < 0.7f)
                 DrawHudSparkRing(numR.center, 58f + 56f * UiEase.OutCubic(popAge / 0.7f), Ui.Sun, 1f - popAge / 0.7f, 10);
 
-            if (stage >= 1 && stage <= 3 && !compactHud)
+            if (stage >= 1 && stage <= 3 && !compactHud && lesson <= 0)
             {
                 bool window = raceClock >= -StartWindow;
                 Ui.Chip(new Rect(cx - 166f, y + 122f, 332f, 30f), window ? GameLoc.T("★ 지금 가속!  스타트 대시!", "★ 今だ！スタートダッシュ！") : GameLoc.T("1 직후에 가속하면 스타트 대시!", "1の直後にアクセルでスタートダッシュ！"), window ? Ui.Sun : Ui.HudGlass, Ui.Ink, 13);
@@ -608,7 +613,7 @@ namespace KartUnity.Courses
                 GUI.color = Color.white;
             }
 
-            string tip = Spinning || Stalled || Slowed ? null : CourseHint();
+            string tip = lesson >= 0 || Spinning || Stalled || Slowed ? null : CourseHint();
             if (tip != null)
             {
                 var tint = Submerged ? Foam : Gliding ? Silk : Ui.Sun;
@@ -635,16 +640,18 @@ namespace KartUnity.Courses
                 GUI.color = Color.white;
             }
 
-            // Rear-Threat Warning Emblem when a Homing Water Balloon is closing in!
-            if (items && raceSlot >= 0 && items.HasBalloonTargeting(raceSlot, Position, out float bDist) && bDist < 48f && CompletedLaps < raceLaps)
+            // A straight throw warns only when the current line crosses this kart.
+            float bDist = float.PositiveInfinity;
+            bool stick = items && items.SasumataApproaching(raceSlot, Position, out bDist);
+            if (items && raceSlot >= 0 && (stick || items.HasBalloonTargeting(raceSlot, Position, out bDist) && bDist < 48f) && CompletedLaps < raceLaps)
             {
-                float urgency = Mathf.Clamp01(1f - bDist / 48f);
+                float urgency = Mathf.Clamp01(1f - bDist / (stick ? 24f : 48f));
                 float blink = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * (10f + urgency * 12f));
                 var warnR = ScaledRect(new Rect(cx - 104f, h - (Drifting ? 116f : 78f), 208f, 44f), 1f + 0.05f * blink);
                 Ui.HudBox(warnR, 22f, Ui.Coral);
-                var bTex = Course03ItemIcons.Get(Course03Item.Balloon);
+                var bTex = Course03ItemIcons.Get(stick ? Course03Item.Sasumata : Course03Item.Balloon);
                 if (bTex) GUI.DrawTexture(new Rect(warnR.x + 10f, warnR.y + 6f, 32f, 32f), bTex, ScaleMode.ScaleToFit, true);
-                Ui.OutlinedText(new Rect(warnR.x + 44f, warnR.y, warnR.width - 54f, warnR.height), GameLoc.T($"! 물풍선 {bDist:0}m", $"! 水風船 {bDist:0}m"), narrow ? 14 : 16, Ui.Coral, Ui.Cocoa, Middle, 1.8f);
+                Ui.OutlinedText(new Rect(warnR.x + 44f, warnR.y, warnR.width - 54f, warnR.height), stick ? GameLoc.T($"! 사스마타 {bDist:0}m", $"! さすまた {bDist:0}m") : GameLoc.T($"! 물풍선 {bDist:0}m", $"! 水風船 {bDist:0}m"), narrow ? 14 : 16, Ui.Coral, Ui.Cocoa, Middle, 1.8f);
             }
 
             // Glorious Swallowtail "FINISH!" Banner during victory cross before 3D Podium opens!

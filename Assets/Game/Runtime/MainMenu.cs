@@ -14,9 +14,9 @@ namespace KartUnity.Game
     //  2) Three mode postcards and one row of utilities.
     //  3) Full-Bleed Living 3D Garage & 2-Step Course Atlas: Open sunlit course world across the entire screen,
     //     interactive 3D turntable & click-to-greet pilot, floating hand-painted stitched parchment drawer with 2 tabs.
-    //  4) 4-Tab Interactive Storybook Encyclopedia (종합 도감): 아이템 (7) · 캐릭터 (4) · 탈것 (8) · 코스 맵 (11),
+    //  4) 4-Tab Interactive Storybook Encyclopedia (종합 도감): 아이템 (8) · 캐릭터 (5) · 탈것 (9) · 코스 맵 (11),
     //     featuring live stat comparison, voice playback, waiting-room 6-key emotes, personal bests & direct equip/launch!
-    public class MainMenu : MonoBehaviour
+    public partial class MainMenu : MonoBehaviour
     {
         public GarageCatalog catalog;
         public Texture2D[] driverIcons = new Texture2D[KartRoster.DriverNames.Length];
@@ -47,7 +47,7 @@ namespace KartUnity.Game
 
         // Title & Hub scenery crossfade & floating motes
         float titleEnteredAt, hubEnteredAt;
-        bool hubPad, hubTimeAttack;
+        bool hubPad;
         int hubFocus; // 0=싱글, 1=로컬 멀티, 2=온라인, 3=종합 도감, 4=조작법, 5=사운드·설정
         float hubStickX, hubStickY;   // previous gamepad stick axes, for edge-triggered menu moves
         bool hubStickHold, hubModalWasOpen;   // after a modal closes, ignore stick edges until the stick recenters
@@ -154,7 +154,7 @@ namespace KartUnity.Game
         static string CpuName(int i) => i == 0 ? GameLoc.T("쉬움", "かんたん") : i == 1 ? GameLoc.T("보통", "ふつう") : GameLoc.T("어려움", "むずかしい");
         static readonly string[] DirectFlags = { "-kart-solo", "-kart-local", "-kart-lan-host", "-kart-lan-join", "-kart-relay-host", "-kart-relay-join", "-kart-online-menu" };
 
-        bool ModalOpen => showControls || showSound || showItemGuide;
+        bool ModalOpen => seriesMenu || showControls || showSound || showItemGuide;
         static int Tab(GameMode m) => m == GameMode.Local ? 1 : m == GameMode.Online ? 2 : 0;
         static string ModeTitle(GameMode m) => m == GameMode.TimeAttack ? GameLoc.T("타임 어택", "タイムアタック") : m == GameMode.Solo ? GameLoc.T("싱글 · CPU 3대", "シングル · CPU 3台") : ModeName(Tab(m));
 
@@ -263,6 +263,7 @@ namespace KartUnity.Game
                 return;
             }
 
+            SoloSeries.Clear();
             GameSession.Load();
             Time.timeScale = 1f;
 
@@ -820,23 +821,31 @@ namespace KartUnity.Game
         void RestoreHubFocus()
         {
             hubFocus = Tab(GameSession.Mode);
-            hubTimeAttack = GameSession.Mode == GameMode.TimeAttack;
+            soloChoice = GameSession.Mode == GameMode.TimeAttack ? 1 : 0;
         }
 
-        // The first card has two horizontal stops. Both sit above the guide.
-        void MoveHubFocus(int step, bool vertical)
+        // The single-player card has two rows. Up/down follows their physical
+        // positions before crossing to the guide, left/right visits the other cards.
+        void MoveHubFocus(int step, int vertical)
         {
-            int row = hubFocus / 3;
-            int col = hubFocus % 3;
-            if (row == 0 && step != 0)
+            if (vertical != 0)
             {
-                int pos = col == 0 ? (hubTimeAttack ? 1 : 0) : col + 1;
-                pos = (pos + step + 4) % 4;
-                if (pos < 2) hubTimeAttack = pos == 1;
-                col = Mathf.Max(0, pos - 1);
+                if (hubFocus == 0 && (vertical > 0) == (soloChoice < 2))
+                    soloChoice ^= 2;
+                else
+                {
+                    hubFocus = (hubFocus + 3) % 6;
+                    if (hubFocus == 0) soloChoice = soloChoice % 2 + (vertical < 0 ? 2 : 0);
+                }
             }
-            else col = (col + step + 3) % 3;
-            hubFocus = (vertical ? 1 - row : row) * 3 + col;
+            else if (hubFocus < 3)
+            {
+                int pos = hubFocus == 0 ? soloChoice % 2 : hubFocus + 1;
+                pos = (pos + step + 4) % 4;
+                if (pos < 2) soloChoice = soloChoice / 2 * 2 + pos;
+                hubFocus = Mathf.Max(0, pos - 1);
+            }
+            else hubFocus = 3 + (hubFocus - 3 + step + 3) % 3;
         }
 
         void UpdateHub(float dt)
@@ -844,6 +853,7 @@ namespace KartUnity.Game
             titleSceneTimer += dt;
             if (titleSceneTimer >= 7.5f) LoadTitleBackdrop(titleSceneIdx + 1);
 
+            if (seriesMenu) { UpdateSeriesMenu(); hubModalWasOpen = true; return; }
             if (HandleCommonModalKeys()) { hubStickHold = true; PrimeHubStick(); hubModalWasOpen = ModalOpen; return; }
             if (ModalOpen) { PrimeHubStick(); hubModalWasOpen = true; return; }
             if (hubModalWasOpen) { hubStickHold = true; hubModalWasOpen = false; }
@@ -869,7 +879,8 @@ namespace KartUnity.Game
             if (left || right || vertical || padLeft || padRight || padVertical)
             {
                 hubPad = !(left || right || vertical);
-                MoveHubFocus(left || padLeft ? -1 : right || padRight ? 1 : 0, vertical || padVertical);
+                bool down = Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S) || PadKeyDown(KeyCode.JoystickButton12) || stickY < -.6f;
+                MoveHubFocus(left || padLeft ? -1 : right || padRight ? 1 : 0, vertical || padVertical ? (down ? 1 : -1) : 0);
                 KartAudio.PlayUiClick();
             }
 
@@ -888,7 +899,8 @@ namespace KartUnity.Game
             switch (idx)
             {
                 case 0:
-                    if (hubTimeAttack) EnterGarageWithMode(GameMode.TimeAttack, 1);
+                    if (soloChoice >= 2) { OpenSeriesMenu(); break; }
+                    if (soloChoice == 1) EnterGarageWithMode(GameMode.TimeAttack, 1);
                     else EnterGarageWithMode(GameMode.Solo);
                     break;
                 case 1: EnterGarageWithMode(GameMode.Local); break;
@@ -978,6 +990,8 @@ namespace KartUnity.Game
                 }
                 if (Input.GetKeyDown(KeyCode.Z)) CycleCourse(-1);
                 if (Input.GetKeyDown(KeyCode.X)) CycleCourse(1);
+                if (garageTab == 1 && GameSession.Mode == GameMode.TimeAttack &&
+                    (Input.GetKeyDown(KeyCode.H) || PadKeyDown(KeyCode.JoystickButton2))) ToggleGhost();
                 if (garageTab == 1 && CourseFallToggle.Pressed) ToggleCourseFalls();
                 if (garageTab == 1 && GameSession.Course == "course10" && (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.JoystickButton9)))
                 { GameSession.ForestMist = !GameSession.ForestMist; KartAudio.PlayUiClick(); }
@@ -1067,6 +1081,7 @@ namespace KartUnity.Game
             else DrawGarageScreen();
             GUI.enabled = prevEnabled;
 
+            if (seriesMenu) DrawSeriesMenu();
             if (showControls) DrawControlsModal();
             if (showItemGuide) DrawEncyclopediaModal();
             if (showSound) showSound = KartAudioUi.DrawModal(W, H);
@@ -1262,7 +1277,7 @@ namespace KartUnity.Game
             if (focused) DrawHubFocus(r, 30);
             Color paper = i == 0 ? GameUi.SunSoft : i == 1 ? new Color(1f, .88f, .91f) : GameUi.MintSoft;
             GameUi.CardBox(r, hover ? Color.white : paper, 28, null, focused ? 10 : 6);
-            var photo = new Rect(r.x + 22, r.y + 23, r.width - 44, 178);
+            var photo = new Rect(r.x + 22, r.y + 23, r.width - 44, i == 0 ? 136 : 178);
             int course = i == 0 ? 0 : i == 1 ? 5 : 7;
             if (!sceneries[course]) sceneries[course] = Resources.Load<Texture2D>("Scenery/" + CourseCatalog.Courses[course].id);
             if (sceneries[course])
@@ -1289,20 +1304,17 @@ namespace KartUnity.Game
             }
             string title = i == 0 ? GameLoc.T("싱글 레이스", "シングルレース")
                 : i == 1 ? GameLoc.T("로컬 멀티", "ローカルマルチ") : GameLoc.T("온라인 멀티", "オンラインマルチ");
-            GameUi.Text(new Rect(r.x, r.y + 234, r.width, 44), title, 28, GameUi.Ink, true, TextAnchor.MiddleCenter);
+            GameUi.Text(new Rect(r.x, r.y + (i == 0 ? 190 : 234), r.width, 44), title, i == 0 ? 25 : 28, GameUi.Ink, true, TextAnchor.MiddleCenter);
             if (i == 0)
             {
-                for (int j = 0; j < 2; j++)
+                for (int j = 0; j < 4; j++)
                 {
-                    bool timed = j == 1;
-                    bool selected = hubTimeAttack == timed;
-                    bool active = focused && selected;
-                    var choice = new Rect(r.x + 26 + j * 158, r.y + 279, 150, 40);
-                    string label = timed ? GameLoc.T("타임 어택", "タイムアタック") : GameLoc.T("CPU 대전", "CPU対戦");
-                    if (active) GameUi.Outline(ScaleCentered(choice, 1.04f), GameUi.Cocoa, 3f, 21f);
-                    if (GameUi.ButtonEx(choice, label, active ? GameUi.Sun : selected ? GameUi.SunSoft : GameUi.Cream, GameUi.Ink, 16, true, 20, active))
+                    bool selected = soloChoice == j, active = focused && selected;
+                    var choice = new Rect(r.x + 24 + j % 2 * 160, r.y + 235 + j / 2 * 45, 152, 37);
+                    if (active) GameUi.Outline(ScaleCentered(choice, 1.04f), GameUi.Cocoa, 3f, 20f);
+                    if (GameUi.ButtonEx(choice, SoloLabel(j), active ? GameUi.Sun : selected ? GameUi.SunSoft : GameUi.Cream, GameUi.Ink, 16, true, 19, active))
                     {
-                        hubTimeAttack = timed;
+                        soloChoice = j;
                         ActivateHubItem(0);
                     }
                 }
@@ -1446,7 +1458,9 @@ namespace KartUnity.Game
             GameUi.BodyText(new Rect(curBadge.x + 66, curBadge.y + 36, 146, 22), GameLoc.T($"{stars} · {GameSession.Laps}바퀴", $"{stars} · {GameSession.Laps}周"), 12, GameUi.Muted, true);
             if (!ModalOpen && GUI.Button(curBadge, GUIContent.none, GUIStyle.none)) { if (!PendingChoice()) { garageTab = 1; KartAudio.PlayUiClick(); } }
 
-            float bestCourse = GameSession.BestRace(GameSession.Course, GameSession.Laps);
+            bool trial = GameSession.Mode == GameMode.TimeAttack;
+            float bestCourse = trial ? TimeTrial.Best(GameSession.Course, GameSession.Laps) : GameSession.BestRace(GameSession.Course, GameSession.Laps);
+            if (trial && garageTab == 1) DrawTrialBadge();
             if (bestCourse > 0f && !(GameSession.Mode == GameMode.TimeAttack && garageTab == 1))
             {
                 var trR = new Rect(32, 128, 178, 34);
@@ -1699,14 +1713,15 @@ namespace KartUnity.Game
                 }
                 if (GameSession.Mode == GameMode.TimeAttack)
                 {
-                    float best = GameSession.BestRace(GameSession.Course, GameSession.Laps);
+                    float best = TimeTrial.Best(GameSession.Course, GameSession.Laps);
                     string record = best > 0f
-                        ? GameLoc.T($"개인 최고  {GameUi.Time(best)}", $"自己ベスト  {GameUi.Time(best)}")
+                        ? TimeTrial.Label(TimeTrial.Award(GameSession.Course, GameSession.Laps, best)) + "   ·   " + GameUi.Time(best)
                         : GameLoc.T("첫 기록에 도전", "初記録に挑戦");
-                    var badge = new Rect(px + 228, yo, pw - 240, 34);
-                    GameUi.Fill(badge, GameUi.SunSoft, 17);
-                    if (GameUi.TrophyGold) GUI.DrawTexture(new Rect(badge.x + 12, yo + 3, 28, 28), GameUi.TrophyGold, ScaleMode.ScaleToFit);
-                    GameUi.Text(badge, record, 16, GameUi.Ink, true, TextAnchor.MiddleCenter);
+                    var badge = new Rect(px + 222, yo, pw - 232, 34);
+                    GameUi.Chip(new Rect(badge.x,yo,174,34),record,GameUi.SunSoft,GameUi.Ink,14);
+                    string ghost = GameLoc.T("고스트", "ゴースト") + (TimeTrial.ShowGhost ? " ON" : " OFF") + "  H / X";
+                    if (GameUi.Button(new Rect(badge.x + 180,yo,badge.width - 180,34),ghost,TimeTrial.ShowGhost ? GameUi.Mint : GameUi.Cream,GameUi.Ink,14,true,16))
+                        ToggleGhost();
                 }
                 else
                 {
@@ -1783,7 +1798,7 @@ namespace KartUnity.Game
             { showItemGuide = false; KartAudio.PlayUiBack(); }
 
             // 4 Segmented Category Tabs
-            string[] tabLabels = { GameLoc.T("★  아이템 (7)", "★  アイテム (7)"), GameLoc.T($"☺  캐릭터 ({KartRoster.DriverNames.Length})", $"☺  キャラ ({KartRoster.DriverNames.Length})"), GameLoc.T($"◈  탈것 ({KartRoster.VehicleNames.Length})", $"◈  マシン ({KartRoster.VehicleNames.Length})"), GameLoc.T($"✦  코스 맵 ({CourseCatalog.Courses.Length})", $"✦  コース ({CourseCatalog.Courses.Length})") };
+            string[] tabLabels = { GameLoc.T($"★  아이템 ({Course03Drive.ItemNames.Length - 1})", $"★  アイテム ({Course03Drive.ItemNames.Length - 1})"), GameLoc.T($"☺  캐릭터 ({KartRoster.DriverNames.Length})", $"☺  キャラ ({KartRoster.DriverNames.Length})"), GameLoc.T($"◈  탈것 ({KartRoster.VehicleNames.Length})", $"◈  マシン ({KartRoster.VehicleNames.Length})"), GameLoc.T($"✦  코스 맵 ({CourseCatalog.Courses.Length})", $"✦  コース ({CourseCatalog.Courses.Length})") };
             Color[] tabCols = { GameUi.Sun, GameUi.Berry, GameUi.Mint, GameUi.SkyTop };
             float tabY = cIn.y + 38f, tabGap = 10f, tabW = (cIn.width - tabGap * 3f) * 0.25f;
             for (int t = 0; t < 4; t++)
@@ -1807,13 +1822,13 @@ namespace KartUnity.Game
             }
         }
 
-        // Tab 0: Star-Candy Item Encyclopedia (7 items + Dual-Slot Tip Card)
+        // Tab 0: Star-Candy Item Encyclopedia (two columns)
         void DrawGuideItemsTab(Rect body)
         {
             GameUi.BodyText(new Rect(body.x, body.y, body.width, 22),
-                GameLoc.T("별사탕 상자에서 나오는 아이템은 1등과의 거리에 따라 달라져요. 주 슬롯과 예비 슬롯에 1개씩 보관할 수 있어요.", "こんぺいとうボックスから出るアイテムは先頭との距離で変わります。メインと予備に1個ずつ持てます。"), 13, GameUi.Muted, true);
+                GameLoc.T("1등과의 거리에 따라 아이템 확률이 달라져요. 두 개까지 보관하고, 룰렛 중 아이템 키를 누르면 바로 사용할 수 있어요.", "先頭との距離でアイテムの確率が変わります。2個まで持てて、抽選中にアイテムボタンを押すとすぐに使えます。"), 13, GameUi.Muted, true);
 
-            Course03Item[] order = { Course03Item.Dash, Course03Item.TripleDash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.Rocket, Course03Item.Cloud };
+            Course03Item[] order = { Course03Item.Dash, Course03Item.TripleDash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.Sasumata, Course03Item.Rocket, Course03Item.Cloud };
             float startY = body.y + 28f;
             float colW = (body.width - 14f) * 0.5f, rowH = 108f;
             for (int i = 0; i < order.Length; i++)
@@ -1826,23 +1841,15 @@ namespace KartUnity.Game
 
                 var iconBox = new Rect(card.x + 12, card.y + 14, 80, 80);
                 GameUi.Fill(new Rect(iconBox.x + 6, iconBox.y + 6, 68, 68), GameUi.Cream, 14f);
-                var tex = Course03ItemIcons.Get(item);
+                var tex = Course03ItemIcons.Get(item,GameSession.Driver);
                 if (tex) GUI.DrawTexture(new Rect(iconBox.x + 12, iconBox.y + 12, 56, 56), tex, ScaleMode.ScaleToFit, true);
                 if (GameUi.SlotFrame) GUI.DrawTexture(iconBox, GameUi.SlotFrame, ScaleMode.StretchToFill, true);
 
-                GameUi.Text(new Rect(card.x + 104, card.y + 12, 184, 26), Course03Drive.ItemNames[(int)item], 18, GameUi.Ink, true);
+                GameUi.Text(new Rect(card.x + 104, card.y + 12, 184, 26), item == Course03Item.Sasumata ? GameLoc.T("사스마타 · 토벌봉", "さすまた · 討伐棒") : Course03Drive.ItemNames[(int)item], 18, GameUi.Ink, true);
                 GameUi.Chip(new Rect(card.xMax - 120, card.y + 12, 108, 24), Course03ItemIcons.DropBand(item), Course03ItemIcons.DropColor(item), GameUi.Ink, 11);
                 GameUi.WrappedText(new Rect(card.x + 104, card.y + 42, card.width - 118, 56), Course03ItemIcons.Describe(item), 13, GameUi.Muted);
             }
 
-            var tipCard = new Rect(body.x + (colW + 14f), startY + 3 * (rowH + 10f), colW, rowH);
-            GameUi.Fill(tipCard, GameUi.SunSoft, 18f);
-            GameUi.Outline(tipCard, GameUi.Cocoa, 2f, 18f);
-            var qTex = Course03ItemIcons.Mystery();
-            if (qTex) GUI.DrawTexture(new Rect(tipCard.x + 12, tipCard.y + 14, 80, 80), qTex, ScaleMode.ScaleToFit, true);
-            GameUi.Text(new Rect(tipCard.x + 104, tipCard.y + 12, tipCard.width - 116, 26), GameLoc.T("듀얼 슬롯 & 바로 멈추기 팁!", "デュアルスロット＆即決定のコツ！"), 17, GameUi.Ink, true);
-            GameUi.WrappedText(new Rect(tipCard.x + 104, tipCard.y + 42, tipCard.width - 118, 56),
-                GameLoc.T("주 슬롯을 쓰면 예비 슬롯이 자동으로 올라와요.\n룰렛이 돌 때 아이템 키를 한 번 더 누르면 바로 멈춰요!", "メインスロットを使うと予備スロットが自動で繰り上がります。\nルーレット中にアイテムキーをもう一度押すと即決定できます！"), 13, GameUi.Ink);
         }
 
         // Tab 1: Character Storybook Dossier (2x2 Portrait Grid + Profile, Stats & Waiting Room 6 Emotes!)

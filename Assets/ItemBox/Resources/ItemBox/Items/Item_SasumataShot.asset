@@ -17,5 +17,5 @@ MonoBehaviour:
   icon: {fileID: 0}
   weight: 25
   accentColor: {r: 0.95, g: 0.72, b: 0.82, a: 1}
-  mappedCourseItem: 4
-  description: "\uC55E\uC120 \uB77C\uC774\uBC8C\uC744 \uD5A5\uD574 \uC0AC\uC2A4\uB9C8\uD0C0\uB97C \uB0A0\uB9BD\uB2C8\uB2E4!"
+  mappedCourseItem: 8
+  description: "\uc55e\ub4a4\ub85c \ub358\uc9c8 \uc218 \uc788\uace0 \ubcbd\uc5d0 \ubd80\ub52a\ud788\uba74 \ud295\uaca8\uc694."

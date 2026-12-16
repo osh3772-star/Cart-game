@@ -19,7 +19,7 @@ const Pad = (() => {
       fullTitle: '자리가 가득 찼습니다', fullBody: '네 대의 컨트롤러가 모두 연결 중입니다. 쓰지 않는 폰의 연결을 끊고 다시 시도해 주세요.', retry: '다시 시도',
       hint: '누르면 모두의 화면에서 캐릭터가 움직이고, PC 스피커로 목소리가 나와요',
       soon: '레이스가 시작되면 컨트롤러로 바뀝니다',
-      items: { dash: '대시', bubble: '버블', honey: '꿀', balloon: '물풍선', rocket: '로켓 사탕', cloud: '먹구름', tripledash: '트리플 대시' },
+      items: { dash: '대시', bubble: '버블', honey: '꿀', balloon: '물풍선', rocket: '로켓 사탕', cloud: '먹구름', tripledash: '트리플 대시', sasumata: '사스마타', staff: '토벌봉' },
       names: ['치이카와', '하치와레', '우사기', '모몽가', '시사'],
     },
     ja: {
@@ -32,7 +32,7 @@ const Pad = (() => {
       fullTitle: '席が満席です', fullBody: 'コントローラーが4台すべて接続中です。使用していないスマホの接続を切ってから再試行してください。', retry: '再試行',
       hint: '押すとみんなの画面でキャラクターが動き、PCのスピーカーから声が出ます',
       soon: 'レースが始まるとコントローラーに切り替わります',
-      items: { dash: 'ダッシュ', bubble: 'バブル', honey: 'はちみつ', balloon: '水風船', rocket: 'ロケットキャンディ', cloud: '雨雲', tripledash: 'トリプルダッシュ' },
+      items: { dash: 'ダッシュ', bubble: 'バブル', honey: 'はちみつ', balloon: '水風船', rocket: 'ロケットキャンディ', cloud: '雨雲', tripledash: 'トリプルダッシュ', sasumata: 'さすまた', staff: '討伐棒' },
       names: ['ちいかわ', 'ハチワレ', 'うさぎ', 'モモンガ', 'シーサー'],
     },
   };

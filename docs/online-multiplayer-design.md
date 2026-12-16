@@ -128,6 +128,9 @@
 | RaceStart | 방장 → 전체 | 수시 | 한 번 | 코스, 출발 틱 T0, 그리드 순서 |
 | PodClaim → ItemGrant / Deny | PC ↔ 방장 | 수시 | 획득 때 | 캡슐 번호 / 뽑힌 아이템 |
 | ItemUse → HazardSpawn | PC → 방장 → 전체 | 수시 | 사용 때 | 웅덩이 번호, 위치 |
+| `stick-v1` | PC → 방장 | 수시 | 접속 때 | 반사 투척 지원 버전. 모두 지원할 때만 추첨한다 |
+| `stick-use` → `stick-start` | PC → 방장 → 전체 | 수시 | 투척 때 | 슬롯과 뒤로 던지기 여부 / 투척 번호, 주인, 캐릭터, 출발 위치·방향·시각 |
+| `stick-pop` | 방장 → 전체 | 수시 | 명중 때 | 투척 번호, 처음 닿은 슬롯 |
 | HazardHit → HazardRemove | PC → 방장 → 전체 | 수시 | 밟을 때 | 웅덩이 번호, 막았는지(보호막) |
 | LapReport → Standings | PC → 방장 → 전체 | 수시 | 랩마다, 순위는 초당 5번 | 랩 시간 / 전체 순위 |
 | Leave, Takeover | 방장 → 전체 | 수시 | 이탈 때 | 그 슬롯을 CPU가 넘겨받음 |

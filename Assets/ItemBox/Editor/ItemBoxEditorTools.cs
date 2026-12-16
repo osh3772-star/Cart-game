@@ -60,8 +60,8 @@ namespace KartUnity.ItemBoxes.Editor
                 displayName = "사스마타 샷",
                 weight = 25f,
                 accentColor = new Color(0.95f, 0.72f, 0.82f, 1f),
-                mappedCourseItem = Course03Item.Balloon,
-                description = "앞선 라이벌을 향해 사스마타를 날립니다!"
+                mappedCourseItem = Course03Item.Sasumata,
+                description = "앞뒤로 던질 수 있고 벽에 부딪히면 튕겨요."
             },
             new SampleItemSpec
             {

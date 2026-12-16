@@ -38,6 +38,12 @@ public static class TrickAudit
 
     public static void Run()
     {
+        bool pass = RunChecks();
+        if (Application.isBatchMode) EditorApplication.Exit(pass ? 0 : 1);
+    }
+
+    public static bool RunChecks()
+    {
         Directory.CreateDirectory(Folder);
         report.Clear(); failures = 0;
         try
@@ -49,7 +55,7 @@ public static class TrickAudit
         report.AppendLine(failures == 0 ? "TRICK_AUDIT_PASS" : $"TRICK_AUDIT_FAIL {failures}");
         File.WriteAllText(Folder + "/report.txt", report.ToString());
         Debug.Log(report.ToString());
-        if (Application.isBatchMode) EditorApplication.Exit(failures == 0 ? 0 : 1);
+        return failures == 0;
     }
 
     static void PhoneGestures()

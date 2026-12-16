@@ -530,8 +530,8 @@ namespace KartUnity.ItemBoxes
                     KartUnity.Game.GameLoc.T("사스마타 샷", "さすまたショット"),
                     25f,
                     new Color(0.95f, 0.72f, 0.82f, 1f),
-                    Course03Item.Balloon,
-                    KartUnity.Game.GameLoc.T("앞선 라이벌을 향해 사스마타를 날립니다!", "前方のライバルに向けてさすまたを飛ばします！")));
+                    Course03Item.Sasumata,
+                    KartUnity.Game.GameLoc.T("앞뒤로 던질 수 있고 벽에 부딪히면 튕겨요.", "前後に投げられ、壁で跳ね返ります。")));
 
                 itemPool.Add(ItemData.CreateRuntimeInstance(
                     "shooting_star_invincible",

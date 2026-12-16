@@ -9,7 +9,7 @@ namespace KartUnity.Courses
     {
         const int Size = 128;
         static readonly Color Outline = new Color(.420f, .290f, .227f, 1f); // #6B4A3A warm cocoa outline
-        static readonly Texture2D[] Cache = new Texture2D[9];               // 0..7 Course03Item, 8 = Mystery star
+        static readonly Texture2D[] Cache = new Texture2D[12];  // 0..8 items, 9 mystery, 10/11 blue and gold variants
 
         static readonly string[] ResourceNames =
         {
@@ -21,19 +21,26 @@ namespace KartUnity.Courses
             "UiArt/item_rocket",     // Rocket
             "UiArt/item_cloud",      // Cloud
             "UiArt/item_triple_dash",// TripleDash
+            null,                    // player-coloured Sasumata
             "UiArt/item_mystery"     // Mystery ?
         };
 
-        public static Texture2D Get(Course03Item item) => GetIndex(Mathf.Clamp((int)item, 0, 7));
-        public static Texture2D Mystery() => GetIndex(8);
+        public static Texture2D Get(Course03Item item, int driver = 0)
+        {
+            if (item == Course03Item.Sasumata && driver == 2) return GetIndex(11);
+            if (item == Course03Item.Sasumata && (driver == 1 || driver == 4)) return GetIndex(10);
+            return GetIndex(Mathf.Clamp((int)item, 0, (int)Course03Item.Sasumata));
+        }
+        public static Texture2D Mystery() => GetIndex(9);
 
         public static string Describe(Course03Item item) => item switch
         {
             Course03Item.Dash => GameLoc.T("별사탕 파워로 1.5초 동안 강력한 순간 가속!\n코너 탈출이나 지름길 돌파에 좋아요.", "こんぺいとうパワーで1.5秒間強力な瞬間加速！\nコーナー脱出やショートカットに最適です。"),
             Course03Item.TripleDash => GameLoc.T("작은 별사탕 3개를 차례대로 사용해\n3번 연속 가속할 수 있어요!", "小さなこんぺいとうを3つ順番に使って\n3回連続で加速できます！"),
-            Course03Item.Bubble => GameLoc.T("반짝이는 비눗방울 보호막이 8초간\n꿀·물풍선·먹구름 공격을 1회 막아줘요.", "キラキラのシャボン玉バリアが8秒間\nハチミツ・水風船・雨雲の攻撃を1回防ぎます。"),
+            Course03Item.Bubble => GameLoc.T("반짝이는 비눗방울 보호막이 8초간\n꿀·물풍선·사스마타 등 공격을 한 번 막아요.", "キラキラのシャボン玉バリアが8秒間\nハチミツや水風船、さすまたなどを1回防ぎます。"),
             Course03Item.Honey => GameLoc.T("뒤쪽에 달콤끈적한 꿀 웅덩이를 떨어뜨려\n뒤따르는 라이벌을 빙글빙글 돌게 해요.", "後ろに甘くてネバネバなハチミツの水たまりを落とし\n後続のライバルをスピンさせます。"),
             Course03Item.Balloon => GameLoc.T("앞선 라이벌을 자동으로 추적해\n펑! 터지는 유도 물풍선을 발사해요.", "前方のライバルを自動追尾して\nパシャッ！と割れる誘導水風船を発射します。"),
+            Course03Item.Sasumata => GameLoc.T("벽에서 최대 4번 튕겨요. 돌아오면 나도 맞아요.\n뒤 보기를 누른 채 사용하면 뒤로 던져요.", "壁で最大4回跳ね返り、自分にも当たります。\n後ろを見ながら使うと後方に投げられます。"),
             Course03Item.Rocket => GameLoc.T("4초간 무적 로켓 질주! 부딪히는 상대를\n모두 튕겨내는 최강 역전 아이템이에요!", "4秒間無敵のロケット疾走！ぶつかる相手を\nみんな弾き飛ばす最強の逆転アイテムです！"),
             Course03Item.Cloud => GameLoc.T("내 앞을 달리는 모든 라이벌 머리 위에\n3초간 감속 먹구름을 띄워요!", "自分より前を走る全ライバルの頭上に\n3秒間減速の雨雲を浮かべます！"),
             _ => GameLoc.T("1등과의 거리에 따라 별사탕 상자의 아이템 확률이 달라져요.", "先頭との距離で、こんぺいとうボックスのアイテムの出やすさが変わります。")
@@ -42,6 +49,7 @@ namespace KartUnity.Courses
         public static string DropBand(Course03Item item) => item switch
         {
             Course03Item.Bubble => GameLoc.T("접전 · 방어", "接戦 · 防御"),
+            Course03Item.Sasumata => GameLoc.T("직진 · 반사", "直進 · 反射"),
             Course03Item.Honey => GameLoc.T("접전 · 함정", "接戦 · 罠"),
             Course03Item.Dash => GameLoc.T("모든 구간", "どの距離でも"),
             Course03Item.Balloon => GameLoc.T("추격 중", "追走中"),
@@ -54,6 +62,7 @@ namespace KartUnity.Courses
         public static Color DropColor(Course03Item item) => item switch
         {
             Course03Item.Bubble => GameUi.SkyTop,
+            Course03Item.Sasumata => GameUi.Berry,
             Course03Item.Honey => GameUi.Sun,
             Course03Item.Dash => GameUi.Mint,
             Course03Item.Balloon => GameUi.Berry,
@@ -89,6 +98,9 @@ namespace KartUnity.Courses
                 case (int)Course03Item.Rocket: DrawRocket(px); break;
                 case (int)Course03Item.Cloud: DrawCloud(px); break;
                 case (int)Course03Item.TripleDash: DrawTripleDash(px); break;
+                case (int)Course03Item.Sasumata: DrawSasumata(px,0); break;
+                case 10: DrawSasumata(px,1); break;
+                case 11: DrawSasumata(px,2); break;
                 default: DrawMystery(px); break;
             }
             tex.SetPixels(px);
@@ -242,6 +254,33 @@ namespace KartUnity.Courses
                 float c3 = SdCircle(p, new Vector2(0.42f, 0.08f), 0.32f);
                 return Mathf.Min(c1, Mathf.Min(c2, c3));
             }, new Color(.84f, .92f, .98f), new Color(.64f, .74f, .86f), 0.07f);
+        }
+
+        static void DrawSasumata(Color[] px, int driver)
+        {
+            bool staff = driver == 2;
+            Color tint = SasumataModels.Tint(driver);
+            Vector2 Local(Vector2 p) => Rot(p,42);
+            float Shape(Vector2 p)
+            {
+                Vector2 q = Local(p);
+                float shaft = SdSegment(q,new Vector2(0,-.81f),new Vector2(0,staff ? .8f : .14f),staff ? .135f : .102f);
+                if (staff) return shaft;
+                q.x = Mathf.Abs(q.x);
+                float fork = q.y < .49f ? Mathf.Abs(Vector2.Distance(q,new Vector2(0,.49f))-.35f)-.098f
+                    : SdSegment(q,new Vector2(.35f,.49f),new Vector2(.35f,.68f),.098f);
+                return Mathf.Min(shaft,fork);
+            }
+            PaintOutlined(px,Shape,Color.Lerp(tint,Color.white,.32f),tint, .068f);
+            PaintOutlined(px,p=>SdSegment(Local(p),new Vector2(0,-.83f),new Vector2(0,-.67f),.123f),
+                Color.white,GameUi.Cream,.046f);
+            if (staff)
+                PaintOutlined(px,p=>SdSegment(Local(p),new Vector2(0,.7f),new Vector2(0,.83f),.14f),
+                    Color.white,GameUi.Cream,.046f);
+            else
+                foreach (float side in new[]{-1f,1f})
+                    PaintOutlined(px,p=>SdCircle(Local(p),new Vector2(side*.35f,.695f),.109f),Color.white,GameUi.Cream,.034f);
+            PaintOutlined(px,p=>SdStar5(p,new Vector2(-.56f,.43f),.18f,.5f,10,.02f),GameUi.SunSoft,GameUi.Sun,.034f);
         }
 
         static void DrawMystery(Color[] px)

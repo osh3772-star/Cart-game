@@ -6,10 +6,10 @@ namespace KartUnity.Courses
     // Dash: speed burst. Bubble: shield against one hit. Honey: sticky puddle dropped behind.
     // Balloon: water balloon that chases the kart just ahead. Rocket: 4 s of speed that rams karts aside, immune to hits.
     // Cloud: a rain cloud over every kart ahead (3 s slow). TripleDash: three dashes.
-    public enum Course03Item { None, Dash, Bubble, Honey, Balloon, Rocket, Cloud, TripleDash }
+    public enum Course03Item { None, Dash, Bubble, Honey, Balloon, Rocket, Cloud, TripleDash, Sasumata }
 
     // What hit a kart (Course03Drive.TakeHit). A bubble shield blocks one hit; a rocket is immune to all of them.
-    public enum Course03Hit { Honey, Balloon, Rocket, Cloud }
+    public enum Course03Hit { Honey, Balloon, Rocket, Cloud, Sasumata }
 
     // Online races route item decisions through the host (KartUnity.Online.OnlineRace implements this).
     public interface ICourse03ItemNet
@@ -19,13 +19,15 @@ namespace KartUnity.Courses
         void ReportHoneyHit(Course03Drive kart, int puddle, bool blocked);         // a kart drove into a puddle
         void RequestBalloon(Course03Drive kart, float station, float lateral);     // a kart threw a water balloon
         void ReportBalloonHit(Course03Drive kart, int balloon);                    // a balloon burst on a kart
+        void RequestSasumata(Course03Drive kart, bool backwards);
+        bool CheckSasumata(SasumataFlight flight, Vector3 from);
         void RequestCloud(Course03Drive kart);                                     // a kart sent a rain cloud ahead
     }
 
     // Item pods across the road, honey puddles dropped on it, and the pick-up / hit rules.
     // Pods vanish when collected and come back after a few seconds. Offline the karts decide everything here;
     // online (net set) the host decides pods and puddles and every peer applies the same results.
-    public class Course03Items : MonoBehaviour
+    public partial class Course03Items : MonoBehaviour
     {
         public Course03Track course;
         public Mesh honeyMesh;
@@ -76,16 +78,17 @@ namespace KartUnity.Courses
 
         // Item odds by progress gap to the leader (percent of course length):
         // band A g<5, B 5<=g<12, C 12<=g<25, D g>=25. Each band column sums to 100.
-        static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket };
+        static readonly Course03Item[] Pool = { Course03Item.Dash, Course03Item.Bubble, Course03Item.Honey, Course03Item.Balloon, Course03Item.TripleDash, Course03Item.Cloud, Course03Item.Rocket, Course03Item.Sasumata };
         static readonly float[,] BandOdds =
         {   // A, B, C, D
             { 10, 25, 30, 20 },   // Dash
             { 30, 20, 10,  5 },   // Bubble
-            { 35, 20, 10,  5 },   // Honey
+            { 20, 10,  5,  2 },   // Honey
             { 20, 30, 35, 30 },   // Balloon
             {  0,  0,  5, 20 },   // TripleDash
             {  5,  5,  5,  5 },   // Cloud
             {  0,  0,  5, 15 },   // Rocket
+            { 15, 10,  5,  3 },   // Sasumata (from Honey's old share)
         };
 
         public static int BandIndex(float gapPercent)
@@ -131,13 +134,18 @@ namespace KartUnity.Courses
             return false;
         }
 
-        public static Course03Item Roll(float gapPercent, System.Random dice, Course03Item exclude = Course03Item.None)
+        public static Course03Item Roll(float gapPercent, System.Random dice, Course03Item exclude = Course03Item.None, bool allowSasumata = true)
         {
             int band = BandIndex(gapPercent);
             // Both grant paths measure distance to the furthest kart. Exact ties share the lead.
-            float Odds(Course03Item item) =>
-                gapPercent == 0f && (item == Course03Item.Balloon || item == Course03Item.Cloud)
-                    ? 0f : Weight(item, band);
+            float Odds(Course03Item item)
+            {
+                if (gapPercent == 0f && (item == Course03Item.Balloon || item == Course03Item.Cloud)) return 0;
+                // In mixed-version rooms keep the full original distribution.
+                if (!allowSasumata && item == Course03Item.Sasumata) return 0;
+                if (!allowSasumata && item == Course03Item.Honey) return Weight(item,band) + Weight(Course03Item.Sasumata,band);
+                return Weight(item, band);
+            }
             float total = 0f;
             foreach (var item in Pool) total += item == exclude ? 0f : Odds(item);
             if (total <= 0f)
@@ -202,6 +210,7 @@ namespace KartUnity.Courses
         void Update()
         {
             FlyBalloons();
+            FlySasumatas();
             PosePickups(externalClock ? now : Time.time);
         }
 
@@ -478,6 +487,7 @@ namespace KartUnity.Courses
 
         public void ClearHazards()
         {
+            ClearSasumatas();
             foreach (var b in balloons) if (b.visual) Destroy(b.visual.gameObject);
             balloons.Clear();
             foreach (var p in puddles) if (p.visual) Destroy(p.visual.gameObject);
