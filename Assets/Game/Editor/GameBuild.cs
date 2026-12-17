@@ -12,6 +12,8 @@ public static class GameBuild
     [MenuItem("Kart/Build game (Windows)")]
     public static void Build()
     {
+        if (string.IsNullOrWhiteSpace(Application.cloudProjectId))
+            throw new InvalidOperationException("Unity Cloud project missing. Link the project before building for Relay.");
         var scenes = KartCoreSetup.ScenePaths;
         string previousName = PlayerSettings.productName; bool previousBackground = PlayerSettings.runInBackground;
         PlayerSettings.productName = "ちいカート"; PlayerSettings.runInBackground = true;   // online peers keep running when the window loses focus
